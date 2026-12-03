@@ -177,8 +177,9 @@ Publication status lives outside the tagged content:
 Do not open a cleanup PR after each release to rewrite a release record or
 changelog section. If a record is wrong, correct it in the next release PR, or
 link the Edge release and its release record instead of editing tagged history.
-Historical per-release evidence is in [releases/](releases) and each GitHub
-release.
+Per-release evidence from `contracts-edge-1.0.0` onward is in
+[releases/](releases) and each GitHub release; pre-1.0 `contracts-edge-0.9.*`
+release records remain at their immutable Git tags and GitHub releases.
 
 ## Tagging
 

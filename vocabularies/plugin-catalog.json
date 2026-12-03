@@ -52,7 +52,7 @@
       "fields": [
         "config_schema"
       ],
-      "note": "v1.0.0 retains the 82 registered types, two removed names, registration failure policies, parity metadata, protocols, response-body producer and WebSocket framing membership, and every PluginConfigBase pointer, config_required_when_enabled and scope_constraint conditional from v0.9.21. PluginConfigBase adds additionalProperties: false (matching runtime behavior; Edge #7524), MeshAuthzConfig adds optional read-only node_waypoint_route_destination_workloads and node_waypoint_route_destination_policies (Edge #7499), MeshRouteDispatchConfig adds optional fault.abort.body, optional fault.secondary_abort and explicit fault.allOf rules (Edge #7538), and AiSemanticCacheConfig updates description text only (Edge #7531). See docs/plugin-config-admission.md for v1.0.0 admission rules."
+      "note": "v1.0.0 retains the 82 registered types, two removed names, registration failure policies, parity metadata, protocols, response-body producer and WebSocket framing membership, and every PluginConfigBase pointer, config_required_when_enabled and scope_constraint conditional from v0.9.21. PluginConfigBase adds additionalProperties: false (matching runtime behavior; Edge #7524), MeshAuthzConfig adds optional read-only node_waypoint_route_destination_workloads and node_waypoint_route_destination_policies (Edge #7499), MeshRouteDispatchConfig adds optional fault.secondary_abort (with its own optional body) and explicit fault.allOf rules (Edge #7538), and AiSemanticCacheConfig updates description text only (Edge #7531). See docs/plugin-config-admission.md for v1.0.0 admission rules."
     }
   ],
   "config_schema_document": {

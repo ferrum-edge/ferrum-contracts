@@ -64,8 +64,9 @@ Diagnostic-report pairing covers every description outside `$id`/`x-contract`,
 so the copy keeps the owner's historical PROPOSED wording; current shared status
 is recorded in `x-contract`. The manifest schema is a transcription of owner
 code, with documented post-default/cross-field limits, not an owner-exported
-schema. Release and consumer evidence: [releases/](releases) and
-[adoption.md](adoption.md).
+schema. Release and consumer evidence: [releases/](releases) (from
+`contracts-edge-1.0.0` onward; pre-1.0 release records remain at their
+immutable Git tags and GitHub releases) and [adoption.md](adoption.md).
 
 The Edge admin artifacts check metadata syntax/shape and owner-derived egress
 invariants. [HTTP/runtime semantics](admin-contracts.md) and the

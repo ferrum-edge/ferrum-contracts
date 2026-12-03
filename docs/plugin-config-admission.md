@@ -38,10 +38,11 @@ Every `config_schema.pointer`, `config_required_when_enabled` and
   `node_waypoint_route_destination_workloads` and
   `node_waypoint_route_destination_policies` for ReferenceGrant-authorized
   cross-namespace VirtualService destinations. `MeshRouteDispatchConfig` adds
-  optional `rules[].fault.abort.body`, optional `rules[].fault.secondary_abort`
-  and explicit `rules[].fault` `allOf` rules requiring at least one of `delay`
-  or `abort` when non-null and requiring `abort` when `secondary_abort` is
-  non-null. `AiSemanticCacheConfig` updates description text only (Edge #7531).
+  optional `rules[].fault.secondary_abort` (with its own optional `body`;
+  `rules[].fault.abort.body` was already in `v0.9.21`) and explicit
+  `rules[].fault` `allOf` rules requiring at least one of `delay` or `abort`
+  when non-null and requiring `abort` when `secondary_abort` is non-null.
+  `AiSemanticCacheConfig` updates description text only (Edge #7531).
 - **Runtime timestamp bounds off `chrono`** (issue #7419; Edge #7511–#7517):
   parsed timestamps are UTC instants in years `-9999..=9999` and leap seconds
   (`:60`) normalize to the following second. `transaction_debugger` refuses an

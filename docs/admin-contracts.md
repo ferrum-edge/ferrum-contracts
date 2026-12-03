@@ -220,7 +220,10 @@ keep unchanged wire shapes):
   before anything is deleted, so stale or unknown keys inside stored specs are
   refused with `400` at restore time instead of only on later re-submission.
   `ferrum-edge validate --backup <file>` runs the same database-independent
-  payload admission offline.
+  payload admission offline. See Edge's
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+  for the authoritative restore-time extension admission, `namespace_registry`
+  and offline preflight rules.
 - **Conditional managed TLS and ACME certificate writes** (Edge PR
   [#7542](https://github.com/ferrum-edge/ferrum-edge/pull/7542)).
   `GET /admin/tls/{certificates|ca-bundles|crls|ocsp-responses|jwks}/{id}` and
@@ -340,8 +343,11 @@ keep unchanged wire shapes):
   refuses `0.9.x` SQL databases; the supported upgrade for both SQL and MongoDB
   is a fresh database populated with `POST /restore` from per-namespace
   `GET /backup` exports, validated offline with `ferrum-edge validate --backup`
-  following Edge's
-  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523).
+  (see Edge's
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+  for restore-time extension admission and offline preflight, and Edge's
+  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
+  for the SQL and MongoDB rebuild steps).
 - **Runtime timestamp range off `chrono`** (Edge issue #7419; PRs #7511–#7535).
   Parsed timestamps are held as UTC instants in years `-9999..=9999`, and a
   leap second (`:60`) is stored as the following second. Instants outside that

@@ -96,8 +96,9 @@ applies.
   - **Compatible**: `mesh_authz` (`MeshAuthzConfig`) adds optional read-only
     `node_waypoint_route_destination_workloads` and
     `node_waypoint_route_destination_policies` (Edge #7499);
-    `mesh_route_dispatch` adds optional `rules[].fault.abort.body` and
-    `rules[].fault.secondary_abort` (Edge #7538); `ai_semantic_cache` refines
+    `mesh_route_dispatch` adds optional `rules[].fault.secondary_abort` (with
+    its own optional `body`; `rules[].fault.abort.body` was already in
+    `v0.9.21`; Edge #7538); `ai_semantic_cache` refines
     description text (Edge #7531); `GatewayTrustBundleCreate` adds optional
     accepted-and-ignored `namespace`, `updated_by`, `created_at` and
     `updated_at` (Edge #7524); `ConsumerCreate` and the other 79 plugin config

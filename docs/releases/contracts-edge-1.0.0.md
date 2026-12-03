@@ -221,7 +221,9 @@ Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`) across all 82
   read-only `node_waypoint_route_destination_workloads` and
   `node_waypoint_route_destination_policies`.
 - `plugin-config-schemas/mesh_route_dispatch.schema.json` (Edge #7538): adds
-  optional `rules[].fault.abort.body` and optional `rules[].fault.secondary_abort`.
+  optional `rules[].fault.secondary_abort` (with `status_code`, `percentage`,
+  optional `grpc_status` and optional `body`; `rules[].fault.abort.body` was
+  already defined in `v0.9.21`).
 - `plugin-config-schemas/ai_semantic_cache.schema.json` (Edge #7531):
   description wording refinement only.
 - `resource-schemas/GatewayTrustBundleCreate.schema.json` (Edge #7524): adds
@@ -243,11 +245,13 @@ for full details:
 - **Database baseline rebuild** (Edge #7523, #7539): frozen SQL `V001`
   baseline and versioned MongoDB index plan; `0.9.x` databases upgrade via
   validated logical backup and restore into a fresh `1.0.0` database.
-- **Backup, restore and offline preflight** (Edge #7539): full `GET /backup`
-  exports include `namespace_registry`, `POST /restore` runs strict API-spec
-  extension admission on stored `api_specs` documents before deleting anything,
-  and `ferrum-edge validate --backup <file>` runs the same payload admission
-  offline.
+- **Backup, restore and offline preflight** (Edge #7539): full, unfiltered
+  database-backed `GET /backup` exports include `namespace_registry` when the
+  namespace has a registry row, `POST /restore` runs strict API-spec extension
+  admission on stored `api_specs` documents before deleting anything, and
+  `ferrum-edge validate --backup <file>` runs the same payload admission
+  offline; see Edge's
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md).
 - **Admin API list search, bulk IDs, effective plugin policy and revisions**
   (Edge #7546): `GET /proxies`, `/consumers`, `/upstreams` and
   `/plugins/config` return `pagination.revision` and accept `q`, `ids`,
@@ -261,8 +265,11 @@ for full details:
   #7419).
 
 The owner's tagged
+[backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+is authoritative for restore-time spec extension admission,
+`namespace_registry` handling and `ferrum-edge validate --backup`; the tagged
 [upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md)
-and `CHANGELOG.md` describe the complete rollout and migration steps.
+and `CHANGELOG.md` describe the broader rollout and database rebuild steps.
 
 ## Source paths and fixtures
 
@@ -299,9 +306,12 @@ All Edge paths below are at `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`:
   `src/admin/restore_admission.rs`, `docs/upgrade_guide.md`, `CHANGELOG.md`,
   `openapi.yaml`.
 
-Existing canonical schemas, fixtures and qualification cases retain their wire
-shapes and provenance; `plugin-config-schemas/` (82 files) and
-`resource-schemas/` (5 files) are regenerated from Edge `v1.0.0` `openapi.yaml`.
+Existing canonical schemas retain their wire shapes (`diagnostic-ref` v1, the
+three legacy v1 majors and non-Edge schemas keep their existing bytes and
+provenance; the five current Edge-owned schemas repin provenance to `v1.0.0`).
+Existing fixtures and qualification cases retain their bytes and provenance;
+`plugin-config-schemas/` (82 files) and `resource-schemas/` (5 files) are
+regenerated from Edge `v1.0.0` `openapi.yaml`.
 
 ## Validation and adoption
 

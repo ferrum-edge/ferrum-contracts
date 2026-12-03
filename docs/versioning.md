@@ -120,7 +120,8 @@ it names. The new `ErrorClass` assignments for HTTP/2 resets and buffered read
 errors reuse existing values, so `gateway-errors.json` only notes them.
 
 Later releases' changes within the existing majors are recorded in their
-[release records](releases). Plugin configuration changes reached through the
+[release records](releases) (from `contracts-edge-1.0.0` onward) and at each
+pre-1.0 immutable Git tag / GitHub release. Plugin configuration changes reached through the
 catalog's pinned `openapi.yaml` are owner config rules bound to one Edge
 release by that file's SHA-256 pin, not new schema majors; see
 [plugin-config-admission.md](plugin-config-admission.md).
