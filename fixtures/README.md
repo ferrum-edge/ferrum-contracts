@@ -76,7 +76,8 @@ branch of it.
 | `vocabulary-gateway-headers/valid/proxy-hops.json` | Current vocabulary's top-level metadata and X-Ferrum-Hops entry copied; owner provenance is carried inside the fixture. | this repository |
 
 The existing backup/egress fixtures are canonical artifacts from published v0.9.11
-owner source. Distribution evidence is recorded in the [release notes](../docs/releases/contracts-edge-0.9.11.md);
+owner source. Distribution evidence is recorded in the `contracts-edge-0.9.11`
+GitHub release;
 fixtures alone do not establish consumer adoption. Their schemas
 check JSON conformance only: token authenticity, authorization, authoritative
 state/coherence, audit admission and serving-DP policy are runtime requirements.
@@ -90,7 +91,7 @@ text is not current availability metadata. Current availability is recorded abov
 and in the release record.
 
 The original v1 deployment fixtures transcribe released Edge `v0.9.12` owner
-source (see the [0.9.12 release record](../docs/releases/contracts-edge-0.9.12.md));
+source (published in `contracts-edge-0.9.12`);
 the table above records the later v2 fixtures from `v0.9.13`, including the
 explicitly synthetic `one-spec-sql.json`. Empty-state fixtures cover exact SQL
 versus MongoDB evidence families. No populated secret-bearing HTTP golden is

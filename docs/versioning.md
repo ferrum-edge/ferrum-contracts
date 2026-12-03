@@ -214,6 +214,7 @@ vocabulary or a schema's `x-contract`.
 | `v0.9.19` | `contracts-edge-0.9.19` | Mesh identity assertions, plugin metadata and OpenAPI repin, plus raw diagnostic rejection-phase fixtures within existing majors, from released owner `510ce7121c3d9754110d330a30a3bd9b7a7b278e`, tagged on the merge commit of its release PR |
 | `v0.9.20` | `contracts-edge-0.9.20` | Closed nested plugin and mesh Telemetry configs through the OpenAPI repin, and the released gRPC pre-routing refusal framing, within existing majors, from released owner `e4a606a00352674daaef08636e3e359e6c48ba18`, tagged on the merge commit of its release PR |
 | `v0.9.21` | `contracts-edge-0.9.21` | Refreshed plugin catalog metadata (log sinks `keep_last_known_good`, `on_ws_disconnect`, transformer body phases, `zstd`), OpenAPI repin (`jwks_source`, `weighted_splits`, `external_identity` triggers, `access_control` authority, removed obsolete keys), `circuit_breaker` alias removal, gRPC-Web `200` diagnostic-ref fixtures, WebSocket handshake and admin `If-Match`/`ETag` rules within existing majors, plus the v1 `service-manifest` and `gitforgeops-resource` tightenings and Alloy derived-ID qualification cases, from released owner `f9915358c8032214f4034a17c28cdf72d14006c3`, tagged on the merge commit of its release PR |
+| `v1.0.0` | [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) | First stable contracts release: all eight vocabularies, generated `plugin-config-schemas/` (82) and `resource-schemas/` (5), new `plugin-config-sensitivity`, `reserved-header-names` and `mcp-openapi-bridge` vocabularies, retained `main_branch_delta` anchors, Alloy `v0.1.0` owner provenance, and refreshed Edge `v1.0.0` OpenAPI and header/admin rules within existing majors from released owner `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`, tagged on the merge commit of its release PR |
 
 The Alloy-owned `[agents]` section of `service-manifest` first appeared in
 `contracts-edge-0.9.9-r2`, which is otherwise identical to
@@ -235,13 +236,12 @@ and `ci/validate.py` accept only that form, and so does every consumer's
 `PIN` parser ([consumer-pins.md](consumer-pins.md#format)). There is no
 `-rc.N`, `-beta` or other suffixed contracts tag or `edge_release` value.
 
-An Edge release candidate is a prepared commit on Edge `main` (for 1.0, the
-commit that carries version `1.0.0`) that is validated before Edge tags it.
-While it is validated:
+An Edge release candidate is a prepared commit on Edge `main` that is validated
+before Edge tags it. While it is validated:
 
 - Consumers stay on the newest published pair: the newest published Edge tag
-  and its `contracts-edge-*` tag (for 1.0, Edge `v0.9.21` and
-  `contracts-edge-0.9.21`). The candidate gets no contracts tag, and no
+  and its `contracts-edge-*` tag (for example Edge `v1.0.0` and
+  `contracts-edge-1.0.0`). The candidate gets no contracts tag, and no
   contracts file presents it as released.
 - This repository's `main` records the candidate in the `main_branch_delta`
   of `vocabularies/plugin-catalog.json`, `vocabularies/gateway-headers.json`
@@ -255,11 +255,11 @@ While it is validated:
 - If a later `main` commit replaces the candidate, the delta is synced again
   to that commit.
 
-`contracts-edge-1.0.0` is cut when Edge `v1.0.0` is published, from that
-published tag, by the [release process](release-process.md#after-an-edge-release),
-like every other Edge release. The release PR reads the published tag, not
-the candidate record; if Edge publishes `v1.0.0` at a different commit, the
-published commit wins.
+Each `contracts-edge-X.Y.Z` release is cut when Edge `vX.Y.Z` is published,
+from that published tag, by the
+[release process](release-process.md#after-an-edge-release). The release PR
+reads the published tag, not the candidate record; if Edge publishes `vX.Y.Z`
+at a different commit, the published commit wins.
 
 ## Stability promise for contracts-edge-1.*
 

@@ -10,15 +10,16 @@ configuration admission changes reached through the plugin catalog's pinned
 
 | Contracts release | Edge source | Change to this surface |
 |---|---|---|
-| [0.9.11](releases/contracts-edge-0.9.11.md) | `v0.9.11`, `c764084b3b51c3f7ffde268c039688d35e49c553` | Consumer verification, conditional backup metadata and namespace restore, process egress discovery (`backend-egress-policy` v1) |
-| [0.9.12](releases/contracts-edge-0.9.12.md) | `v0.9.12`, `0d917701b63ef38210c49df830f48cf0457cbc7d` | Separate [deployment-v1 profile](deployment-contracts.md); backup/egress wire semantics unchanged. Deployment authority does not replace namespace/row tags or authorize whole restore |
-| [0.9.13](releases/contracts-edge-0.9.13.md) | `v0.9.13`, `9b83115de7ec23ab51ec4feae6bed65e596db425` | Namespace token becomes a keyed MAC over a bounded snapshot digest (backup metadata stays v1); egress response moves to `schema_version: 2` (`backend-egress-policy` v2) |
-| [0.9.14](releases/contracts-edge-0.9.14.md) | `v0.9.14`, `9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d` | Optional CP `data_plane_attestation` within `schema_version: 2`; backup `ETag` documented as a namespace state token |
-| [0.9.15](releases/contracts-edge-0.9.15.md) | `v0.9.15`, `25b37395ff61bfea0f3ffd189d9011c4984fa755` | Backup/egress sources byte-identical to `v0.9.14`; MongoDB batch/restore and TLS-reference [write rules](#admin-authorization-and-write-rules) |
-| [0.9.17](releases/contracts-edge-0.9.17.md) | `v0.9.17`, `669c574c1d1e88e84dccb26a8159939e6694644d` | Wire shapes unchanged; [bounded-token authorization](#admin-authorization-and-write-rules) |
-| [0.9.19](releases/contracts-edge-0.9.19.md) | `v0.9.19`, `510ce7121c3d9754110d330a30a3bd9b7a7b278e` | Wire shapes unchanged; [material-reference default-deny](#admin-authorization-and-write-rules) and the plugin-config [`expected_proxy_ids`](#authoritative-verification-and-replacement) precondition |
-| [0.9.20](releases/contracts-edge-0.9.20.md) | `v0.9.20`, `e4a606a00352674daaef08636e3e359e6c48ba18` | Wire shapes and admin rules unchanged: `src/admin/` and the backup, egress and deployment OpenAPI components are byte-identical to `v0.9.19`; [closed nested plugin configs](plugin-config-admission.md#closed-nested-plugin-configs) |
-| [0.9.21](releases/contracts-edge-0.9.21.md) | `v0.9.21`, `f9915358c8032214f4034a17c28cdf72d14006c3` | Wire shapes unchanged; `jwks_source` TLS material, `/admin/tls/jwks` admission, cross-namespace managed TLS delete guards, conditional consumer credential `If-Match`, explicit `If-Match` refusal on `POST`/`DELETE /api-specs`, viewer-key `ETag` withholding, `/config/export` fingerprint key, `charges:collect` scope and ConfigSync revision 6 |
+| `0.9.11` | `v0.9.11`, `c764084b3b51c3f7ffde268c039688d35e49c553` | Consumer verification, conditional backup metadata and namespace restore, process egress discovery (`backend-egress-policy` v1) |
+| `0.9.12` | `v0.9.12`, `0d917701b63ef38210c49df830f48cf0457cbc7d` | Separate [deployment-v1 profile](deployment-contracts.md); backup/egress wire semantics unchanged. Deployment authority does not replace namespace/row tags or authorize whole restore |
+| `0.9.13` | `v0.9.13`, `9b83115de7ec23ab51ec4feae6bed65e596db425` | Namespace token becomes a keyed MAC over a bounded snapshot digest (backup metadata stays v1); egress response moves to `schema_version: 2` (`backend-egress-policy` v2) |
+| `0.9.14` | `v0.9.14`, `9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d` | Optional CP `data_plane_attestation` within `schema_version: 2`; backup `ETag` documented as a namespace state token |
+| `0.9.15` | `v0.9.15`, `25b37395ff61bfea0f3ffd189d9011c4984fa755` | Backup/egress sources byte-identical to `v0.9.14`; MongoDB batch/restore and TLS-reference [write rules](#admin-authorization-and-write-rules) |
+| `0.9.17` | `v0.9.17`, `669c574c1d1e88e84dccb26a8159939e6694644d` | Wire shapes unchanged; [bounded-token authorization](#admin-authorization-and-write-rules) |
+| `0.9.19` | `v0.9.19`, `510ce7121c3d9754110d330a30a3bd9b7a7b278e` | Wire shapes unchanged; [material-reference default-deny](#admin-authorization-and-write-rules) and the plugin-config [`expected_proxy_ids`](#authoritative-verification-and-replacement) precondition |
+| `0.9.20` | `v0.9.20`, `e4a606a00352674daaef08636e3e359e6c48ba18` | Wire shapes and admin rules unchanged: `src/admin/` and the backup, egress and deployment OpenAPI components are byte-identical to `v0.9.19`; [closed nested plugin configs](plugin-config-admission.md#closed-nested-plugin-configs) |
+| `0.9.21` | `v0.9.21`, `f9915358c8032214f4034a17c28cdf72d14006c3` | Wire shapes unchanged; `jwks_source` TLS material, `/admin/tls/jwks` admission, cross-namespace managed TLS delete guards, conditional consumer credential `If-Match`, explicit `If-Match` refusal on `POST`/`DELETE /api-specs`, viewer-key `ETag` withholding, `/config/export` fingerprint key, `charges:collect` scope and ConfigSync revision 6 |
+| [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
 
 ## Admin authorization and write rules
 
@@ -153,33 +154,25 @@ From Edge `v0.9.21`, these admin rules also apply:
   an `incomplete` restore rollback retains the namespace admission guard until
   manual recovery.
 
-**Unreleased on Edge `main`** (checked at
-[`e333ba3fe51ffed19ce3b0a53140ba4340707589`](https://github.com/ferrum-edge/ferrum-edge/commit/e333ba3fe51ffed19ce3b0a53140ba4340707589),
-through Edge PR [#7533](https://github.com/ferrum-edge/ferrum-edge/pull/7533),
-the 1.0.0 release-notes refresh on top of Edge PR
-[#7531](https://github.com/ferrum-edge/ferrum-edge/pull/7531), which prepares
-version `1.0.0`; not tagged; the items below were first
-recorded at
-[`e837270d4b6c1c9756b80400d2a8e2e14b176ce4`](https://github.com/ferrum-edge/ferrum-edge/commit/e837270d4b6c1c9756b80400d2a8e2e14b176ce4)
-through Edge PR [#7491](https://github.com/ferrum-edge/ferrum-edge/pull/7491)
-unless they name a later PR; not in published `v0.9.21`; the versioned schemas
-in this repository —
+From Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`), these admin rules
+also apply (the versioned schemas in this repository —
 `admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
 `admin-deployment-mutation-acknowledgement` v1 and `backend-egress-policy` v2 —
 keep unchanged wire shapes):
 
-- **MongoDB `api_specs` BSON limits and restore validation**. Edge `v0.9.21`
-  already checked `api_specs` documents against MongoDB's ~15 MiB BSON limit
-  only after `bson::to_vec` succeeded: documents over ~15 MiB that serialized
-  within BSON's 16 MiB ceiling returned `413` on unconditional `POST`/`PUT /api-specs`,
-  `409` on conditional `PUT /api-specs/{id}?conditional=true`, and `503` on
-  conditional `POST /restore?confirm=true` (where the check ran after local
-  generation pins and leases), whereas documents whose binary fields exceeded
-  BSON's 16 MiB serialization ceiling failed serialization first (`500` on
-  unconditional `POST`/`PUT`, `503` `durable: "not_committed"` on conditional
-  `PUT`, and `503` on conditional `POST /restore`). Edge `main` adds a raw-blob
-  size pre-check and classifies BSON serialization size failures so all
-  oversized cases reach `413` or `409`; moves the conditional
+- **MongoDB `api_specs` BSON limits and restore validation** (Edge PR #7491).
+  Edge `v0.9.21` checked `api_specs` documents against MongoDB's ~15 MiB BSON
+  limit only after `bson::to_vec` succeeded: documents over ~15 MiB that
+  serialized within BSON's 16 MiB ceiling returned `413` on unconditional
+  `POST`/`PUT /api-specs`, `409` on conditional
+  `PUT /api-specs/{id}?conditional=true`, and `503` on conditional
+  `POST /restore?confirm=true` (where the check ran after local generation pins
+  and leases), whereas documents whose binary fields exceeded BSON's 16 MiB
+  serialization ceiling failed serialization first (`500` on unconditional
+  `POST`/`PUT`, `503` `durable: "not_committed"` on conditional `PUT`, and
+  `503` on conditional `POST /restore`). Edge `v1.0.0` adds a raw-blob size
+  pre-check and classifies BSON serialization size failures so all oversized
+  cases reach `413` or `409`; moves the conditional
   `POST /restore?confirm=true` (with `If-Match`) preflight check ahead of local
   generation pins and mTLS admission leases and maps the typed size error to
   `413`; and adds an in-transaction check on conditional
@@ -188,30 +181,19 @@ keep unchanged wire shapes):
   `recovery_cleanup_authorized: false`) if the merged document exceeds the limit
   even when the incoming spec passed preflight (see
   [deployment-contracts.md](deployment-contracts.md#explicit-acknowledgement-and-retained-recovery-state)).
-  `POST /restore` also validates `x-ferrum-proxy.plugins` association
-  declarations on `api_specs` items with the same fail-closed parser
-  `PUT /api-specs/{id}` uses (and both ordinary and conditional
-  `PUT /api-specs/{id}` now abort before writing with `500` — returning a
-  generic `500` error body without a `deployment-v1` acknowledgement on the
-  conditional path — if decompressing the existing stored spec or parsing its
-  `x-ferrum-proxy.plugins` declaration fails, where `v0.9.21` logged the error
-  and continued with an empty association set; see
-  [deployment-contracts.md](deployment-contracts.md#explicit-acknowledgement-and-retained-recovery-state)),
-  marks `ApiSpecBackupItem.resource_hash` required in `openapi.yaml`, fails
-  closed on conflicting repeated query flags (such as
-  `?confirm=true&confirm=false`), and classifies corrupt/undecodable stored
-  `api_specs` rows detected while capturing the unconditional restore's
-  pre-clear rollback snapshot as `500` with `failure_class: "data_integrity"`
-  before any deletion (whereas a corrupt stored `api_specs` row or persisted
-  external-reference snapshot on the conditional backup/restore snapshot load
-  returns `503` before any deletion). For unconditional
-  restore failures, Edge `v0.9.21` emitted `503`
-  `rollback: "not_needed_after_intervening_write"` for every failed clear
-  followed by an intervening namespace lease — including ambiguous and
-  potentially partial clears that retained the namespace admission guard and
-  required manual recovery — and `503`
-  `rollback: "skipped_after_intervening_write"` for an interrupted import
-  rollback after an intervening lease. Edge `main` reserves `503`
+  Both ordinary and conditional `PUT /api-specs/{id}` abort before writing with
+  `500` — returning a generic `500` error body without a `deployment-v1`
+  acknowledgement on the conditional path — if decompressing the existing stored
+  spec or parsing its `x-ferrum-proxy.plugins` declaration fails, where
+  `v0.9.21` logged the error and continued with an empty association set.
+  `ApiSpecBackupItem.resource_hash` is required in `openapi.yaml`, conflicting
+  repeated query flags (such as `?confirm=true&confirm=false`) fail closed, and
+  corrupt/undecodable stored `api_specs` rows detected while capturing the
+  unconditional restore's pre-clear rollback snapshot return `500` with
+  `failure_class: "data_integrity"` before any deletion (whereas a corrupt
+  stored `api_specs` row or persisted external-reference snapshot on the
+  conditional backup/restore snapshot load returns `503` before any deletion).
+  For unconditional restore failures, Edge `v1.0.0` reserves `503`
   `rollback: "not_needed_after_intervening_write"` strictly for definitive
   atomic clear aborts (nothing deleted, no manual recovery required); emits
   `503` `rollback: "unknown_clear_outcome"` both when another writer acquired
@@ -221,180 +203,153 @@ keep unchanged wire shapes):
   interrupted-import-rollback case) when a potentially partial non-atomic clear
   loses the lease to an intervening writer (guard retained, manual recovery
   required).
-- **API-spec admission refusals**. `POST /api-specs` and `PUT /api-specs/{id}`
-  reject non-object (positional) `x-ferrum-plugins` entries and the reserved
-  `$serde_json::private::RawValue` key at any nesting depth in declared
-  `x-ferrum-plugins` `config` subtrees or generated/merged `x-ferrum-validate`
-  / `x-ferrum-mcp` plugin configs with `400 MalformedExtension`. External-`$ref`
-  admission also applies the 500,000-node ceiling to external JSON documents
-  (`400 InvalidJson`, where `v0.9.21` used `serde_json::from_slice` without a
-  parsed-node ceiling), enforces a 120-container document nesting depth ceiling
+- **Backup `namespace_registry`, restore-time spec extension admission and
+  offline `ferrum-edge validate --backup`** (Edge PR
+  [#7539](https://github.com/ferrum-edge/ferrum-edge/pull/7539)). A full,
+  unfiltered database-backed `GET /backup` carries the namespace's registry row
+  in `namespace_registry` (`section_version: "1"`, `name`, `description`) when
+  a registry row exists; conditional backups read it from the same snapshot
+  covered by the namespace `ETag`. On `POST /restore`, `namespace_registry` is
+  validated before any deletion and applied only when its `name` matches the
+  target `X-Ferrum-Namespace` (inside the replacement transaction for
+  conditional restores; after the chunked import for non-conditional restores;
+  standalone MongoDB returns `501` if applying it would change the row). Every
+  stored document in `api_specs.items` also runs through the same strict
+  extension admission `POST`/`PUT /api-specs` uses (`x-ferrum-proxy`,
+  `x-ferrum-upstream`, `x-ferrum-plugins`, `x-ferrum-validate`, `x-ferrum-mcp`)
+  before anything is deleted, so stale or unknown keys inside stored specs are
+  refused with `400` at restore time instead of only on later re-submission.
+  `ferrum-edge validate --backup <file>` runs the same database-independent
+  payload admission offline.
+- **Conditional managed TLS and ACME certificate writes** (Edge PR
+  [#7542](https://github.com/ferrum-edge/ferrum-edge/pull/7542)).
+  `GET /admin/tls/{certificates|ca-bundles|crls|ocsp-responses|jwks}/{id}` and
+  `GET /admin/tls/acme/certificates/{id}` return a strong keyed MAC `ETag`
+  (withheld from `FERRUM_ADMIN_JWT_VIEWER_SECRET` tokens) backed by a monotonic
+  store revision so every write advances the tag. `PUT`, `DELETE` and
+  collection `POST` with `allow_overwrite: true` evaluate `If-Match` atomically
+  under the cross-process managed TLS file-store lock (`412` on stale tag or
+  when an overwrite `POST` targets a free id; `*` combined with anything else is
+  `400` on all row and TLS writes; status precedence `400` malformed `If-Match`,
+  `404` missing id, kind mismatch, `409` existing id without `allow_overwrite`,
+  on `DELETE` `409` referenced / `503` lapsed fence, then `412`).
+- **Config-collection list search, bulk IDs, effective plugin policy and
+  revisions** (Edge PR
+  [#7546](https://github.com/ferrum-edge/ferrum-edge/pull/7546)).
+  `GET /proxies`, `GET /consumers`, `GET /upstreams` and `GET /plugins/config`
+  add `pagination.revision` (opaque string advancing on collection mutations)
+  and accept additive query parameters `q` (ASCII-case-insensitive literal
+  substring search with a `viewer` `@`-guard), `ids` (up to 100 comma-separated
+  IDs), `if_revision` (`409` with current `revision` on mismatch) and, on
+  `/plugins/config`, `applies_to_proxy=<proxy-id>` (effective enabled plugin
+  policy within the proxy's namespace).
+- **API-spec admission refusals** (Edge PR #7491). `POST /api-specs` and
+  `PUT /api-specs/{id}` reject non-object (positional) `x-ferrum-plugins`
+  entries and the reserved `$serde_json::private::RawValue` key at any nesting
+  depth in declared `x-ferrum-plugins` `config` subtrees or generated/merged
+  `x-ferrum-validate` / `x-ferrum-mcp` plugin configs with
+  `400 MalformedExtension`. External-`$ref` admission also applies the
+  500,000-node ceiling to external JSON documents (`400 InvalidJson`), enforces
+  a 120-container document nesting depth ceiling
   (`400 InvalidJson`/`InvalidYaml`), enforces aggregate normalized (128 MiB)
-  and compressed (64 MiB) snapshot caps (`422 SchemaTooLarge`), and extends
-  `v0.9.21`'s disallowed-media-type allowlist with duplicate `Content-Type`
-  header rejection and full media-type syntax validation (including parameters),
+  and compressed (64 MiB) snapshot caps (`422 SchemaTooLarge`), and extends the
+  disallowed-media-type allowlist with duplicate `Content-Type` header
+  rejection and full media-type syntax validation (including parameters),
   returning `422 SchemaReference` for disallowed, malformed or repeated
   `Content-Type` headers.
 - **API-spec conditional `GET` caching, content negotiation and read
-  backpressure**. `GET /api-specs/{id}` and `GET /api-specs/by-proxy/{proxy_id}`
-  read every `Accept` and `If-None-Match` header field line (`v0.9.21` read only
-  the first) and give `application/*` precedence over `*/*` in `Accept`
-  negotiation (so `Accept: application/*;q=0, */*;q=1` now returns `406` where
-  `v0.9.21` served the stored representation). Verbatim representation `ETag`
-  values (`"<content_hash>-json"` / `"<content_hash>-yaml"`) are unchanged from
-  `v0.9.21`, whereas format-converted responses change from
-  `"<content_hash>-<target>"` to `"<content_hash>-<target>-from-<stored>-v1"`
-  (so cached `ETag`s for converted representations stop matching after upgrade
-  and their `If-None-Match` revalidations no longer return `304`). Exact
-  `If-None-Match` matches are evaluated before the recorded-size check and
-  short-circuit to `304` from metadata without consuming codec slots or
-  per-connection buffered response budget (even if the row's recorded
-  `uncompressed_size` exceeds the decompression cap); otherwise (for `*`,
-  non-matching tags or ordinary reads), a stored spec already known to exceed
-  the decompression cap returns `500` before the connection budget is checked,
-  while verbatim `If-None-Match: *` within the decompression cap short-circuits
-  to `304` from metadata. Cross-format `If-None-Match: *` defers `304` until
-  bounded conversion validation succeeds, and once decode or conversion begins
-  a malformed spec or output exceeding the decompression cap returns `500` even
-  if the connection budget runs out. When the per-connection buffered response
-  budget is the blocking condition — during preflight, pre-decode reservation
-  growth, or when valid content within the decompression cap exhausts the
-  budget during gzip decoding or format conversion — ordinary reads and
-  cross-format `If-None-Match: *` return `503` with `Retry-After: 1`.
+  backpressure** (Edge PR #7491). `GET /api-specs/{id}` and
+  `GET /api-specs/by-proxy/{proxy_id}` read every `Accept` and `If-None-Match`
+  header field line (`v0.9.21` read only the first) and give `application/*`
+  precedence over `*/*` in `Accept` negotiation (so
+  `Accept: application/*;q=0, */*;q=1` returns `406`). Verbatim representation
+  `ETag` values (`"<content_hash>-json"` / `"<content_hash>-yaml"`) are
+  unchanged, whereas format-converted responses use
+  `"<content_hash>-<target>-from-<stored>-v1"`. Exact `If-None-Match` matches
+  are evaluated before the recorded-size check and short-circuit to `304` from
+  metadata without consuming codec slots or per-connection buffered response
+  budget; otherwise a stored spec exceeding the decompression cap returns `500`
+  before the connection budget is checked, while verbatim `If-None-Match: *`
+  within the cap short-circuits to `304`. Cross-format `If-None-Match: *`
+  defers `304` until bounded conversion validation succeeds, and when the
+  per-connection buffered response budget is the blocking condition, ordinary
+  reads and cross-format `If-None-Match: *` return `503` with `Retry-After: 1`.
 - **`If-Match` refusal precedence, TLS rotation reporting and Admin OpenAPI
-  alignment**. Where `v0.9.21` already checked the required role first on
-  body-consuming mutating routes (and on `/api-specs` routes via their own
-  dispatch arms), Edge `main` extends role-before-refusal to bodyless mutating
-  routes that reach the shared refusal (such as
+  alignment** (Edge PR #7491). Role checks run before unsupported `If-Match` or
+  deployment-mode refusals on bodyless mutating routes too (such as
   `POST /backend-capabilities/refresh` and `POST /mesh/config-revision/reset`),
-  returning `403` before refusing an unsupported `If-Match` header or
-  unsupported deployment mode — for example, a `viewer` sending `If-Match` on
-  `POST /backend-capabilities/refresh` now receives `403` where `v0.9.21`'s
-  shared header refusal returned `400`, while an authorized caller on an
-  unsupported route still receives `400`. When `POST /admin/tls/rotate/all`
-  queues independent material-set watcher reloads and gateway SVID reload then
-  fails, Edge `main` includes those already-queued surfaces in
-  `accepted_surfaces` on the error response body (where `v0.9.21` returned the
-  SVID error alone). The `/live`, `/health` and `/status` probes answer only
-  `GET` and `HEAD` at runtime (`v0.9.21` dispatched them on the path alone, so
-  any method reached them); a probe that used another method no longer reaches
-  the probe handler and must switch to `GET` or `HEAD`. `openapi.yaml` adds
-  `HEAD` for the three probes, `GET /consumers/{id}/verification` documents its existing
-  `Cache-Control: no-store` response header, and `DeploymentSnapshot` explicitly
-  types `api_specs[].id` and `api_specs[].proxy_id` as `string`.
+  returning `403` before `400`. When `POST /admin/tls/rotate/all` queues
+  independent material-set watcher reloads and gateway SVID reload then fails,
+  the error response includes those already-queued surfaces in
+  `accepted_surfaces`. The `/live`, `/health` and `/status` probes answer only
+  `GET` and `HEAD`; `openapi.yaml` adds `HEAD` for all three, documents
+  `Cache-Control: no-store` on `GET /consumers/{id}/verification`, and
+  explicitly types `DeploymentSnapshot` `api_specs[].id` and
+  `api_specs[].proxy_id` as `string`.
 - **Database outage mapping and port-scoped `listen_path` conflicts** (Edge PRs
   [#7484](https://github.com/ferrum-edge/ferrum-edge/pull/7484) and
   [#7485](https://github.com/ferrum-edge/ferrum-edge/pull/7485)). Transient
-  database errors on `/api-specs` (such as pool timeout/closed or connection
-  refused) return `503` (`{"error":"Database temporarily unavailable"}`)
-  instead of `500`, and `listen_path` uniqueness is scoped by `listen_port`
-  (affecting `409` route-conflict checks on proxies, API specs and batch
-  writes).
+  database errors on `/api-specs` return `503`
+  (`{"error":"Database temporarily unavailable"}`) instead of `500`, and
+  `listen_path` uniqueness is scoped by `listen_port` (affecting `409`
+  route-conflict checks on proxies, API specs and batch writes).
 - **Query flags, serialization failures, ACME errors and trust-bundle IDs**
   (Edge PR [#7491](https://github.com/ferrum-edge/ferrum-edge/pull/7491)).
   `confirm` and `confirm_api_spec_deletion` are read with form-urlencoded
-  decoding and fail closed when any repeated occurrence is not `true` (for
-  example `?confirm=true&confirm=false`), where `v0.9.21` accepted the flag if
-  any occurrence was `true`. `GET /metrics`, `GET /metrics/runtime` and backup
-  serialization return `500` on a serialization failure instead of `200` with
-  an empty object. ACME order creation and renewal map upstream transport and
-  ACME client errors, unusable finalization material and a terminally invalid
-  order to `502`; request validation failures (including a CA authorization
-  that offers none of the requested challenge types) and egress-policy
-  refusals still return `400`. Explicit gateway trust-bundle IDs on create
-  already followed the shared resource-ID rule in `v0.9.21` (at most 254
-  bytes, an ASCII alphanumeric first, then alphanumerics, `.`, `_` or `-`);
-  Edge `main` applies the same rule in the trust-bundle record validator that
-  `POST /restore` uses, where `v0.9.21`'s record validator and `openapi.yaml`
-  allowed up to 255 bytes with no character rule, so a restored trust bundle
-  with an ID such as `_legacy`, or a 255-byte ID, is now refused.
+  decoding and fail closed when any repeated occurrence is not `true`.
+  `GET /metrics`, `GET /metrics/runtime` and backup serialization return `500`
+  on a serialization failure instead of `200` with an empty object. ACME order
+  creation and renewal map upstream transport and ACME client errors, unusable
+  finalization material and a terminally invalid order to `502`; request
+  validation failures and egress-policy refusals still return `400`. Gateway
+  trust-bundle IDs enforce the shared resource-ID rule (at most 254 bytes,
+  ASCII alphanumeric first, then alphanumerics, `.`, `_` or `-`) on both create
+  and `POST /restore`.
 - **Closed nested objects and JSON-object request bodies** (Edge PRs
   [#7520](https://github.com/ferrum-edge/ferrum-edge/pull/7520) and
-  [#7524](https://github.com/ferrum-edge/ferrum-edge/pull/7524)). Edge
-  `v0.9.21` already refused unknown keys in top-level resources and in some
-  nested objects (stream `stream_match` criteria and arms, plugin trigger
-  objects, and the mesh policy, authentication, telemetry and VirtualService
-  route objects), but silently ignored them in the objects these PRs close.
-  Edge `main` refuses them in every nested proxy
-  and upstream object (`health_checks` and its `active`/`passive` blocks,
-  `targets[]`, `service_discovery` and its provider objects, `subsets[]` and
-  their `traffic_policy`, `port_overrides`, `locality_lb_setting`,
+  [#7524](https://github.com/ferrum-edge/ferrum-edge/pull/7524)). Edge `v1.0.0`
+  refuses unknown keys in every nested proxy and upstream object
+  (`health_checks` and its `active`/`passive` blocks, `targets[]`,
+  `service_discovery` and its provider objects, `subsets[]` and their
+  `traffic_policy`, `port_overrides`, `locality_lb_setting`,
   `hash_on_cookie_config`, backend TLS and TCP keepalive settings,
   `circuit_breaker`, `retry` and its `backoff` variants, and `plugins[]`
   associations), in every native mesh resource object, and in the managed TLS,
   ACME, namespace, `/admin/tls/validate` and `/mesh/egress-scope/test` request
   bodies, which must also be JSON objects (a positional array is refused).
-  Admin `POST`/`PUT` and `/batch` return `400` naming the key; `POST /restore`
-  decodes the typed resources (proxies, consumers, plugin configs, upstreams)
-  before deleting anything and refuses a backup carrying one with `400`, so
-  nothing is restored; `POST`/`PUT /api-specs` refuse one in
-  `x-ferrum-proxy`/`x-ferrum-upstream`; and in database and CP mode a stored
-  row carrying one fails to load (MongoDB projects stored `plugins[]`
-  associations onto `plugin_config_id` first). Stored API-spec documents in a
-  backup's `api_specs.items` are copied without full extension admission
-  (restore only checks that each `x-ferrum-proxy.plugins` entry is an object
-  with a string `plugin_config_id`), so a stale `x-ferrum-*` key inside a
-  stored spec restores successfully and is refused only when that spec is
-  next submitted; review and re-submit source spec documents separately, even
-  after a successful rehearsal restore. `health_checks.passive`
-  drops `gateway_error_codes` and `split_external_local_origin_errors`
-  (#7520). `labels`, plugin `config` and consumer `credentials` stay open.
-  `openapi.yaml` marks the closed objects `additionalProperties: false`. The
-  `admin-deployment-snapshot` v2 schema here keeps its resource objects open
-  (`additionalProperties: true`) and `admin-conditional-snapshot` v1 carries
-  only ETags, so neither changes; the owner's admission rules decide.
-- **ConfigSync protocol revision 8** (Edge PRs #7520 and #7524). The build
-  identity becomes `1.0.0+configsync.r8`: revision 7 removes the two
+  `health_checks.passive` drops `gateway_error_codes` and
+  `split_external_local_origin_errors` (#7520). `labels`, plugin `config` and
+  consumer `credentials` stay open. `openapi.yaml` marks the closed objects
+  `additionalProperties: false`. The `admin-deployment-snapshot` v2 schema here
+  keeps its resource objects open (`additionalProperties: true`) and
+  `admin-conditional-snapshot` v1 carries only ETags, so neither changes; the
+  owner's admission rules decide.
+- **ConfigSync protocol revision 10** (Edge PRs #7520, #7524, #7499, #7500).
+  The build identity becomes `1.0.0+configsync.r10`: revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
-  other nested proxy, upstream and mesh objects. A `v0.9.21` peer
-  (`0.9.21+configsync.r6`) is refused at `Subscribe`, and a `0.9.x` mesh data
-  plane is refused at `MeshSubscribe`, so control planes and data planes must
-  run the same build.
-- **Database rebuild for `1.0.0`** (Edge PR
-  [#7523](https://github.com/ferrum-edge/ferrum-edge/pull/7523)). The SQL
-  `V001` baseline gets a new frozen identity, so a `1.0.0` binary refuses every
-  SQL database created by a `0.9.x` release; the supported upgrade, also for
-  MongoDB, is a fresh database populated with `POST /restore` from
-  per-namespace `GET /backup` exports, following Edge's
-  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/e333ba3fe51ffed19ce3b0a53140ba4340707589/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523).
-  A backup never carries the namespace registry row (description and
-  timestamps), so the registry is recorded (`GET /namespaces`,
-  `GET /namespaces/{name}`) and recreated (`POST /namespaces`, or
-  `PUT /namespaces/{name}` for an existing one such as `ferrum`) before the
-  restores; a registered namespace with no resources comes back only through
-  that step. The backup *envelope* does not change, but the nested resource
-  payloads `1.0.0` accepts are narrower: an export from `v0.9.21` whose
-  upstreams still carry `gateway_error_codes` or
-  `split_external_local_origin_errors` (which `v0.9.21` serialized when set),
-  or any other key in a newly closed object, is refused by `POST /restore`
-  with `400` before anything is restored. Remove those keys from the stored
-  resources on `0.9.21` before the final export, and rehearse the restore on a
-  scratch `1.0.0` database.
-- **Runtime timestamp range** (Edge issue #7419 phases, PRs
-  [#7511](https://github.com/ferrum-edge/ferrum-edge/pull/7511),
-  [#7512](https://github.com/ferrum-edge/ferrum-edge/pull/7512),
-  [#7513](https://github.com/ferrum-edge/ferrum-edge/pull/7513),
-  [#7516](https://github.com/ferrum-edge/ferrum-edge/pull/7516),
-  [#7517](https://github.com/ferrum-edge/ferrum-edge/pull/7517) and
-  [#7527](https://github.com/ferrum-edge/ferrum-edge/pull/7527)). Parsed
-  timestamps are held as UTC instants in years `-9999..=9999`, and a leap
-  second (`:60`) is stored as the following second. An instant that `v0.9.21`
-  (chrono) accepted outside that range, after conversion to UTC, now takes the
-  site's existing invalid-timestamp path: the `GET /admin/tls/events` `since`
-  filter returns `400` (its `invalid since timestamp: ` detail text changed;
-  status and envelope did not), `transaction_debugger` refuses such a
-  `capture_expires_at` (for example `9999-12-31T23:30:00-01:00`, which is
-  UTC year 10000), `response_caching` treats such an HTTP date as
-  unparseable, and `soap_ws_security` refuses it (a `9999-12-31T23:59:60Z`
-  leap second is out of range). From #7527, a config document (file,
-  backup, ConfigSync snapshot) whose `loaded_at`, or a ConfigSync delta whose
-  `poll_timestamp`, is outside the range fails to decode instead of loading;
-  a ConfigSync envelope version outside it is refused as unparseable; and a
-  mesh slice version outside it is treated like any unparseable slice
-  version. Rendered in-range timestamps, and the wire and storage text of these
-  stamps, are byte-identical. Source: Edge `CHANGELOG.md` and
-  `docs/upgrade_guide.md` at the commit above, as refreshed by Edge PR
-  [#7533](https://github.com/ferrum-edge/ferrum-edge/pull/7533).
+  other nested proxy, upstream and mesh objects, revision 9 adds cross-namespace
+  VirtualService destination metadata, and revision 10 adds ServiceWaypoint
+  route projection metadata. Earlier peers (such as `0.9.21+configsync.r6`) are
+  refused at `Subscribe` and `MeshSubscribe`, so control planes and data planes
+  must run the same build.
+- **Database rebuild for `1.0.0`** (Edge PRs
+  [#7523](https://github.com/ferrum-edge/ferrum-edge/pull/7523) and
+  [#7539](https://github.com/ferrum-edge/ferrum-edge/pull/7539)). The SQL
+  `V001` baseline has a frozen DDL-derived identity and MongoDB records a
+  versioned forward-only index plan (`_ferrum_migrations`). A `1.0.0` binary
+  refuses `0.9.x` SQL databases; the supported upgrade for both SQL and MongoDB
+  is a fresh database populated with `POST /restore` from per-namespace
+  `GET /backup` exports, validated offline with `ferrum-edge validate --backup`
+  following Edge's
+  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523).
+- **Runtime timestamp range off `chrono`** (Edge issue #7419; PRs #7511–#7535).
+  Parsed timestamps are held as UTC instants in years `-9999..=9999`, and a
+  leap second (`:60`) is stored as the following second. Instants outside that
+  range in UTC take each site's existing invalid-timestamp path (`400` on admin
+  `since`/`start`/`end`/`updated_since` filters, refusal in
+  `transaction_debugger` and `soap_ws_security`, unparseable date in
+  `response_caching`, decode failure on config/backup/ConfigSync timestamps).
+  Rendered in-range timestamps are byte-identical.
 
 ## Owner sources and artifact scope
 

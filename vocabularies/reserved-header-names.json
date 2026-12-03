@@ -2,13 +2,13 @@
   "$schema": "https://github.com/ferrum-edge/ferrum-contracts/schemas/vocabulary-reserved-header-names/v1.schema.json",
   "vocabulary": "reserved-header-names",
   "version": 1,
-  "edge_release": "v0.9.21",
+  "edge_release": "v1.0.0",
   "description": "Closed header-name sets that Ferrum Edge refuses for an operator-configured header field, so a product that writes the configuration can refuse the same names before the write reaches Edge.",
   "provenance": [
     {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v0.9.21",
-      "commit": "f9915358c8032214f4034a17c28cdf72d14006c3",
+      "ref": "v1.0.0",
+      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
       "path": "src/plugins/correlation_id.rs",
       "symbols": [
         "RESERVED_HEADER_NAMES",

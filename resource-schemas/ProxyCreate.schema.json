@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v0.9.21/ProxyCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.0.0/ProxyCreate.schema.json",
   "title": "ProxyCreate request body",
-  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v0.9.21 (f9915358c8032214f4034a17c28cdf72d14006c3) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (d21f1d3f41827f72d1ad512a593bdf1c221cc8dd) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "ProxyCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v0.9.21",
-      "commit": "f9915358c8032214f4034a17c28cdf72d14006c3",
+      "ref": "v1.0.0",
+      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
       "path": "openapi.yaml",
-      "sha256": "13c21d12d3028c8044ad2f467cbca6425d9bd2f3fce787d6fe7ae78316c21bee",
+      "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
       "pointer": "#/components/schemas/ProxyCreate"
     }
   },
@@ -44,12 +44,14 @@
         {
           "type": "object",
           "title": "Fixed delay",
+          "additionalProperties": false,
           "required": [
             "fixed"
           ],
           "properties": {
             "fixed": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "delay_ms"
               ],
@@ -69,12 +71,14 @@
         {
           "type": "object",
           "title": "Exponential backoff",
+          "additionalProperties": false,
           "required": [
             "exponential"
           ],
           "properties": {
             "exponential": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "base_ms",
                 "max_ms"
@@ -107,6 +111,7 @@
     },
     "CircuitBreakerConfig": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "failure_threshold": {
           "type": "integer",
@@ -175,6 +180,7 @@
     },
     "PluginAssociation": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "plugin_config_id"
       ],
@@ -187,6 +193,7 @@
     },
     "Proxy": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "labels": {
           "$ref": "#/$defs/ResourceLabels"
@@ -963,6 +970,7 @@
     },
     "RetryConfig": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "max_retries": {
           "type": "integer",

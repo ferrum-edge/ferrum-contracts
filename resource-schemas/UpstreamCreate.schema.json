@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v0.9.21/UpstreamCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.0.0/UpstreamCreate.schema.json",
   "title": "UpstreamCreate request body",
-  "description": "Edge's UpstreamCreate request schema (openapi.yaml components.schemas.UpstreamCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v0.9.21 (f9915358c8032214f4034a17c28cdf72d14006c3) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's UpstreamCreate request schema (openapi.yaml components.schemas.UpstreamCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (d21f1d3f41827f72d1ad512a593bdf1c221cc8dd) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "UpstreamCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v0.9.21",
-      "commit": "f9915358c8032214f4034a17c28cdf72d14006c3",
+      "ref": "v1.0.0",
+      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
       "path": "openapi.yaml",
-      "sha256": "13c21d12d3028c8044ad2f467cbca6425d9bd2f3fce787d6fe7ae78316c21bee",
+      "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
       "pointer": "#/components/schemas/UpstreamCreate"
     }
   },
@@ -19,6 +19,7 @@
   "$defs": {
     "ActiveHealthCheck": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "http_path": {
           "type": "string",
@@ -110,6 +111,7 @@
     },
     "BackendTlsConfig": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "client_cert_path": {
           "type": [
@@ -166,6 +168,7 @@
     },
     "HashOnCookieConfig": {
       "type": "object",
+      "additionalProperties": false,
       "description": "Cookie attributes for `hash_on: \"cookie:<name>\"` sticky sessions. Controls the Set-Cookie header injected when a new session is established.",
       "properties": {
         "path": {
@@ -223,6 +226,7 @@
     },
     "HealthCheckConfig": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "active": {
           "oneOf": [
@@ -262,6 +266,7 @@
     },
     "LocalityDistribute": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "from"
       ],
@@ -282,6 +287,7 @@
     },
     "LocalityFailover": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "from",
         "to"
@@ -299,6 +305,7 @@
     },
     "MeshTrafficPolicyTls": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "mode",
         "insecure_skip_verify"
@@ -360,6 +367,8 @@
     },
     "PassiveHealthCheck": {
       "type": "object",
+      "additionalProperties": false,
+      "description": "Passive health (outlier detection) policy. Unknown keys are rejected.\n",
       "properties": {
         "unhealthy_status_codes": {
           "type": "array",
@@ -412,27 +421,6 @@
           "maximum": 100,
           "description": "Maximum percentage of targets that may be passively ejected at the\nsame time. When passive ejections exceed this cap, the earliest\npassive ejections are re-admitted first. Null means no cap.\n"
         },
-        "gateway_error_codes": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "maxItems": 500,
-          "items": {
-            "type": "integer",
-            "format": "uint16",
-            "minimum": 100,
-            "maximum": 599
-          },
-          "description": "Reserved for DestinationRule parity. Validated and persisted, but\nnot yet applied by passive health at runtime.\n"
-        },
-        "split_external_local_origin_errors": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "Reserved for DestinationRule parity. Validated and persisted, but\nnot yet applied by passive health at runtime.\n"
-        },
         "consecutive_error_mode": {
           "type": "boolean",
           "default": false,
@@ -441,7 +429,7 @@
         "consecutive_5xx_ejection_disabled": {
           "type": "boolean",
           "default": false,
-          "description": "When true, the Istio consecutive-5xx detector is disabled\n(`consecutive5xxErrors: 0`). Matching `unhealthy_status_codes` and\nlocally originated connection failures are ignored — Envoy's\ndefault `splitExternalLocalOriginErrors=false` puts those\nconnection failures in the same 5xx bucket, and Ferrum's split\nmode is deferred and unused. Set automatically for translated\nIstio DestinationRules that explicitly disable the 5xx detector.\nDirect native configuration may opt into the same sentinel.\n"
+          "description": "When true, the Istio consecutive-5xx detector is disabled\n(`consecutive5xxErrors: 0`). Matching `unhealthy_status_codes` and\nlocally originated connection failures are ignored — Envoy's\ndefault `splitExternalLocalOriginErrors=false` puts those\nconnection failures in the same 5xx bucket, and Ferrum has no\nsplit local-origin bucket. Set automatically for translated\nIstio DestinationRules that explicitly disable the 5xx detector.\nDirect native configuration may opt into the same sentinel.\n"
         }
       }
     },
@@ -467,6 +455,7 @@
     },
     "ServiceDiscoveryConfig": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "provider"
       ],
@@ -487,6 +476,7 @@
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "description": "DNS-SD (SRV record) configuration. Required when provider is `dns_sd`.\nThe poller queries `service_name` off the request path. It discards\nthe RFC 2782 root target `.` and port `0`, admits surviving ports\nwith the same `1..=65535` rule as Kubernetes and Consul, and\npublishes every remaining priority tier (the eight numerically\nsmallest), tagging each target with its RFC 2782 priority.\nTraffic is then served only from the lowest-numbered tier that still\nhas a healthy target; the next tier becomes eligible only when every\nlower tier is fully unhealthy, and loses eligibility again as soon as\na lower tier recovers. Tiers are never mixed. Same-tier SRV weights\nare preserved (weight `0` uses `default_weight`) and the configured\nload-balancing algorithm runs inside the selected tier. Statically\nconfigured targets carry no tier and stay eligible in every tier. A\npoisoned tier never becomes a tier; if nothing admissible remains,\nthe snapshot is empty.\n",
           "required": [
             "service_name"
@@ -511,6 +501,7 @@
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "description": "Kubernetes EndpointSlice configuration. Required when provider is `kubernetes`.",
           "required": [
             "service_name"
@@ -565,6 +556,7 @@
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "description": "HashiCorp Consul configuration. Required when provider is `consul`.",
           "required": [
             "address",
@@ -619,6 +611,7 @@
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "description": "Ferrum mesh service configuration. Required when provider is `mesh`.",
           "required": [
             "service_name"
@@ -827,6 +820,7 @@
     },
     "SubsetDefinition": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "name",
         "labels"
@@ -859,6 +853,7 @@
     },
     "SubsetTrafficPolicy": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "load_balancer_algorithm": {
           "oneOf": [
@@ -980,6 +975,7 @@
     },
     "TcpKeepaliveCfg": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "time_seconds": {
           "type": [
@@ -1009,6 +1005,7 @@
     },
     "Upstream": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "targets"
       ],
@@ -1256,6 +1253,7 @@
     },
     "UpstreamLocalityLbSetting": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "enabled"
       ],
@@ -1289,6 +1287,7 @@
     },
     "UpstreamPortOverride": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "connect_timeout_ms": {
           "type": [
@@ -1422,6 +1421,7 @@
     },
     "UpstreamTarget": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "host",
         "port"

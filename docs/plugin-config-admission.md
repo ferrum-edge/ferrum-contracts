@@ -8,13 +8,52 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-0.9.21` pins Edge `v0.9.21` `openapi.yaml`
-(`13c21d12d3028c8044ad2f467cbca6425d9bd2f3fce787d6fe7ae78316c21bee`), which
-ships every change below. The `v0.9.20` and `v0.9.19` rules below remain in
-force, except where `v0.9.21` removes deprecated keys (`IpRestrictionConfig.mode`)
-or tightens bounds. Further plugin changes are in the pinned OpenAPI and the
+`contracts-edge-1.0.0` pins Edge `v1.0.0` `openapi.yaml`
+(`489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`), which
+ships every change below. The `v0.9.21`, `v0.9.20` and `v0.9.19` rules below
+remain in force, except where a later release removes deprecated keys or
+tightens bounds. Further plugin changes are in the pinned OpenAPI and the
 owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/f9915358c8032214f4034a17c28cdf72d14006c3/docs/upgrade_guide.md).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md).
+
+## Edge v1.0.0 admission and config changes
+
+Source: Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`), including
+Edge PRs #7487, #7491, #7499, #7511–#7517, #7520, #7524, #7531 and #7538.
+Every `config_schema.pointer`, `config_required_when_enabled` and
+`scope_constraint` conditional in `PluginConfigBase` is unchanged from
+`v0.9.21`.
+
+- **Closed `PluginConfigBase` and resource objects** (Edge #7520, #7524):
+  `PluginConfigBase` adds `additionalProperties: false` in `openapi.yaml`,
+  matching the existing runtime refusal of unknown top-level plugin config
+  keys. Every nested proxy, upstream, trust-bundle, native mesh and remaining
+  Admin API request body is also closed (`additionalProperties: false`), and
+  `PassiveHealthCheck` removes `gateway_error_codes` and
+  `split_external_local_origin_errors`. Free-form maps (`labels`, plugin
+  `config`, consumer `credentials`) stay open; built-in plugin configs remain
+  closed by each plugin's own schema.
+- **Mesh route dispatch and authorization additions** (Edge #7499, #7538):
+  `MeshAuthzConfig` adds optional read-only
+  `node_waypoint_route_destination_workloads` and
+  `node_waypoint_route_destination_policies` for ReferenceGrant-authorized
+  cross-namespace VirtualService destinations. `MeshRouteDispatchConfig` adds
+  optional `rules[].fault.abort.body`, optional `rules[].fault.secondary_abort`
+  and explicit `rules[].fault` `allOf` rules requiring at least one of `delay`
+  or `abort` when non-null and requiring `abort` when `secondary_abort` is
+  non-null. `AiSemanticCacheConfig` updates description text only (Edge #7531).
+- **Runtime timestamp bounds off `chrono`** (issue #7419; Edge #7511–#7517):
+  parsed timestamps are UTC instants in years `-9999..=9999` and leap seconds
+  (`:60`) normalize to the following second. `transaction_debugger` refuses an
+  out-of-range `capture_expires_at`, `response_caching` treats an out-of-range
+  HTTP date as unparseable, and `soap_ws_security` refuses out-of-range
+  instants (including `9999-12-31T23:59:60Z`).
+- **Duplicate JSON keys and API-spec extensions** (Edge #7487, #7491, #7539):
+  file-mode JSON configs, offline config backups and config migration refuse
+  repeated JSON object keys; `POST`/`PUT /api-specs` and `POST /restore`
+  reject positional `x-ferrum-plugins` entries, `$serde_json::private::RawValue`
+  keys in plugin config subtrees, and unknown keys inside `x-ferrum-proxy` and
+  `x-ferrum-upstream`.
 
 ## Edge v0.9.21 admission and config changes
 

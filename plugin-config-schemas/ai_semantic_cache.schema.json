@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v0.9.21/ai_semantic_cache.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.0/ai_semantic_cache.schema.json",
   "title": "ai_semantic_cache plugin config",
-  "description": "The `config` object of an enabled `ai_semantic_cache` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v0.9.21 (f9915358c8032214f4034a17c28cdf72d14006c3), component AiSemanticCacheConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_semantic_cache` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (d21f1d3f41827f72d1ad512a593bdf1c221cc8dd), component AiSemanticCacheConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_semantic_cache",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v0.9.21",
-      "commit": "f9915358c8032214f4034a17c28cdf72d14006c3",
+      "ref": "v1.0.0",
+      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
       "path": "openapi.yaml",
-      "sha256": "13c21d12d3028c8044ad2f467cbca6425d9bd2f3fce787d6fe7ae78316c21bee",
+      "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
       "pointer": "#/components/schemas/AiSemanticCacheConfig"
     },
     "config_required_when_enabled": false
@@ -295,7 +295,7 @@
         },
         "redis_integrity_key": {
           "type": "string",
-          "description": "Narrowly scoped HMAC-SHA256 secret that authenticates Redis cache envelopes. Required when sync_mode is redis (fail closed if omitted). Minimum 32 UTF-8 bytes, checked by the constructor (JSON Schema string length counts characters). Bound to the full status/header/body envelope and the Redis namespace/key context. Compared in constant time; never logged, and replaced by [REDACTED] in admin audit diffs and in viewer/operator plugin-config reads (full admin reads stay raw so rotation by read-modify-write works). Rolling the key quarantines prior entries — there is no legacy unauthenticated read path during build-out."
+          "description": "Narrowly scoped HMAC-SHA256 secret that authenticates Redis cache envelopes. Required when sync_mode is redis (fail closed if omitted). Minimum 32 UTF-8 bytes, checked by the constructor (JSON Schema string length counts characters). Bound to the full status/header/body envelope and the Redis namespace/key context. Compared in constant time; never logged, and replaced by [REDACTED] in admin audit diffs and in viewer/operator plugin-config reads (full admin reads stay raw so rotation by read-modify-write works). Rolling the key quarantines prior entries — there is no legacy unauthenticated read path."
         }
       }
     }
