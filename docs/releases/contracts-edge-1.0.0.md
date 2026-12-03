@@ -22,14 +22,14 @@ present for readers of historical pre-`v0.9.13` payloads.
 
 ## Edge source
 
-Edge `v1.0.0` points to `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`. It follows
+Edge `v1.0.0` points to `300d8d064e2ebf2e1d729978f696b0d132884576`. It follows
 published `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) directly. Its
 assets, checksums, signed container indices, provenance, SBOMs and application
 qualification belong to the
 [Edge `v1.0.0` release](https://github.com/ferrum-edge/ferrum-edge/releases/tag/v1.0.0).
 Every owner source used here is read directly from the Edge repository at
-`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd` and compared with `v0.9.21` by
-`git diff v0.9.21 d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`.
+`300d8d064e2ebf2e1d729978f696b0d132884576` and compared with `v0.9.21` by
+`git diff v0.9.21 300d8d064e2ebf2e1d729978f696b0d132884576`.
 
 The tagged `openapi.yaml` has SHA-256
 `489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db` and
@@ -79,13 +79,13 @@ In addition to refreshing Edge-owned contracts for `v1.0.0`,
 - **Retained `main_branch_delta` anchors**: `plugin-catalog.json`,
   `gateway-headers.json` and `gateway-errors.json` keep their
   `main_branch_delta` block (reset to Edge `main`
-  `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`) so consumer drift workflows
+  `300d8d064e2ebf2e1d729978f696b0d132884576`) so consumer drift workflows
   always have an anchor; `ci/validate.py` enforces their presence.
 
 ## Vocabulary and schema refresh
 
 All eight vocabularies set `edge_release: "v1.0.0"` and repin every Edge
-source entry to `ref: "v1.0.0"` and `commit: "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd"`.
+source entry to `ref: "v1.0.0"` and `commit: "300d8d064e2ebf2e1d729978f696b0d132884576"`.
 Values observed in other products retain those products' recorded provenance.
 No canonical schema adds a new major.
 
@@ -96,7 +96,7 @@ No canonical schema adds a new major.
   `config_required_when_enabled` and `scope_constraint` conditional match
   `v0.9.21`. `config_schema_document` pins Edge `v1.0.0` `openapi.yaml`
   (`489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`).
-  `main_branch_delta` resets cleanly against `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`.
+  `main_branch_delta` resets cleanly against `300d8d064e2ebf2e1d729978f696b0d132884576`.
 - **Gateway errors** (`vocabularies/gateway-errors.json`): the 19 `ErrorClass`
   values, nine `X-Gateway-Error` tokens, 25 reserved HTTP metric labels,
   class-to-token mapping, rejection-phase mapping and
@@ -105,7 +105,7 @@ No canonical schema adds a new major.
   to `v0.9.21`; a WebSocket tunnel whose socket cannot be handed to a per-core
   relay shard (Edge #7506) reports the existing `ConnectionClosed` class to
   `on_ws_disconnect` hooks. `main_branch_delta` resets cleanly against
-  `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`.
+  `300d8d064e2ebf2e1d729978f696b0d132884576`.
 - **Gateway headers** (`vocabularies/gateway-headers.json`): no header name,
   prefix, role, direction, availability or `not_headers` entry is added,
   removed or renamed. Provenance and behavior notes record Edge `v1.0.0`:
@@ -143,7 +143,7 @@ No canonical schema adds a new major.
     `X-Authenticated-Identity` (the five remaining code, OpenAPI and
     `docs/plugins.md` sources remain authoritative).
   - `main_branch_delta` resets cleanly against
-    `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`.
+    `300d8d064e2ebf2e1d729978f696b0d132884576`.
 - **Attribution, egress, sensitivity, reserved headers and MCP bridge**:
   - `provisioned-by.json`: names, bounds and open-set behavior unchanged
     (`src/admin/provisioning.rs` and `components.parameters.ProvisionedBy` are
@@ -173,7 +173,7 @@ No canonical schema adds a new major.
     `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
     and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema (which
     transcribes Edge egress labels) keep unchanged wire shapes and repin their
-    Edge provenance to `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
+    Edge provenance to `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`).
   - Legacy v1 majors (`backend-egress-policy` v1,
     `vocabulary-backend-egress-policy` v1, `admin-deployment-snapshot` v1)
     remain intact.
@@ -181,7 +181,7 @@ No canonical schema adds a new major.
 ## Owner configuration compatibility check (`v0.9.21` to `v1.0.0`)
 
 Comparing Edge `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) with
-Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`) across all 82
+Edge `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`) across all 82
 `plugin-config-schemas/` files and all five `resource-schemas/` files per
 [release-process.md](../release-process.md#after-an-edge-release):
 
@@ -253,7 +253,7 @@ for full details:
   admission on stored `api_specs` documents before deleting anything, and
   `ferrum-edge validate --backup <file>` runs the same payload admission
   offline; see Edge's
-  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md).
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/admin_backup_restore.md).
 - **Admin API list search, bulk IDs, effective plugin policy and revisions**
   (Edge #7546): `GET /proxies`, `/consumers`, `/upstreams` and
   `/plugins/config` return `pagination.revision` and accept `q`, `ids`,
@@ -267,15 +267,15 @@ for full details:
   #7419).
 
 The owner's tagged
-[backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+[backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/admin_backup_restore.md)
 is authoritative for restore-time spec extension admission,
 `namespace_registry` handling and `ferrum-edge validate --backup`; the tagged
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md)
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/upgrade_guide.md)
 and `CHANGELOG.md` describe the broader rollout and database rebuild steps.
 
 ## Source paths and fixtures
 
-All Edge paths below are at `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`:
+All Edge paths below are at `300d8d064e2ebf2e1d729978f696b0d132884576`:
 
 - Errors and diagnostic phases: `src/retry.rs`, `src/diagnostic_ref.rs`,
   `src/proxy/mod.rs`, `docs/error_classification.md`, `docs/size_limits.md`,

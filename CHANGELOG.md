@@ -9,7 +9,7 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 ## [contracts-edge-1.0.0]
 
 `contracts-edge-1.0.0` is the first stable contracts release, aligned with
-published Ferrum Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`,
+published Ferrum Edge `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`,
 tagged `openapi.yaml` SHA-256
 `489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`). Full
 release details and source paths:
@@ -75,12 +75,12 @@ applies.
   `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
   and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
   their Edge provenance to published Edge `v1.0.0`
-  (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
+  (`300d8d064e2ebf2e1d729978f696b0d132884576`).
   `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
   `main_branch_delta` is retained in `plugin-catalog.json`,
   `gateway-headers.json` and `gateway-errors.json` and reset to Edge `main`
-  `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`.
+  `300d8d064e2ebf2e1d729978f696b0d132884576`.
 - **Owner configuration compatibility check (`v0.9.21` to `v1.0.0`)**:
   - **Breaking (Edge `v1.0.0` pre-1.0 closure and removals)**:
     - `ProxyCreate`, `UpstreamCreate`, `PluginConfigCreate` (`PluginConfigBase`)

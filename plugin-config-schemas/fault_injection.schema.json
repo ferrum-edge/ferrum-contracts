@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.0/fault_injection.schema.json",
   "title": "fault_injection plugin config",
-  "description": "The `config` object of an enabled `fault_injection` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (d21f1d3f41827f72d1ad512a593bdf1c221cc8dd), component FaultInjectionConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `fault_injection` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (300d8d064e2ebf2e1d729978f696b0d132884576), component FaultInjectionConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "fault_injection",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.0.0",
-      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
+      "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
       "path": "openapi.yaml",
       "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
       "pointer": "#/components/schemas/FaultInjectionConfig"

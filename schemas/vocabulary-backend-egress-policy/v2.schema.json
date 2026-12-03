@@ -13,7 +13,7 @@
       {
         "repo": "ferrum-edge/ferrum-edge",
         "ref": "v1.0.0",
-        "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
+        "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
         "path": "openapi.yaml",
         "symbols": [
           "components.schemas.BackendEgressPolicyResponse",
@@ -24,14 +24,14 @@
       {
         "repo": "ferrum-edge/ferrum-edge",
         "ref": "v1.0.0",
-        "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
+        "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
         "path": "src/admin/backend_egress_policy.rs",
         "note": "Vocabulary shape is contracts-owned; v2 labels/order are transcribed from the Edge-owned response and reused by its canonical schema."
       },
       {
         "repo": "ferrum-edge/ferrum-edge",
         "ref": "v1.0.0",
-        "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
+        "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
         "path": "src/grpc/backend_egress_attestation.rs",
         "symbols": [
           "ATTESTATION_REPORTED",

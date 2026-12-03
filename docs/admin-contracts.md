@@ -19,7 +19,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | `0.9.19` | `v0.9.19`, `510ce7121c3d9754110d330a30a3bd9b7a7b278e` | Wire shapes unchanged; [material-reference default-deny](#admin-authorization-and-write-rules) and the plugin-config [`expected_proxy_ids`](#authoritative-verification-and-replacement) precondition |
 | `0.9.20` | `v0.9.20`, `e4a606a00352674daaef08636e3e359e6c48ba18` | Wire shapes and admin rules unchanged: `src/admin/` and the backup, egress and deployment OpenAPI components are byte-identical to `v0.9.19`; [closed nested plugin configs](plugin-config-admission.md#closed-nested-plugin-configs) |
 | `0.9.21` | `v0.9.21`, `f9915358c8032214f4034a17c28cdf72d14006c3` | Wire shapes unchanged; `jwks_source` TLS material, `/admin/tls/jwks` admission, cross-namespace managed TLS delete guards, conditional consumer credential `If-Match`, explicit `If-Match` refusal on `POST`/`DELETE /api-specs`, viewer-key `ETag` withholding, `/config/export` fingerprint key, `charges:collect` scope and ConfigSync revision 6 |
-| [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
+| [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `300d8d064e2ebf2e1d729978f696b0d132884576` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
 
 ## Admin authorization and write rules
 
@@ -154,7 +154,7 @@ From Edge `v0.9.21`, these admin rules also apply:
   an `incomplete` restore rollback retains the namespace admission guard until
   manual recovery.
 
-From Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`), these admin rules
+From Edge `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`), these admin rules
 also apply (the versioned schemas in this repository —
 `admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
 `admin-deployment-mutation-acknowledgement` v1 and `backend-egress-policy` v2 —
@@ -221,7 +221,7 @@ keep unchanged wire shapes):
   refused with `400` at restore time instead of only on later re-submission.
   `ferrum-edge validate --backup <file>` runs the same database-independent
   payload admission offline. See Edge's
-  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/admin_backup_restore.md)
   for the authoritative restore-time extension admission, `namespace_registry`
   and offline preflight rules.
 - **Conditional managed TLS and ACME certificate writes** (Edge PR
@@ -344,9 +344,9 @@ keep unchanged wire shapes):
   is a fresh database populated with `POST /restore` from per-namespace
   `GET /backup` exports, validated offline with `ferrum-edge validate --backup`
   (see Edge's
-  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/admin_backup_restore.md)
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/admin_backup_restore.md)
   for restore-time extension admission and offline preflight, and Edge's
-  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
+  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
   for the SQL and MongoDB rebuild steps).
 - **Runtime timestamp range off `chrono`** (Edge issue #7419; PRs #7511–#7535).
   Parsed timestamps are held as UTC instants in years `-9999..=9999`, and a

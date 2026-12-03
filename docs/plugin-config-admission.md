@@ -14,11 +14,11 @@ ships every change below. The `v0.9.21`, `v0.9.20` and `v0.9.19` rules below
 remain in force, except where a later release removes deprecated keys or
 tightens bounds. Further plugin changes are in the pinned OpenAPI and the
 owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/d21f1d3f41827f72d1ad512a593bdf1c221cc8dd/docs/upgrade_guide.md).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/upgrade_guide.md).
 
 ## Edge v1.0.0 admission and config changes
 
-Source: Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`), including
+Source: Edge `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`), including
 Edge PRs #7487, #7491, #7499, #7511–#7517, #7520, #7524, #7531 and #7538.
 Every `config_schema.pointer`, `config_required_when_enabled` and
 `scope_constraint` conditional in `PluginConfigBase` is unchanged from

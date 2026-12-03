@@ -157,7 +157,7 @@ required. `POST /api-specs` and `DELETE /api-specs/{id}` explicitly refuse
 
 ## Edge v1.0.0: unchanged deployment envelopes
 
-Published Edge `v1.0.0` at `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd` retains
+Published Edge `v1.0.0` at `300d8d064e2ebf2e1d729978f696b0d132884576` retains
 snapshot v2 and acknowledgement v1 wire shapes unchanged. `openapi.yaml`
 explicitly types `DeploymentSnapshot` `api_specs[].id` and
 `api_specs[].proxy_id` as `string`, matching the runtime Rust struct.
@@ -173,7 +173,7 @@ and fixtures remain intact.
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.0.0` commit `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd` for current schema
+`v1.0.0` commit `300d8d064e2ebf2e1d729978f696b0d132884576` for current schema
 provenance):
 
 | Source | Contract facts |

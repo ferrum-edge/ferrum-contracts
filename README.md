@@ -44,7 +44,7 @@ complete; the issue is closed and remains as project history.
 Every file records where it came from: owner repository, path, and commit.
 Latest release: [`contracts-edge-1.0.0`](docs/releases/contracts-edge-1.0.0.md),
 for published Edge `v1.0.0` (Edge commit
-`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`). From `contracts-edge-1.0.0`
+`300d8d064e2ebf2e1d729978f696b0d132884576`). From `contracts-edge-1.0.0`
 onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
 applies. Contracts tags only published Edge releases, never an Edge prerelease

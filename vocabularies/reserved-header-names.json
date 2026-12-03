@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.0.0",
-      "commit": "d21f1d3f41827f72d1ad512a593bdf1c221cc8dd",
+      "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
       "path": "src/plugins/correlation_id.rs",
       "symbols": [
         "RESERVED_HEADER_NAMES",
