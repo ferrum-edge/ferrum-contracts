@@ -163,15 +163,17 @@ No canonical schema adds a new major.
     unchanged.
   - `mcp-openapi-bridge.json`: key sets, bounds, bridged methods, reserved
     header names/prefixes and default forwarded headers unchanged.
-- **Canonical Edge-owned schemas**:
+- **Canonical schemas with Edge provenance**:
   - `diagnostic-ref` v1 (`schemas/diagnostic-ref/v1.schema.json`): wire shape
     and all five `DiagnosticRef*` OpenAPI components are unchanged from
     `v0.9.21`; canonical v1 bytes remain frozen with SHA-256
     `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`.
-  - `admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
-    `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2
-    and `vocabulary-backend-egress-policy` v2 keep unchanged wire shapes and
-    repin provenance to `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
+  - The four current Edge-owned admin/egress schemas
+    (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+    `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+    and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema (which
+    transcribes Edge egress labels) keep unchanged wire shapes and repin their
+    Edge provenance to `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
   - Legacy v1 majors (`backend-egress-policy` v1,
     `vocabulary-backend-egress-policy` v1, `admin-deployment-snapshot` v1)
     remain intact.
@@ -307,11 +309,13 @@ All Edge paths below are at `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`:
   `openapi.yaml`.
 
 Existing canonical schemas retain their wire shapes (`diagnostic-ref` v1, the
-three legacy v1 majors and non-Edge schemas keep their existing bytes and
-provenance; the five current Edge-owned schemas repin provenance to `v1.0.0`).
-Existing fixtures and qualification cases retain their bytes and provenance;
-`plugin-config-schemas/` (82 files) and `resource-schemas/` (5 files) are
-regenerated from Edge `v1.0.0` `openapi.yaml`.
+three legacy v1 majors, the other Contracts-owned vocabulary schemas and the
+Anvil/Alloy/GitForgeOps-owned schemas keep their existing bytes and provenance;
+the four current Edge-owned admin/egress schemas and the Contracts-owned
+`vocabulary-backend-egress-policy` v2 schema repin their Edge provenance to
+`v1.0.0`). Existing fixtures and qualification cases retain their bytes and
+provenance; `plugin-config-schemas/` (82 files) and `resource-schemas/` (5
+files) are regenerated from Edge `v1.0.0` `openapi.yaml`.
 
 ## Validation and adoption
 

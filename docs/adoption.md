@@ -93,9 +93,11 @@ historical r2 remains at `591c73a3f965fdab440c3a76b2707accdf491ba5`.
 `contracts-edge-1.0.0` pins Edge `v1.0.0` `openapi.yaml`
 (`489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`) and begins
 the [`contracts-edge-1.*` stability promise](versioning.md#stability-promise-for-contracts-edge-1).
-In addition to refreshing all eight Edge vocabularies and the five current
-Edge-owned schemas, it ships the standalone `plugin-config-schemas/` (82
-files), `resource-schemas/` (5 files), `vocabularies/plugin-config-sensitivity.json`,
+In addition to refreshing all eight Edge vocabularies, the four current
+Edge-owned admin/egress schemas and the Contracts-owned
+`vocabulary-backend-egress-policy` v2 schema, it ships the standalone
+`plugin-config-schemas/` (82 files), `resource-schemas/` (5 files),
+`vocabularies/plugin-config-sensitivity.json`,
 `vocabularies/reserved-header-names.json`, `vocabularies/mcp-openapi-bridge.json`,
 Alloy `v0.1.0` owner provenance on `diagnostic-report` v1 and
 `service-manifest` v1, and retained `main_branch_delta` anchors in

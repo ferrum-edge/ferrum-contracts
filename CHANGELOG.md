@@ -69,11 +69,13 @@ applies.
 
 - All eight Edge-owned vocabularies (`gateway-errors`, `gateway-headers`,
   `provisioned-by`, `plugin-catalog`, `backend-egress-policy`,
-  `plugin-config-sensitivity`, `reserved-header-names`, `mcp-openapi-bridge`)
-  and the five current Edge-owned schemas (`admin-conditional-snapshot` v1,
-  `admin-deployment-snapshot` v2, `admin-deployment-mutation-acknowledgement`
-  v1, `backend-egress-policy` v2, `vocabulary-backend-egress-policy` v2) repin
-  to published Edge `v1.0.0` (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
+  `plugin-config-sensitivity`, `reserved-header-names`, `mcp-openapi-bridge`),
+  the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to published Edge `v1.0.0`
+  (`d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`).
   `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
   `main_branch_delta` is retained in `plugin-catalog.json`,

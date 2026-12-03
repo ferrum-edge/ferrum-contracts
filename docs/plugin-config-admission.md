@@ -27,12 +27,15 @@ Every `config_schema.pointer`, `config_required_when_enabled` and
 - **Closed `PluginConfigBase` and resource objects** (Edge #7520, #7524):
   `PluginConfigBase` adds `additionalProperties: false` in `openapi.yaml`,
   matching the existing runtime refusal of unknown top-level plugin config
-  keys. Every nested proxy, upstream, trust-bundle, native mesh and remaining
-  Admin API request body is also closed (`additionalProperties: false`), and
-  `PassiveHealthCheck` removes `gateway_error_codes` and
-  `split_external_local_origin_errors`. Free-form maps (`labels`, plugin
-  `config`, consumer `credentials`) stay open; built-in plugin configs remain
-  closed by each plugin's own schema.
+  keys. Every nested proxy, upstream, trust-bundle and native mesh resource
+  object, along with the managed TLS, ACME, namespace, `/admin/tls/validate`
+  and `/mesh/egress-scope/test` Admin API request bodies, is also closed with
+  `additionalProperties: false` (`ConsumerCreate` was already closed at its top
+  level with `unevaluatedProperties: false`, and `POST /api-specs` continues to
+  accept an OpenAPI document object), and `PassiveHealthCheck` removes
+  `gateway_error_codes` and `split_external_local_origin_errors`. Free-form
+  maps (`labels`, plugin `config`, consumer `credentials`) stay open; built-in
+  plugin configs remain closed by each plugin's own schema.
 - **Mesh route dispatch and authorization additions** (Edge #7499, #7538):
   `MeshAuthzConfig` adds optional read-only
   `node_waypoint_route_destination_workloads` and
