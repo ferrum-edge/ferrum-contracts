@@ -320,9 +320,12 @@ admin/egress schemas and the Contracts-owned `vocabulary-backend-egress-policy`
 v2 schema repin their Edge provenance to `v1.0.0`; and the three new vocabulary
 schemas (`vocabulary-plugin-config-sensitivity` v1,
 `vocabulary-reserved-header-names` v1 and `vocabulary-mcp-openapi-bridge` v1)
-and their fixtures are added. Pre-existing fixtures and qualification cases
-retain their bytes and provenance; `plugin-config-schemas/` (82 files) and
-`resource-schemas/` (5 files) are regenerated from Edge `v1.0.0` `openapi.yaml`.
+and their fixtures are added. Pre-existing fixture payloads retain their bytes and provenance;
+`qualification/service-manifest/v1/derived-id-limit.json` keeps its cases and
+outcomes unchanged while repinning its producer provenance to Alloy `v0.1.0`
+(`c949978d7e90be33bac6a16e23744bcdd4ee3924`); and `plugin-config-schemas/` (82
+files) and `resource-schemas/` (5 files) are regenerated from Edge `v1.0.0`
+`openapi.yaml`.
 
 ## Validation and adoption
 
