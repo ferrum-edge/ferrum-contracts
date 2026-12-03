@@ -1,8 +1,7 @@
 # Edge deployment snapshot and mutation contracts
 
 **Published canonical contracts-edge-0.9.12.** Edge `v0.9.12` ships this profile
-at `0d917701b63ef38210c49df830f48cf0457cbc7d`, with
-[verified distribution](releases/contracts-edge-0.9.12.md). The canonical tag
+at `0d917701b63ef38210c49df830f48cf0457cbc7d` (`contracts-edge-0.9.12`). The canonical tag
 points to `31f0a21d707795be293d15837c2f77c3d84219d8`, published on 2026-10-05 at
 13:58:38 UTC. Publication does not itself record a consumer pin, supported
 publisher profile or advisory closure. Nexus #522 (deployment-v1 consumer
@@ -156,9 +155,26 @@ required. `POST /api-specs` and `DELETE /api-specs/{id}` explicitly refuse
 `If-Match` with `400` before lookup (Edge #7459); only
 `PUT /api-specs/{id}?conditional=true` evaluates a `deployment-v1` token.
 
+## Edge v1.0.0: unchanged deployment envelopes
+
+Published Edge `v1.0.0` at `300d8d064e2ebf2e1d729978f696b0d132884576` retains
+snapshot v2 and acknowledgement v1 wire shapes unchanged. `openapi.yaml`
+explicitly types `DeploymentSnapshot` `api_specs[].id` and
+`api_specs[].proxy_id` as `string`, matching the runtime Rust struct.
+Conditional `PUT /api-specs/{id}?conditional=true` pre-checks raw MongoDB BSON
+sizes and checks merged documents so every oversized replacement returns `409`
+(`durable: "not_committed"`), and aborts before writing with a generic `500`
+error body (no acknowledgement; retain journal) if decompressing the existing
+stored spec or parsing its `x-ferrum-proxy.plugins` declaration fails (Edge
+#7491). Both schemas repin their provenance to the `v1.0.0` tag; earlier majors
+and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
-All paths below belong to `ferrum-edge/ferrum-edge` at the full commit above:
+All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
+deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
+`v1.0.0` commit `300d8d064e2ebf2e1d729978f696b0d132884576` for current schema
+provenance):
 
 | Source | Contract facts |
 |---|---|
@@ -297,11 +313,11 @@ operation prepares a whole-namespace restore or performs late compensation.
 | Store, lease or admission failure before the mutation transaction (v0.9.14; earlier releases reported `unknown`) | 503 | `not_started` | `unconfirmed` | `false` |
 | Lease loss or statement/admission/validation failure inside the rolled-back mutation transaction (v0.9.14; earlier releases reported `unknown`) | 503 | `not_committed` | `unconfirmed` | `false` |
 | Stale evidence or dependency/ownership refusal | 412/409 | `not_committed` | `unconfirmed` | `false` |
-| MongoDB `api_specs` replacement over ~15 MiB BSON limit (`v0.9.21` returned `409` after `bson::to_vec` succeeded and `503` `not_committed` if binary fields exceeded BSON's 16 MiB serialization ceiling; unreleased Edge `main` `e837270d` pre-checks raw blobs, classifies BSON size failures, and also checks the merged document after preserving retained unknown fields so all oversized replacements return `409`) | 409 | `not_committed` | `unconfirmed` | `false` |
+| MongoDB `api_specs` replacement over ~15 MiB BSON limit (`v0.9.21` returned `409` after `bson::to_vec` succeeded and `503` `not_committed` if binary fields exceeded BSON's 16 MiB serialization ceiling; from Edge `v1.0.0` raw blobs are pre-checked, BSON size failures are classified, and the merged document is checked after preserving retained unknown fields so all oversized replacements return `409`) | 409 | `not_committed` | `unconfirmed` | `false` |
 | Namespace over the snapshot bound inside the mutation transaction (v0.9.13) | 507 | `not_committed` | `unconfirmed` | `false` |
 | Namespace over the snapshot bound before the transaction (v0.9.13) | 507 | `not_started` | `unconfirmed` | `false` |
 | Initial mode/evidence/admission failure | 400/503 | `not_started` | `unconfirmed` | `false` |
-| Existing stored spec decompression or `x-ferrum-proxy.plugins` parse failure on `PUT /api-specs/{id}?conditional=true` (unreleased Edge `main` `e837270d`; `v0.9.21` logged and proceeded with empty associations) | 500 | *(generic error body; no acknowledgement — retain journal)* | *(absent)* | *(absent)* |
+| Existing stored spec decompression or `x-ferrum-proxy.plugins` parse failure on `PUT /api-specs/{id}?conditional=true` (from Edge `v1.0.0`; `v0.9.21` logged and proceeded with empty associations) | 500 | *(generic error body; no acknowledgement — retain journal)* | *(absent)* | *(absent)* |
 
 Only a complete HTTP 200 acknowledgement with expected `profile=deployment-v1`
 and target `id`, `durable=committed`, `live=applied` and explicit

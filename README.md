@@ -39,20 +39,18 @@ complete; the issue is closed and remains as project history.
 | [`docs/deployment-contracts.md`](docs/deployment-contracts.md) | Original deployment authority, dependency-fenced partial writes and explicit cleanup acknowledgements |
 | [`docs/plugin-config-admission.md`](docs/plugin-config-admission.md) | Edge plugin configuration admission changes reached through the plugin catalog's pinned `openapi.yaml` |
 | [`docs/release-signing.md`](docs/release-signing.md) | Signed release tags: signer setup, consumer verification, rotation and revocation; trust policy in [`docs/allowed_signers`](docs/allowed_signers) and [`docs/revoked_signers`](docs/revoked_signers) |
-| [`docs/releases/`](docs/releases) | Release records from `contracts-edge-0.9.11` on: Edge source, changes and what stayed unchanged |
+| [`docs/releases/`](docs/releases) | Release records from `contracts-edge-1.0.0` on: Edge source, changes and what stayed unchanged |
 
 Every file records where it came from: owner repository, path, and commit.
-Latest release: [`contracts-edge-0.9.21`](docs/releases/contracts-edge-0.9.21.md),
-for published Edge `v0.9.21` (Edge commit
-`f9915358c8032214f4034a17c28cdf72d14006c3`). Contracts tags only published
-Edge releases, never an Edge prerelease or release candidate; while an Edge
-candidate is validated, consumers stay on the latest release and
-`main_branch_delta` names the candidate commit
-([policy](docs/versioning.md#edge-release-candidates)). From
-`contracts-edge-1.0.0`, cut when Edge `v1.0.0` is published, the
+Latest release: [`contracts-edge-1.0.0`](docs/releases/contracts-edge-1.0.0.md),
+for published Edge `v1.0.0` (Edge commit
+`300d8d064e2ebf2e1d729978f696b0d132884576`). From `contracts-edge-1.0.0`
+onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
-applies. There is no `contracts-edge-0.9.18`: Edge `v0.9.18` was tagged but
-never published.
+applies. Contracts tags only published Edge releases, never an Edge prerelease
+or release candidate; while an Edge candidate is validated, consumers stay on
+the latest release and `main_branch_delta` names the candidate commit
+([policy](docs/versioning.md#edge-release-candidates)).
 Release history: [`CHANGELOG.md`](CHANGELOG.md) and [`docs/releases/`](docs/releases);
 Edge-to-tag mapping: [docs/versioning.md](docs/versioning.md#release-tags).
 

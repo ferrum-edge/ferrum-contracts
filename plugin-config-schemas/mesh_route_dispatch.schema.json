@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v0.9.21/mesh_route_dispatch.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.0/mesh_route_dispatch.schema.json",
   "title": "mesh_route_dispatch plugin config",
-  "description": "The `config` object of an enabled `mesh_route_dispatch` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v0.9.21 (f9915358c8032214f4034a17c28cdf72d14006c3), component MeshRouteDispatchConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mesh_route_dispatch` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (300d8d064e2ebf2e1d729978f696b0d132884576), component MeshRouteDispatchConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mesh_route_dispatch",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v0.9.21",
-      "commit": "f9915358c8032214f4034a17c28cdf72d14006c3",
+      "ref": "v1.0.0",
+      "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
       "path": "openapi.yaml",
-      "sha256": "13c21d12d3028c8044ad2f467cbca6425d9bd2f3fce787d6fe7ae78316c21bee",
+      "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
       "pointer": "#/components/schemas/MeshRouteDispatchConfig"
     },
     "config_required_when_enabled": true
@@ -1205,6 +1205,57 @@
                 ],
                 "additionalProperties": false,
                 "description": "Optional per-rule fault action; `null` is accepted and means\n\"no fault\", exactly as omitting the key does. Projects Istio\n`VirtualService.http[].fault` onto the matched dispatch\nrule (replacing the historical proxy-scoped\n`fault_injection` plugin that could not be collapsed\nwith sibling routes). At least one of `delay` / `abort`\nmust be present.\n\nRTDS scope: the percentages baked into a per-rule fault\nare NOT runtime-tunable via the GAP-3E RTDS keys\n`ferrum.fault_injection.<scope>.{abort,delay}_percent` —\nthose keys apply only to `fault_injection` plugin\ninstances configured with `runtime_overlay_scope`.\nOperators who need RTDS-driven fault percentages\nshould use a global / proxy-scoped `fault_injection`\nplugin instead.\n",
+                "allOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "required": [
+                          "delay"
+                        ],
+                        "properties": {
+                          "delay": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      {
+                        "required": [
+                          "abort"
+                        ],
+                        "properties": {
+                          "abort": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "secondary_abort"
+                      ],
+                      "properties": {
+                        "secondary_abort": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "abort"
+                      ],
+                      "properties": {
+                        "abort": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                ],
                 "properties": {
                   "delay": {
                     "type": [
@@ -1264,6 +1315,48 @@
                         "minimum": 0,
                         "maximum": 16,
                         "description": "Optional gRPC status code emitted only when the\nimmutable pre-plugin request flavor is native\ngRPC. Plain HTTP, WebSocket, and gRPC-Web requests\nnever receive a stray `grpc-status` header even if\nan earlier hook rewrites `content-type`.\n"
+                      },
+                      "body": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional response body; empty when omitted."
+                      }
+                    }
+                  },
+                  "secondary_abort": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "status_code",
+                      "percentage"
+                    ],
+                    "description": "Optional secondary abort evaluated only when the primary\n`abort` did not trigger. Requires `abort` to be configured\n(non-null) when non-null. Its `percentage` is conditional\non surviving the primary `abort` (used by GAMMA weighted\nsplits that combine an invalid-`backendRef` 500 share and\nan endpointless-Service 503 share).\n",
+                    "properties": {
+                      "status_code": {
+                        "type": "integer",
+                        "minimum": 200,
+                        "maximum": 599
+                      },
+                      "percentage": {
+                        "type": "number",
+                        "format": "double",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100,
+                        "description": "Conditional percent of requests surviving the primary\n`abort` that trigger this secondary abort. Positive\nvalues below one 64-bit sampler bucket round up to\nthat first bucket so every accepted value can trigger.\n"
+                      },
+                      "grpc_status": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 16,
+                        "description": "Optional gRPC status code emitted only when the\nimmutable pre-plugin request flavor is native gRPC.\n"
                       },
                       "body": {
                         "type": [

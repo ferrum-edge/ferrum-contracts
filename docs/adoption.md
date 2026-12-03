@@ -16,9 +16,9 @@ complete; that issue is closed. The later Alloy consumer work tracked by
 [ferrum-alloy#27](https://github.com/ferrum-edge/ferrum-alloy/issues/27) is
 complete; that issue closed on 2026-10-06.
 
-| Repository | Commit read (consumers: `main`, verified 2026-11-27; Edge: `v0.9.21` tag) | Pinned tag on that commit |
+| Repository | Commit read (consumers: `main`, verified 2026-11-27; Edge: `v1.0.0` tag) | Pinned tag on that commit |
 |---|---|---|
-| ferrum-edge | `f9915358c8032214f4034a17c28cdf72d14006c3` | producer: released `v0.9.21` source; maps to `contracts-edge-0.9.21`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
+| ferrum-edge | `300d8d064e2ebf2e1d729978f696b0d132884576` | producer: released `v1.0.0` source; maps to [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md); historical `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) maps to `contracts-edge-0.9.21` at `92d8da5be93ea1ece9f47729b1f7aa10ae8a7c3f`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
 | ferrum-anvil | `134cbf375f6d66431a01a63780a841809b5eab0f` | [`PIN`](https://github.com/ferrum-edge/ferrum-anvil/blob/134cbf375f6d66431a01a63780a841809b5eab0f/contracts/ferrum-contracts/PIN): `contracts-edge-0.9.20` (45 rows) |
 | ferrum-alloy | `d54999f86b2c7f69ea826dc60d0baff7519860b8` | [`PIN`](https://github.com/ferrum-edge/ferrum-alloy/blob/d54999f86b2c7f69ea826dc60d0baff7519860b8/contracts/ferrum-contracts/PIN): `contracts-edge-0.9.21` (28 files; ferrum-alloy#334) |
 | ferrum-nexus | `0ebd7590d132878d67c5fb3b23fa2eb9a6787015` | [`PIN`](https://github.com/ferrum-edge/ferrum-nexus/blob/0ebd7590d132878d67c5fb3b23fa2eb9a6787015/contracts/ferrum-contracts/PIN): `contracts-edge-0.9.20` (136 rows), the service-manifest set included |
@@ -53,28 +53,30 @@ which changed no contract source after v0.9.9 and maps to 0.9.9, with r2 for
 the Alloy addition. [Edge #6005](https://github.com/ferrum-edge/ferrum-edge/pull/6005)
 merged as `c764084b3b51c3f7ffde268c039688d35e49c553`; its actual unsigned
 lightweight `v0.9.11` tag was created at 19:46:47 UTC on 2026-10-04 and maps to
-the published [contracts-edge-0.9.11](releases/contracts-edge-0.9.11.md). Release
+published `contracts-edge-0.9.11`. Release
 403215981 was published at 21:26:11 UTC, and all 20 jobs in Release run 37229572280
 succeeded by 21:30:12 UTC. Edge's published assets/checksums, image digests and
 hosted signature/SLSA/SBOM/ABI facts are recorded in the
 [Edge v0.9.11 release](https://github.com/ferrum-edge/ferrum-edge/releases/tag/v0.9.11),
 not in these contracts docs.
 
-The current release mapping is [`contracts-edge-0.9.21`](releases/contracts-edge-0.9.21.md),
-for published Edge `v0.9.21` at `f9915358c8032214f4034a17c28cdf72d14006c3`.
-Historical [`contracts-edge-0.9.20`](releases/contracts-edge-0.9.20.md) maps to
-Edge `v0.9.20` at `e4a606a00352674daaef08636e3e359e6c48ba18`.
-Historical [`contracts-edge-0.9.19`](releases/contracts-edge-0.9.19.md) maps to
-Edge `v0.9.19` at `510ce7121c3d9754110d330a30a3bd9b7a7b278e`.
-Historical [`contracts-edge-0.9.17`](releases/contracts-edge-0.9.17.md) maps to
-Edge `v0.9.17` at `669c574c1d1e88e84dccb26a8159939e6694644d`.
+The current release mapping is [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md),
+for published Edge `v1.0.0` at `300d8d064e2ebf2e1d729978f696b0d132884576`.
+Historical `contracts-edge-0.9.21` maps to Edge `v0.9.21` at
+`f9915358c8032214f4034a17c28cdf72d14006c3`.
+Historical `contracts-edge-0.9.20` maps to Edge `v0.9.20` at
+`e4a606a00352674daaef08636e3e359e6c48ba18`.
+Historical `contracts-edge-0.9.19` maps to Edge `v0.9.19` at
+`510ce7121c3d9754110d330a30a3bd9b7a7b278e`.
+Historical `contracts-edge-0.9.17` maps to Edge `v0.9.17` at
+`669c574c1d1e88e84dccb26a8159939e6694644d`.
 Consumer snapshots below retain their recorded inspection date and exact pins.
-Historical [`contracts-edge-0.9.15`](releases/contracts-edge-0.9.15.md),
-tagged on the merge commit of its release PR, for Edge `v0.9.15` at
-`25b37395ff61bfea0f3ffd189d9011c4984fa755`. [`contracts-edge-0.9.14`](releases/contracts-edge-0.9.14.md),
+Historical `contracts-edge-0.9.15`,
+tagged on the merge commit of its release PR, is for Edge `v0.9.15` at
+`25b37395ff61bfea0f3ffd189d9011c4984fa755`. `contracts-edge-0.9.14`,
 at `ddbdd845733b7046c4393ac951011dafb774db33` (the merge commit of PR #22), is
 for Edge `v0.9.14` at `9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`.
-[`contracts-edge-0.9.13`](releases/contracts-edge-0.9.13.md),
+`contracts-edge-0.9.13`,
 also tagged on the merge commit of its release PR, is for Edge `v0.9.13` at
 `9b83115de7ec23ab51ec4feae6bed65e596db425`. `contracts-edge-0.9.12` at
 `31f0a21d707795be293d15837c2f77c3d84219d8` refreshed all five Edge
@@ -85,6 +87,32 @@ Historical 0.9.11 remains at `390edbd5b2485af0988e02f7827fde778d76ae0a`, and
 historical r2 remains at `591c73a3f965fdab440c3a76b2707accdf491ba5`.
 
 ## Published admin and shared v1 adoption boundary
+
+### contracts-edge-1.0.0 stable release, generated schemas and Edge v1.0.0 refresh
+
+`contracts-edge-1.0.0` pins Edge `v1.0.0` `openapi.yaml`
+(`489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`) and begins
+the [`contracts-edge-1.*` stability promise](versioning.md#stability-promise-for-contracts-edge-1).
+In addition to refreshing all eight Edge vocabularies, the four current
+Edge-owned admin/egress schemas and the Contracts-owned
+`vocabulary-backend-egress-policy` v2 schema, it ships the standalone
+`plugin-config-schemas/` (82 files), `resource-schemas/` (5 files),
+`vocabularies/plugin-config-sensitivity.json`,
+`vocabularies/reserved-header-names.json`, `vocabularies/mcp-openapi-bridge.json`,
+Alloy `v0.1.0` owner provenance on `diagnostic-report` v1 and
+`service-manifest` v1, and retained `main_branch_delta` anchors in
+`plugin-catalog.json`, `gateway-headers.json` and `gateway-errors.json`.
+
+Consumers targeting Edge `v1.0.0` must stop emitting removed passive-health
+fields (`gateway_error_codes`, `split_external_local_origin_errors`) and
+unknown keys inside nested proxy, upstream, trust-bundle, mesh and admin
+request objects, follow the `v1.0.0` admin and header rules in
+[admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules)
+and [plugin-config-admission.md](plugin-config-admission.md#edge-v100-admission-and-config-changes),
+and update the test assertions listed in
+[Consumer test changes at the next re-pin](#consumer-test-changes-at-the-next-re-pin)
+when re-pinning. Each consumer opens its own re-pin PR; the verified 2026-11-27
+consumer `PIN` snapshot in the table above stays as recorded until re-verified.
 
 ### contracts-edge-0.9.21 plugin catalog refresh, OpenAPI repin and v1 tightenings
 
@@ -226,8 +254,7 @@ authority after the Edge upgrade.
 
 Actual Edge `v0.9.12` at `0d917701b63ef38210c49df830f48cf0457cbc7d` is
 published with root-qualified distribution and all 20 actual Release jobs
-successful. [The release record](releases/contracts-edge-0.9.12.md) records its
-immutable source and identities. Canonical `contracts-edge-0.9.12` was published
+successful. Canonical `contracts-edge-0.9.12` was published
 at `31f0a21d707795be293d15837c2f77c3d84219d8` on 2026-10-05 after the reviewed
 PR #15 merge, final-head and main PUSH hosted validation. The published 0.9.11
 mapping stays historical.
