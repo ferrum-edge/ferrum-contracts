@@ -28,8 +28,14 @@ Every `config_schema.pointer`, `config_required_when_enabled` and
   `PluginConfigBase` adds `additionalProperties: false` in `openapi.yaml`,
   matching the existing runtime refusal of unknown top-level plugin config
   keys. Every nested proxy, upstream, trust-bundle and native mesh resource
-  object, along with the managed TLS, ACME, namespace, `/admin/tls/validate`
-  and `/mesh/egress-scope/test` Admin API request bodies, is also closed with
+  object, along with the Admin API request bodies `CreateNamespaceRequest`
+  (`POST /namespaces`), `UpdateNamespaceRequest` (`PUT /namespaces/{name}`),
+  `AcmeCertificateRequest`, `AcmeOrderRequest`, `AcmeOrderFinalizeRequest`,
+  `AcmeRenewRequest`, `ManagedTlsCertificateRequest`,
+  `ManagedTlsCaBundleRequest`, `ManagedTlsCrlRequest`,
+  `ManagedTlsOcspResponseRequest`, `ManagedTlsJwksRequest`,
+  `TlsValidateRequest` (`POST /admin/tls/validate`) and the inline
+  `POST /mesh/egress-scope/test` body, is also closed with
   `additionalProperties: false` (`ConsumerCreate` was already closed at its top
   level with `unevaluatedProperties: false`, and `POST /api-specs` continues to
   accept an OpenAPI document object), and `PassiveHealthCheck` removes

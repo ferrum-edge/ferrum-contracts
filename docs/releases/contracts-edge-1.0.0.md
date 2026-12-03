@@ -308,14 +308,21 @@ All Edge paths below are at `d21f1d3f41827f72d1ad512a593bdf1c221cc8dd`:
   `src/admin/restore_admission.rs`, `docs/upgrade_guide.md`, `CHANGELOG.md`,
   `openapi.yaml`.
 
-Existing canonical schemas retain their wire shapes (`diagnostic-ref` v1, the
-three legacy v1 majors, the other Contracts-owned vocabulary schemas and the
-Anvil/Alloy/GitForgeOps-owned schemas keep their existing bytes and provenance;
-the four current Edge-owned admin/egress schemas and the Contracts-owned
-`vocabulary-backend-egress-policy` v2 schema repin their Edge provenance to
-`v1.0.0`). Existing fixtures and qualification cases retain their bytes and
-provenance; `plugin-config-schemas/` (82 files) and `resource-schemas/` (5
-files) are regenerated from Edge `v1.0.0` `openapi.yaml`.
+Compared with `contracts-edge-0.9.21`, existing canonical schemas retain their
+wire shapes: `diagnostic-ref` v1, the three legacy v1 majors, the pre-existing
+Contracts-owned vocabulary schemas (`vocabulary-gateway-errors`,
+`vocabulary-gateway-headers`, `vocabulary-provisioned-by`,
+`vocabulary-plugin-catalog`) and the Anvil/GitForgeOps-owned schemas keep their
+bytes and provenance; the two Alloy-owned schemas (`diagnostic-report` v1 and
+`service-manifest` v1) update their owner provenance to released Alloy `v0.1.0`
+(`c949978d7e90be33bac6a16e23744bcdd4ee3924`); the four current Edge-owned
+admin/egress schemas and the Contracts-owned `vocabulary-backend-egress-policy`
+v2 schema repin their Edge provenance to `v1.0.0`; and the three new vocabulary
+schemas (`vocabulary-plugin-config-sensitivity` v1,
+`vocabulary-reserved-header-names` v1 and `vocabulary-mcp-openapi-bridge` v1)
+and their fixtures are added. Pre-existing fixtures and qualification cases
+retain their bytes and provenance; `plugin-config-schemas/` (82 files) and
+`resource-schemas/` (5 files) are regenerated from Edge `v1.0.0` `openapi.yaml`.
 
 ## Validation and adoption
 
