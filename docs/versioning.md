@@ -215,7 +215,7 @@ vocabulary or a schema's `x-contract`.
 | `v0.9.19` | `contracts-edge-0.9.19` | Mesh identity assertions, plugin metadata and OpenAPI repin, plus raw diagnostic rejection-phase fixtures within existing majors, from released owner `510ce7121c3d9754110d330a30a3bd9b7a7b278e`, tagged on the merge commit of its release PR |
 | `v0.9.20` | `contracts-edge-0.9.20` | Closed nested plugin and mesh Telemetry configs through the OpenAPI repin, and the released gRPC pre-routing refusal framing, within existing majors, from released owner `e4a606a00352674daaef08636e3e359e6c48ba18`, tagged on the merge commit of its release PR |
 | `v0.9.21` | `contracts-edge-0.9.21` | Refreshed plugin catalog metadata (log sinks `keep_last_known_good`, `on_ws_disconnect`, transformer body phases, `zstd`), OpenAPI repin (`jwks_source`, `weighted_splits`, `external_identity` triggers, `access_control` authority, removed obsolete keys), `circuit_breaker` alias removal, gRPC-Web `200` diagnostic-ref fixtures, WebSocket handshake and admin `If-Match`/`ETag` rules within existing majors, plus the v1 `service-manifest` and `gitforgeops-resource` tightenings and Alloy derived-ID qualification cases, from released owner `f9915358c8032214f4034a17c28cdf72d14006c3`, tagged on the merge commit of its release PR |
-| `v1.0.0` | [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) | First stable contracts release: all eight vocabularies, generated `plugin-config-schemas/` (82) and `resource-schemas/` (5), new `plugin-config-sensitivity`, `reserved-header-names` and `mcp-openapi-bridge` vocabularies, retained `main_branch_delta` anchors, Alloy `v0.1.0` owner provenance, and refreshed Edge `v1.0.0` OpenAPI and header/admin rules within existing majors from owner `300d8d064e2ebf2e1d729978f696b0d132884576` (Edge `v1.0.0` did not publish binary/container artifacts due to `macos-26-arm64` runner timeouts; superseded by `v1.0.1`), tagged on the merge commit of its release PR |
+| `v1.0.0` | [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) | First stable contracts release: all eight vocabularies, generated `plugin-config-schemas/` (82) and `resource-schemas/` (5), new `plugin-config-sensitivity`, `reserved-header-names` and `mcp-openapi-bridge` vocabularies, retained `main_branch_delta` anchors, Alloy `v0.1.0` owner provenance, and refreshed Edge `v1.0.0` OpenAPI and header/admin rules within existing majors from owner `300d8d064e2ebf2e1d729978f696b0d132884576` (Edge `v1.0.0` did not publish a GitHub Release or versioned container manifests due to `macos-26-arm64` runner timeouts; superseded by `v1.0.1`), tagged on the merge commit of its release PR |
 | `v1.0.1` | [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`, the `1.0` patch release cut to deliver the first `1.0` Edge binaries and containers after `v1.0.0` timed out on `macos-26-arm64` runners) with zero contract schema or vocabulary behavior changes (`openapi.yaml` bumps only `info.version` and five example version strings `1.0.0` -> `1.0.1`), tagged on the merge commit of its release PR |
 
 The Alloy-owned `[agents]` section of `service-manifest` first appeared in
@@ -261,11 +261,13 @@ Each `contracts-edge-X.Y.Z` release is cut when Edge `vX.Y.Z` is published,
 from that published tag, by the
 [release process](release-process.md#after-an-edge-release). The release PR
 reads the Edge tag, not the candidate record; if Edge publishes `vX.Y.Z` at a
-different commit, the published commit wins. Historically,
-`contracts-edge-1.0.0` was tagged and published after Edge tagged `v1.0.0`
-(`300d8d064e2ebf2e1d729978f696b0d132884576`), before Edge's `v1.0.0` release
-workflow timed out on `macos-26-arm64` runners without publishing binaries or
-containers; `contracts-edge-1.0.0` stays immutable as historical record, and
+different commit, the published commit wins. Historically, Edge's first
+`v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`) release workflow attempt
+timed out on `macos-26-arm64` at 16:37:48 UTC on 2026-12-03;
+`contracts-edge-1.0.0` was tagged at 21:06:27 UTC and published at 21:10:38 UTC
+before later Edge `v1.0.0` retries also timed out without publishing a GitHub
+Release or versioned container manifests (per-platform eBPF jobs pushed images
+by digest). `contracts-edge-1.0.0` stays immutable as historical record, and
 `contracts-edge-1.0.1` repins to Edge `v1.0.1`
 (`a2974b9f1594de32fec3722612f899946486a8ab`).
 
