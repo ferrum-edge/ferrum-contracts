@@ -260,8 +260,14 @@ before Edge tags it. While it is validated:
 Each `contracts-edge-X.Y.Z` release is cut when Edge `vX.Y.Z` is published,
 from that published tag, by the
 [release process](release-process.md#after-an-edge-release). The release PR
-reads the published tag, not the candidate record; if Edge publishes `vX.Y.Z`
-at a different commit, the published commit wins.
+reads the Edge tag, not the candidate record; if Edge publishes `vX.Y.Z` at a
+different commit, the published commit wins. Historically,
+`contracts-edge-1.0.0` was tagged and published after Edge tagged `v1.0.0`
+(`300d8d064e2ebf2e1d729978f696b0d132884576`), before Edge's `v1.0.0` release
+workflow timed out on `macos-26-arm64` runners without publishing binaries or
+containers; `contracts-edge-1.0.0` stays immutable as historical record, and
+`contracts-edge-1.0.1` repins to Edge `v1.0.1`
+(`a2974b9f1594de32fec3722612f899946486a8ab`).
 
 ## Stability promise for contracts-edge-1.*
 
