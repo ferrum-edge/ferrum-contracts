@@ -137,10 +137,12 @@ planes must run the same build.
 All Edge source paths listed in
 [`contracts-edge-1.0.0`](contracts-edge-1.0.0.md#source-paths-and-fixtures) are
 re-verified at `a2974b9f1594de32fec3722612f899946486a8ab`: every Rust source
-file and contract-governing doc is byte-identical to `v1.0.0`, while
-`openapi.yaml` updates only `info.version` and example version strings from
-`1.0.0` to `1.0.1`, and `CHANGELOG.md`, `README.md`, `docs/upgrade_guide.md`
-and `docs/migrations.md` reflect the `v1.0.1` release.
+file (`src/`) and every listed contract-governing document except
+`docs/upgrade_guide.md` and `CHANGELOG.md` is byte-identical to `v1.0.0`,
+`openapi.yaml` updates only `info.version` and the five example version strings
+from `1.0.0` to `1.0.1`, and `docs/upgrade_guide.md`, `CHANGELOG.md`,
+`README.md` and `docs/migrations.md` update operator and release wording for
+`v1.0.1` without changing any contract or admission rule.
 
 ## Validation and adoption
 

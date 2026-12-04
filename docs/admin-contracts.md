@@ -337,18 +337,18 @@ keep unchanged wire shapes):
   route projection metadata. Earlier peers (such as `0.9.21+configsync.r6`) are
   refused at `Subscribe` and `MeshSubscribe`, so control planes and data planes
   must run the same build.
-- **Database rebuild for `1.0.0`** (Edge PRs
+- **Database rebuild for `1.0`** (Edge PRs
   [#7523](https://github.com/ferrum-edge/ferrum-edge/pull/7523) and
   [#7539](https://github.com/ferrum-edge/ferrum-edge/pull/7539)). The SQL
   `V001` baseline has a frozen DDL-derived identity and MongoDB records a
-  versioned forward-only index plan (`_ferrum_migrations`). A `1.0.0` binary
+  versioned forward-only index plan (`_ferrum_migrations`). A `1.0` binary
   refuses `0.9.x` SQL databases; the supported upgrade for both SQL and MongoDB
   is a fresh database populated with `POST /restore` from per-namespace
   `GET /backup` exports, validated offline with `ferrum-edge validate --backup`
   (see Edge's
-  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/admin_backup_restore.md)
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/admin_backup_restore.md)
   for restore-time extension admission and offline preflight, and Edge's
-  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
+  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
   for the SQL and MongoDB rebuild steps).
 - **Runtime timestamp range off `chrono`** (Edge issue #7419; PRs #7511–#7535).
   Parsed timestamps are held as UTC instants in years `-9999..=9999`, and a

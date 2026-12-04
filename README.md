@@ -42,14 +42,15 @@ complete; the issue is closed and remains as project history.
 | [`docs/releases/`](docs/releases) | Release records from `contracts-edge-1.0.0` on: Edge source, changes and what stayed unchanged |
 
 Every file records where it came from: owner repository, path, and commit.
-Latest release: [`contracts-edge-1.0.1`](docs/releases/contracts-edge-1.0.1.md),
-for Ferrum Edge `v1.0.1` (Edge commit
+Current release record: [`contracts-edge-1.0.1`](docs/releases/contracts-edge-1.0.1.md),
+aligned with Ferrum Edge `v1.0.1` (Edge commit
 `a2974b9f1594de32fec3722612f899946486a8ab`). From `contracts-edge-1.0.0`
 onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
-applies. Contracts tags only published Edge releases, never an Edge prerelease
-or release candidate; while an Edge candidate is validated, consumers stay on
-the latest release and `main_branch_delta` names the candidate commit
+applies. Contracts cuts signed `contracts-edge-X.Y.Z` tags only for numbered
+Edge `vX.Y.Z` releases, never an Edge prerelease or release candidate; while an
+Edge candidate is validated, consumers stay on the latest release and
+`main_branch_delta` names the candidate commit
 ([policy](docs/versioning.md#edge-release-candidates)).
 Release history: [`CHANGELOG.md`](CHANGELOG.md) and [`docs/releases/`](docs/releases);
 Edge-to-tag mapping: [docs/versioning.md](docs/versioning.md#release-tags).
