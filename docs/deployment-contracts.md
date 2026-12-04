@@ -157,7 +157,7 @@ required. `POST /api-specs` and `DELETE /api-specs/{id}` explicitly refuse
 
 ## Edge v1.0.0: unchanged deployment envelopes
 
-Published Edge `v1.0.0` at `300d8d064e2ebf2e1d729978f696b0d132884576` retains
+Edge `v1.0.0` at `300d8d064e2ebf2e1d729978f696b0d132884576` retains
 snapshot v2 and acknowledgement v1 wire shapes unchanged. `openapi.yaml`
 explicitly types `DeploymentSnapshot` `api_specs[].id` and
 `api_specs[].proxy_id` as `string`, matching the runtime Rust struct.
@@ -169,11 +169,18 @@ stored spec or parsing its `x-ferrum-proxy.plugins` declaration fails (Edge
 #7491). Both schemas repin their provenance to the `v1.0.0` tag; earlier majors
 and fixtures remain intact.
 
+## Edge v1.0.1: unchanged deployment envelopes
+
+Edge `v1.0.1` at `a2974b9f1594de32fec3722612f899946486a8ab` keeps every
+deployment source, OpenAPI deployment component and runtime rule byte-identical
+to `v1.0.0`. Both schemas repin their provenance to the `v1.0.1` tag; earlier
+majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.0.0` commit `300d8d064e2ebf2e1d729978f696b0d132884576` for current schema
+`v1.0.1` commit `a2974b9f1594de32fec3722612f899946486a8ab` for current schema
 provenance):
 
 | Source | Contract facts |

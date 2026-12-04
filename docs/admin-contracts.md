@@ -20,6 +20,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | `0.9.20` | `v0.9.20`, `e4a606a00352674daaef08636e3e359e6c48ba18` | Wire shapes and admin rules unchanged: `src/admin/` and the backup, egress and deployment OpenAPI components are byte-identical to `v0.9.19`; [closed nested plugin configs](plugin-config-admission.md#closed-nested-plugin-configs) |
 | `0.9.21` | `v0.9.21`, `f9915358c8032214f4034a17c28cdf72d14006c3` | Wire shapes unchanged; `jwks_source` TLS material, `/admin/tls/jwks` admission, cross-namespace managed TLS delete guards, conditional consumer credential `If-Match`, explicit `If-Match` refusal on `POST`/`DELETE /api-specs`, viewer-key `ETag` withholding, `/config/export` fingerprint key, `charges:collect` scope and ConfigSync revision 6 |
 | [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `300d8d064e2ebf2e1d729978f696b0d132884576` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
+| [`1.0.1`](releases/contracts-edge-1.0.1.md) | `v1.0.1`, `a2974b9f1594de32fec3722612f899946486a8ab` | Wire shapes and admin rules unchanged from `v1.0.0`; repinned to Edge `v1.0.1` (`openapi.yaml` bumps `info.version` and five example version strings `1.0.0` -> `1.0.1`; ConfigSync build identity bumps to `1.0.1+configsync.r10`) |
 
 ## Admin authorization and write rules
 
@@ -328,7 +329,8 @@ keep unchanged wire shapes):
   `admin-conditional-snapshot` v1 carries only ETags, so neither changes; the
   owner's admission rules decide.
 - **ConfigSync protocol revision 10** (Edge PRs #7520, #7524, #7499, #7500).
-  The build identity becomes `1.0.0+configsync.r10`: revision 7 removes the two
+  The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0` (and
+  `1.0.1+configsync.r10` in Edge `v1.0.1`): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
   other nested proxy, upstream and mesh objects, revision 9 adds cross-namespace
   VirtualService destination metadata, and revision 10 adds ServiceWaypoint
