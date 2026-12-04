@@ -8,13 +8,22 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.0.0` pins Edge `v1.0.0` `openapi.yaml`
-(`489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db`), which
-ships every change below. The `v0.9.21`, `v0.9.20` and `v0.9.19` rules below
-remain in force, except where a later release removes deprecated keys or
-tightens bounds. Further plugin changes are in the pinned OpenAPI and the
-owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/300d8d064e2ebf2e1d729978f696b0d132884576/docs/upgrade_guide.md).
+`contracts-edge-1.0.1` pins Edge `v1.0.1` `openapi.yaml`
+(`f8f157402d2a01d3085e05e3d0be964ad66c4771616613b1c9804b6eeb8a5adf`), which
+ships every change below. The `v1.0.0`, `v0.9.21`, `v0.9.20` and `v0.9.19`
+rules below remain in force, except where a later release removes deprecated
+keys or tightens bounds. Further plugin changes are in the pinned OpenAPI and
+the owner's
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/upgrade_guide.md).
+
+## Edge v1.0.1 admission and config changes
+
+Source: Edge `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`). Zero
+plugin configuration, resource schema or runtime admission changes relative to
+`v1.0.0`: no Rust source files under `src/` changed, and `openapi.yaml` bumps
+only `info.version` and five example version strings (`1.0.0` to `1.0.1`). All
+82 `plugin-config-schemas/` files and five `resource-schemas/` files update
+only `$id`, `description` provenance text and `x-generated.source` metadata.
 
 ## Edge v1.0.0 admission and config changes
 

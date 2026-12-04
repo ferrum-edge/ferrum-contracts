@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.0/ai_rate_limiter.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.1/ai_rate_limiter.schema.json",
   "title": "ai_rate_limiter plugin config",
-  "description": "The `config` object of an enabled `ai_rate_limiter` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.0 (300d8d064e2ebf2e1d729978f696b0d132884576), component AiRateLimiterConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_rate_limiter` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.1 (a2974b9f1594de32fec3722612f899946486a8ab), component AiRateLimiterConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_rate_limiter",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.0.0",
-      "commit": "300d8d064e2ebf2e1d729978f696b0d132884576",
+      "ref": "v1.0.1",
+      "commit": "a2974b9f1594de32fec3722612f899946486a8ab",
       "path": "openapi.yaml",
-      "sha256": "489a5b735819f674fa7f807e0f47095e2137a2104983c2d5bb5b9c34cbfcf6db",
+      "sha256": "f8f157402d2a01d3085e05e3d0be964ad66c4771616613b1c9804b6eeb8a5adf",
       "pointer": "#/components/schemas/AiRateLimiterConfig"
     },
     "config_required_when_enabled": true
