@@ -18,6 +18,7 @@ import string
 import subprocess
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -507,8 +508,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 i += 1
             for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
                 if target.startswith("//"):
+                    parsed = urllib.parse.urlsplit(target)
+                    _ = parsed.port
                     self.assertTrue(
-                        len(target) > 2 and target[2] not in "/?#",
+                        bool(parsed.hostname),
                         f"Empty-host protocol-relative link in {label}: {target}",
                     )
                     continue
@@ -518,8 +521,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 if sm.group(1).lower() in authority_schemes:
                     rest = target[sm.end() :]
                     self.assertTrue(
-                        rest.startswith("//") and len(rest) > 2 and rest[2] not in "/?#",
+                        rest.startswith("//"),
                         f"Authority-less scheme link remained in {label}: {target}",
+                    )
+                    parsed = urllib.parse.urlsplit(target)
+                    _ = parsed.port
+                    self.assertTrue(
+                        bool(parsed.hostname),
+                        f"Empty-host scheme link remained in {label}: {target}",
                     )
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
@@ -527,6 +536,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertGreater(len(records), 0)
         for record in records:
             with self.subTest(record=record.name):
+                self.assertFalse(record.is_symlink(), f"{record.name} must not be a symlink")
+                self.assertTrue(record.is_file(), f"{record.name} must be a regular file")
+                self.assertGreater(record.stat().st_size, 0, f"{record.name} must not be empty")
                 res = self._run_rewriter(
                     source_path=record,
                     cwd=ROOT,
@@ -703,8 +715,16 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_without_authority_https", "See [notes](https:release.md).\n"),
             ("scheme_single_slash_https", "See [docs](https:/docs/release-signing.md).\n"),
             ("scheme_empty_authority_https", "See [docs](https:///docs/release-signing.md).\n"),
+            ("scheme_empty_host_port_https", "See [docs](https://:443/docs).\n"),
+            ("scheme_empty_host_userinfo_https", "See [docs](https://user@/docs).\n"),
+            ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
+            ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
             ("scheme_without_authority_ftp", "See [notes](ftp:release.md).\n"),
             ("proto_rel_empty_host", "See [bad](///docs/release-signing.md).\n"),
+            ("proto_rel_empty_host_port", "See [bad](//:443/docs).\n"),
+            ("proto_rel_empty_host_userinfo", "See [bad](//user@/docs).\n"),
+            ("empty_release_record", ""),
+            ("whitespace_only_release_record", "   \n"),
             ("expanded_body_exceeds_github_limit", "- [a](b.md)\n" * 1300),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
@@ -714,6 +734,75 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 res = self._run_rewriter(content)
                 self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly passed:\n{res.stdout}")
                 self.assertIn("::error::", res.stderr)
+
+        # Symlinked release records must also be refused by the rewriter.
+        real_doc = self.root / "real-record.md"
+        real_doc.write_text("# Valid record\n", encoding="utf-8")
+        sym_doc = self.root / "symlink-record.md"
+        sym_doc.symlink_to(real_doc)
+        sym_res = self._run_rewriter(source_path=sym_doc)
+        self.assertNotEqual(sym_res.returncode, 0)
+        self.assertIn("regular non-symlink", sym_res.stdout + sym_res.stderr)
+
+    def test_release_body_size_limits_at_exact_boundaries(self) -> None:
+        # 1. Rewriter budget boundary: 120,000 passes; 120,001 fails (including link expansion).
+        one_link = "- [a](b.md)\n"
+        expanded_one = self._run_rewriter(one_link)
+        self.assertEqual(expanded_one.returncode, 0, expanded_one.stdout + expanded_one.stderr)
+        expanded_len = len(expanded_one.stdout)
+        link_count = 120_000 // expanded_len
+        pad_len = 120_000 - (link_count * expanded_len)
+        # Keep trailing newline exact: pad_len chars including "\n".
+        exact_120k = (one_link * link_count) + ("x" * (pad_len - 1) + "\n" if pad_len >= 1 else "")
+        res_120k = self._run_rewriter(exact_120k)
+        self.assertEqual(res_120k.returncode, 0, res_120k.stdout + res_120k.stderr)
+        self.assertEqual(len(res_120k.stdout), 120_000)
+
+        over_120k = (one_link * link_count) + ("x" * pad_len) + "\n"
+        res_120k_plus_1 = self._run_rewriter(over_120k)
+        self.assertNotEqual(res_120k_plus_1.returncode, 0)
+        self.assertIn("120000-character budget", res_120k_plus_1.stdout + res_120k_plus_1.stderr)
+
+        # 2. Assembled GitHub Release body limit: 125,000 passes; 125,001 fails before writing outputs.
+        baseline = self.run_verify(script=self.publish_verify_script)
+        self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
+        baseline_outputs = dict(
+            line.split("=", 1)
+            for line in self.github_output.read_text(encoding="utf-8").splitlines()
+            if line
+        )
+        baseline_len = len(Path(baseline_outputs["notes_file"]).read_text(encoding="utf-8"))
+        base_run_id_len = len(self.base_env["GITHUB_RUN_ID"])
+
+        orig_run_id = self.base_env["GITHUB_RUN_ID"]
+        try:
+            for target_len, expect_ok in ((125_000, True), (125_001, False)):
+                with self.subTest(assembled_chars=target_len):
+                    self.base_env["GITHUB_RUN_ID"] = "1" * (
+                        target_len - baseline_len + base_run_id_len
+                    )
+                    res = self.run_verify(script=self.publish_verify_script)
+                    if expect_ok:
+                        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                        outputs = dict(
+                            line.split("=", 1)
+                            for line in self.github_output.read_text(encoding="utf-8").splitlines()
+                            if line
+                        )
+                        self.assertEqual(
+                            len(Path(outputs["notes_file"]).read_text(encoding="utf-8")),
+                            125_000,
+                        )
+                    else:
+                        self.assertNotEqual(res.returncode, 0)
+                        self.assertEqual(self.github_output.read_text(encoding="utf-8"), "")
+                        self.assertIn("125,000-character limit", res.stdout + res.stderr)
+        finally:
+            self.base_env["GITHUB_RUN_ID"] = orig_run_id
+
+        # 3. Linear-time scan sanity check on a long uninterrupted word (no quadratic backtracking).
+        long_word_res = self._run_rewriter(("a" * 40_000) + "\n")
+        self.assertEqual(long_word_res.returncode, 0, long_word_res.stdout + long_word_res.stderr)
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         self.git("checkout", "-q", "main")

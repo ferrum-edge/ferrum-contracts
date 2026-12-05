@@ -380,6 +380,7 @@ jobs:
           import re
           import string
           import sys
+          import urllib.parse
 
           # Strict, fail-closed release-record link rewriter (mirrors
           # ci/plugin_config_schemas.py's refusal model): accepts prose, ATX
@@ -394,8 +395,8 @@ jobs:
 
           SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
           AUTHORITY_SCHEMES = frozenset({"http", "https", "ftp", "ws", "wss", "file"})
-          BARE_SCHEME_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^ \t\r\n]+")
-          WWW_URL_RE = re.compile(r"www\.[^ \t\r\n]+", re.IGNORECASE)
+          ASCII_LETTERS = frozenset(string.ascii_letters)
+          SCHEME_CHARS = frozenset(string.ascii_letters + string.digits + "+.-")
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
           INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
@@ -438,23 +439,33 @@ jobs:
               fail(lineno, "unclosed or multiline inline code span is not supported in release records")
 
 
+          def validate_authority_url(url: str, lineno: int) -> None:
+              try:
+                  parsed = urllib.parse.urlsplit(url)
+                  _ = parsed.port
+              except ValueError:
+                  fail(lineno, f"invalid URL authority or port: {url!r}")
+              if not parsed.hostname:
+                  fail(lineno, f"URL requires a non-empty hostname: {url!r}")
+
+
           def rewrite_target(target: str, lineno: int) -> str:
               if not target or any(ch in target for ch in " \t\r\n\"'<>()\\`"):
                   fail(lineno, f"unsupported inline link target syntax: {target!r}")
               if target.startswith("//"):
-                  if len(target) <= 2 or target[2] in "/?#":
-                      fail(lineno, f"protocol-relative URL requires a non-empty host: {target!r}")
+                  validate_authority_url(target, lineno)
                   return target
               sm = SCHEME_RE.match(target)
               if sm:
                   scheme = sm.group(1).lower()
                   rest = target[sm.end() :]
                   if scheme in AUTHORITY_SCHEMES:
-                      if not rest.startswith("//") or len(rest) <= 2 or rest[2] in "/?#":
+                      if not rest.startswith("//"):
                           fail(
                               lineno,
                               f"scheme {scheme!r} requires an explicit '://host' authority: {target!r}",
                           )
+                      validate_authority_url(target, lineno)
                   return target
               before_frag, frag_sep, frag = target.partition("#")
               path_part, query_sep, query = before_frag.partition("?")
@@ -482,6 +493,27 @@ jobs:
               out: list[str] = []
               i = 0
               n = len(line)
+              # Precompute bare scheme:// spans in linear time to avoid quadratic scanning.
+              bare_urls: dict[int, int] = {}
+              search_pos = 0
+              while True:
+                  sep = line.find("://", search_pos)
+                  if sep == -1:
+                      break
+                  s = sep
+                  while s > 0 and line[s - 1] in SCHEME_CHARS:
+                      s -= 1
+                  while s < sep and line[s] not in ASCII_LETTERS:
+                      s += 1
+                  if s < sep:
+                      end = sep + 3
+                      while end < n and line[end] not in " \t\r\n":
+                          end += 1
+                      if end > sep + 3:
+                          bare_urls[s] = end
+                      search_pos = end
+                  else:
+                      search_pos = sep + 3
               while i < n:
                   ch = line[i]
                   if ch == "\\" and i + 1 < n and line[i + 1] in ASCII_PUNCT:
@@ -493,19 +525,35 @@ jobs:
                       out.append(line[i:end])
                       i = end
                       continue
-                  um = BARE_SCHEME_URL_RE.match(line, i)
-                  if not um and (i == 0 or not line[i - 1].isalnum()):
-                      um = WWW_URL_RE.match(line, i)
-                  if um:
-                      token = um.group(0)
+                  if i in bare_urls:
+                      end = bare_urls[i]
+                      token = line[i:end]
                       if any(bad in token for bad in "[]<`"):
                           fail(
                               lineno,
                               f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
                           )
                       out.append(token)
-                      i = um.end()
+                      i = end
                       continue
+                  if (
+                      ch in "wW"
+                      and (i == 0 or not line[i - 1].isalnum())
+                      and line[i : i + 4].lower() == "www."
+                  ):
+                      end = i + 4
+                      while end < n and line[end] not in " \t\r\n":
+                          end += 1
+                      if end > i + 4:
+                          token = line[i:end]
+                          if any(bad in token for bad in "[]<`"):
+                              fail(
+                                  lineno,
+                                  f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
+                              )
+                          out.append(token)
+                          i = end
+                          continue
                   if ch == "<" and RAW_HTML_RE.match(line[i:]):
                       fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
                   if ch == "!" and i + 1 < n and line[i + 1] == "[":
@@ -551,10 +599,21 @@ jobs:
               return "".join(out)
 
 
+          MAX_REWRITTEN_CHARS = 120_000
+          MAX_SOURCE_CHARS = 250_000
+          if os.path.islink(source_path) or not os.path.isfile(source_path):
+              fail(1, "release record must be a regular non-symlink file")
           with open(source_path, encoding="utf-8", newline="") as handle:
-              raw_text = handle.read()
+              raw_text = handle.read(MAX_SOURCE_CHARS + 1)
+          if len(raw_text) > MAX_SOURCE_CHARS:
+              fail(
+                  1,
+                  f"release record exceeds maximum source size of {MAX_SOURCE_CHARS} characters",
+              )
           if raw_text.startswith("\ufeff"):
               fail(1, "UTF-8 BOM is not supported in release records")
+          if not raw_text.strip(" \t\r\n"):
+              fail(1, "release record must not be empty")
           if "\r" in raw_text.replace("\r\n", "\n"):
               fail(1, "bare CR line endings are not supported")
           raw_lines = raw_text.replace("\r\n", "\n").split("\n")
@@ -641,7 +700,6 @@ jobs:
           if fence_char:
               fail(len(raw_lines), "unclosed fenced code block at end of release record")
 
-          MAX_REWRITTEN_CHARS = 120_000
           rendered = "\n".join(rendered_lines) + "\n"
           if len(rendered) > MAX_REWRITTEN_CHARS:
               fail(
