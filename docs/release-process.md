@@ -171,8 +171,11 @@ Publication status lives outside the tagged content:
 
 - the PR body records review, hosted-validation and merge state;
 - the tracking issue records consumer adoption and follow-up work; and
-- the GitHub release notes record facts that only exist after the tag (tag SHA,
-  release id, publish timestamp, CI run ids).
+- the GitHub release records facts that only exist after the tag: release id
+  and publication timestamp as GitHub release metadata, and the release URL,
+  tag object SHA, target commit SHA, trust/revocation policy commits,
+  `git verify-tag` output, and validation/publication workflow run URL in the
+  release notes.
 
 Do not open a cleanup PR after each release to rewrite a release record or
 changelog section. If a record is wrong, correct it in the next release PR, or
@@ -191,10 +194,13 @@ setup, public trust files, consumer verification, rotation and revocation.
 
 After the release PR merges and its merge commit passes the required checks,
 the authorized maintainer performs the following in the configured release
-checkout. Set `RELEASE_TAG` to the actual authorized version,
-`RELEASE_COMMIT` to its full merge commit SHA, and `TRUSTED_SIGNERS` and
-`TRUSTED_REVOKED_KEYS` to absolute paths to the independently reviewed public
-trust files. These commands are publication steps, not permission to publish.
+checkout (operators who want non-interactive agent-assisted tagging can first
+load the passphrase-protected signing key into `ssh-agent` for the session, for
+example `ssh-add -t 15m "$HOME/.ssh/ferrum_contracts_release_ed25519"`). Set
+`RELEASE_TAG` to the actual authorized version, `RELEASE_COMMIT` to its full
+merge commit SHA, and `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to absolute
+paths to the independently reviewed public trust files. These commands are
+publication steps, not permission to publish.
 
 ```sh
 set -eu
@@ -209,6 +215,51 @@ test -r "$TRUSTED_REVOKED_KEYS"
 git fetch origin
 test "$(git config --get gpg.format)" = ssh
 git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+RELEASE_TAG="$RELEASE_TAG" RELEASE_COMMIT="$RELEASE_COMMIT" python3 -I - <<'PY'
+import json, os, re, subprocess, sys
+
+tag = os.environ["RELEASE_TAG"]
+commit = os.environ["RELEASE_COMMIT"]
+m = re.fullmatch(
+    r"contracts-edge-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-r(?:[2-9]|[1-9][0-9]+))?",
+    tag,
+)
+if not m:
+    sys.exit(f"Invalid tag format: {tag!r}")
+expected = f"v{m.group(1)}"
+record_path = f"docs/releases/{tag}.md"
+rec_tree = subprocess.check_output(
+    ["git", "ls-tree", commit, "--", record_path], text=True
+).splitlines()
+if len(rec_tree) != 1 or rec_tree[0].split()[0] != "100644":
+    sys.exit(f"Missing or non-100644 release record {record_path} at {commit}")
+rec_body = subprocess.check_output(
+    ["git", "show", f"{commit}:{record_path}"], text=True
+)
+if not rec_body.strip():
+    sys.exit(f"Release record {record_path} is empty at {commit}")
+vocab_entries = [
+    entry.split("\t", 1)
+    for entry in subprocess.check_output(
+        ["git", "ls-tree", "-z", commit, "vocabularies/"], text=True
+    ).split("\0")
+    if entry and entry.split("\t", 1)[1].endswith(".json")
+]
+if not vocab_entries:
+    sys.exit(f"No vocabulary JSON files found under vocabularies/ at {commit}")
+for meta, path in vocab_entries:
+    if meta.split()[0] != "100644":
+        sys.exit(f"Vocabulary {path} is not mode 100644 at {commit}")
+    data = json.loads(
+        subprocess.check_output(["git", "show", f"{commit}:{path}"], text=True)
+    )
+    if not isinstance(data, dict):
+        sys.exit(f"Vocabulary {path} JSON root is not an object at {commit}")
+    if data.get("edge_release") != expected:
+        sys.exit(
+            f"Vocabulary {path} edge_release={data.get('edge_release')!r} != {expected!r}"
+        )
+PY
 git tag -s "$RELEASE_TAG" "$RELEASE_COMMIT" -m "Ferrum Contracts $RELEASE_TAG"
 git -c gpg.ssh.allowedSignersFile="$TRUSTED_SIGNERS" \
     -c gpg.ssh.revocationFile="$TRUSTED_REVOKED_KEYS" \
@@ -219,19 +270,60 @@ git rev-parse "refs/tags/$RELEASE_TAG"
 git push origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
 ```
 
-Record the printed tag object SHA separately from the commit SHA. Before
-creating a GitHub release, verify the remote tag from a clean consumer clone
-using the [documented test](release-signing.md#verify-a-downloaded-tag).
+Record the printed tag object SHA separately from the commit SHA. Pushing the
+signed `contracts-edge-*` tag automatically triggers
+`.github/workflows/release.yml` (`Publish release`), which:
+
+1. Checks out full history (`fetch-depth: 0`, `persist-credentials: false`),
+   validates the tag format (`contracts-edge-X.Y.Z` or
+   `contracts-edge-X.Y.Z-rN`, `N >= 2`), confirms the tag is an annotated tag
+   whose commit is reachable from `origin/main`, and verifies the SSH signature
+   fail-closed against `origin/main`'s `docs/allowed_signers` and
+   `docs/revoked_signers`.
+2. Requires `docs/releases/<tag>.md` to exist as a non-empty regular file in
+   the tagged commit, verifies that every vocabulary in `vocabularies/*.json`
+   pins `edge_release` to the tag's base version (`vX.Y.Z`, including for
+   `-rN` revisions), and runs the full validation suite
+   (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
+   `python -I ci/validate.py --fetch-openapi`).
+3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md`
+   (rewriting single-line repository-relative `[label](target)` links to
+   commit-pinned URLs and failing closed on unsupported Markdown such as raw
+   HTML, blockquotes, indented code blocks, reference-style links, images,
+   tables, or unclosed fences/code spans) with the post-tag
+   `Release verification evidence` section prepended (release URL,
+   tag object SHA, target commit SHA, trust-policy and revocation-policy
+   commits, `git verify-tag` output and exit status `0`, and workflow run URL),
+   requiring no manual `gh release create` step. Publication is serialized
+   across tags and passes `--latest` only when no higher published
+   `contracts-edge-*` version (or `-rN` revision) already exists, passing
+   `--latest=false` otherwise so out-of-order or older releases cannot move
+   GitHub's `Latest` pointer backwards. If a release for the tag
+   already exists, the workflow succeeds idempotently only when that release
+   is published (not a draft or prerelease), matches the verified release
+   record, tag object SHA, and target commit SHA, passes `git verify-tag`
+   under both current `origin/main` and the recorded `origin/main` policy
+   snapshot (matching its exact recorded principal and key fingerprint), and
+   references a GitHub Actions `Publish release` workflow run that GitHub's
+   Actions API confirms for that tag and commit (if that recorded workflow
+   run is unavailable or does not match, the rerun fails closed).
+
+Verify that the `Publish release` workflow run succeeds; consumers can also
+independently verify the remote tag from a clean clone using the
+[documented test](release-signing.md#verify-a-downloaded-tag). Because GitHub
+loads `push: tags` workflows from the tagged commit, `Publish release` is
+fail-closed publication automation rather than a substitute for tag-creation
+access control (if non-maintainer write access is ever added beyond the solo
+maintainer in `AGENTS.md`, restrict `contracts-*` tag creation in ruleset
+`24237804`) or for independent consumer signature verification.
 
 Existing tags through `contracts-edge-0.9.19` are lightweight and unsigned.
 Preserve them; never describe them as signed or replace them to add a signature.
 
-Then create a GitHub release for the tag with the changelog section as its
-notes, plus both object SHAs, the public signer fingerprint, trust-policy
-commit, verification result and CI evidence. Never move or delete a pushed
-tag; use a separately authorized `contracts-edge-X.Y.Z-rN` for a correction.
-The existing immutable-tag rules remain in force. A GitHub release's
-`immutable` field is separate from tag protection and cryptographic verification.
+Never move or delete a pushed tag; use a separately authorized
+`contracts-edge-X.Y.Z-rN` for a correction. The existing immutable-tag rules
+remain in force. A GitHub release's `immutable` field is separate from tag
+protection and cryptographic verification.
 
 A revision tag (`-rN`) follows the same steps for a change that is not an
 Edge release: a new or changed non-Edge schema, a fixture fix, or a
@@ -266,6 +358,12 @@ consumer that has not converged yet moves to that format in the same PR.
   Python version and runner architecture (CPython 3.13, manylinux x86_64).
   Every dependency, including transitive ones, must be listed because pip
   runs with `--no-deps`.
-- The workflow has `permissions: contents: read`, uses no secrets, and
-  downloads only the pinned PyPI wheels and the Edge `openapi.yaml` at the
-  commit the plugin catalog pins (checked against its sha256).
+- `.github/workflows/validate.yml` has `permissions: contents: read`, uses no
+  secrets, and downloads only the pinned PyPI wheels and the Edge
+  `openapi.yaml` at the commit the plugin catalog pins (checked against its
+  sha256). `.github/workflows/release.yml` uses the same SHA-pinned Actions and
+  hash-pinned `ci/requirements.txt`, declares top-level `permissions: {}`, runs
+  tag verification and full validation under `contents: read`, and grants
+  `contents: write` and `actions: read` (to verify recorded workflow-run
+  provenance on idempotent reruns) only to the gated `publish-release` job
+  (using the default `GITHUB_TOKEN` with `persist-credentials: false`).

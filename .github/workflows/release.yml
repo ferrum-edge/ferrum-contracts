@@ -1,0 +1,1341 @@
+name: Publish release
+
+# Verifies an SSH-signed contracts-edge-* annotated tag against origin/main's
+# docs/allowed_signers and docs/revoked_signers, runs the full contracts
+# validation suite, and idempotently publishes the GitHub Release from
+# docs/releases/<tag>.md with prepended verification evidence and commit-pinned
+# links.
+#
+# Trust boundary: GitHub loads `push: tags` workflows from the tagged commit.
+# This repository is solo-maintained (AGENTS.md) and sets default GITHUB_TOKEN
+# permissions to read; if non-maintainer write access is ever granted, tag
+# creation on contracts-* must be restricted in ruleset 24237804. GitHub
+# releases are unsigned metadata and never replace independent consumer tag
+# verification. See docs/release-signing.md and docs/release-process.md.
+
+on:
+  push:
+    tags:
+      - "contracts-edge-*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-validate:
+    name: Verify signed tag and validate contracts
+    # Pinned image: ci/requirements.txt hash-pins the x86_64 CPython 3.13
+    # rpds-py wheel.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify signed tag, main reachability, and release record
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITHUB_REF_TYPE:?Missing GITHUB_REF_TYPE}"
+          : "${GITHUB_REF:?Missing GITHUB_REF}"
+          : "${GITHUB_REF_NAME:?Missing GITHUB_REF_NAME}"
+          : "${GITHUB_SHA:?Missing GITHUB_SHA}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          TAG_NAME="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != "refs/tags/${TAG_NAME}" ]]; then
+            echo "::error::Expected a tag push ref, got type='${GITHUB_REF_TYPE}' ref='${GITHUB_REF}'."
+            exit 1
+          fi
+          if [[ ! "$TAG_NAME" =~ ^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-r([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Tag '${TAG_NAME}' does not match contracts-edge-X.Y.Z[-rN] (N >= 2)."
+            exit 1
+          fi
+
+          ORIGIN_MAIN="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+          TAG_OBJECT="$(git rev-parse --verify "refs/tags/${TAG_NAME}")"
+          if [[ "$(git cat-file -t "$TAG_OBJECT")" != "tag" ]]; then
+            echo "::error::Tag '${TAG_NAME}' is not an annotated tag."
+            exit 1
+          fi
+          TAG_HEADER_NAME="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^tag / { print substr($0, 5) }')"
+          if [[ "$TAG_HEADER_NAME" != "$TAG_NAME" ]]; then
+            echo "::error::Signed tag object names '${TAG_HEADER_NAME}', expected '${TAG_NAME}'."
+            exit 1
+          fi
+          TAG_TARGET_TYPE="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^type / { print substr($0, 6) }')"
+          if [[ "$TAG_TARGET_TYPE" != "commit" ]]; then
+            echo "::error::Tag '${TAG_NAME}' targets '${TAG_TARGET_TYPE}', expected 'commit'."
+            exit 1
+          fi
+
+          TAG_COMMIT="$(git rev-parse --verify "${TAG_OBJECT}^{commit}")"
+          HEAD_COMMIT="$(git rev-parse --verify HEAD)"
+          if [[ "$TAG_COMMIT" != "$GITHUB_SHA" || "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+            echo "::error::Tag commit '${TAG_COMMIT}' does not match checkout HEAD '${HEAD_COMMIT}' / GITHUB_SHA '${GITHUB_SHA}'."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "$ORIGIN_MAIN"; then
+            echo "::error::Tag commit '${TAG_COMMIT}' is not reachable from origin/main ('${ORIGIN_MAIN}')."
+            exit 1
+          fi
+
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/allowed_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/allowed_signers must be a regular file."
+            exit 1
+          fi
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/revoked_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/revoked_signers must be a regular file."
+            exit 1
+          fi
+
+          TRUST_DIR="$(mktemp -d "${RUNNER_TEMP}/release-trust.XXXXXX")"
+          trap 'rm -rf "$TRUST_DIR"' EXIT
+          git show "${ORIGIN_MAIN}:docs/allowed_signers" > "${TRUST_DIR}/allowed_signers"
+          git show "${ORIGIN_MAIN}:docs/revoked_signers" > "${TRUST_DIR}/revoked_signers"
+          if ! grep -Eq '^[[:space:]]*[^#[:space:]]' "${TRUST_DIR}/allowed_signers"; then
+            echo "::error::origin/main:docs/allowed_signers contains no authorized signers."
+            exit 1
+          fi
+
+          VERIFY_RC=0
+          VERIFY_OUTPUT="$(
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_TERMINAL_PROMPT=0 \
+            git -c gpg.ssh.allowedSignersFile="${TRUST_DIR}/allowed_signers" \
+                -c gpg.ssh.revocationFile="${TRUST_DIR}/revoked_signers" \
+                -c gpg.openpgp.program=false \
+                -c gpg.x509.program=false \
+                verify-tag "$TAG_OBJECT" 2>&1
+          )" || VERIFY_RC=$?
+          if [[ -n "$VERIFY_OUTPUT" ]]; then
+            printf '%s\n' "$VERIFY_OUTPUT"
+          fi
+          if [[ "$VERIFY_RC" -ne 0 ]]; then
+            echo "::error::SSH tag signature verification failed for '${TAG_NAME}' (exit ${VERIFY_RC})."
+            exit "$VERIFY_RC"
+          fi
+          if ! grep -Fq 'Good "git" signature for ' <<< "$VERIFY_OUTPUT"; then
+            echo "::error::Tag signature verification did not report a good git SSH signature."
+            exit 1
+          fi
+
+          NOTES_FILE="docs/releases/${TAG_NAME}.md"
+          if [[ "$(git ls-tree "$TAG_COMMIT" -- "$NOTES_FILE" | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+          git show "${TAG_COMMIT}:${NOTES_FILE}" > "${TRUST_DIR}/release-record.md"
+          if [[ ! -s "${TRUST_DIR}/release-record.md" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' in tag commit '${TAG_COMMIT}' is empty."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" ]] || ! cmp -s "${TRUST_DIR}/release-record.md" "$NOTES_FILE"; then
+            echo "::error::Working-tree release record '${NOTES_FILE}' is missing, a symlink, or differs from tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the hash-pinned validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/contracts-venv"
+          "$RUNNER_TEMP/contracts-venv/bin/python" -m pip install \
+            --disable-pip-version-check --no-input \
+            --no-deps --only-binary=:all: --require-hashes \
+            -r ci/requirements.txt
+
+      - name: Test bounded downloads, release signing, and release workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I -m unittest discover -s ci -p 'test_*.py' -v
+
+      - name: Verify tag version matches vocabularies
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          : "${TAG_NAME:?Missing TAG_NAME}"
+          python3 -I - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          m = re.fullmatch(
+              r"contracts-edge-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-r(?:[2-9]|[1-9][0-9]+))?",
+              tag,
+          )
+          if not m:
+              sys.stderr.write(
+                  f"Tag {tag!r} does not match expected contracts-edge-X.Y.Z[-rN] format.\n"
+              )
+              sys.exit(1)
+          expected = f"v{m.group(1)}"
+
+          vocab_dir = Path("vocabularies")
+          files = sorted(vocab_dir.glob("*.json"))
+          if not files:
+              sys.stderr.write("No vocabulary files found in vocabularies/.\n")
+              sys.exit(1)
+
+          errors = []
+          for path in files:
+              if path.is_symlink() or not path.is_file():
+                  errors.append(f"{path}: not a regular file")
+                  continue
+              if path.stat().st_mode & 0o111:
+                  errors.append(f"{path}: executable file mode (expected 100644)")
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              if not isinstance(data, dict):
+                  errors.append(f"{path}: JSON root is not an object")
+                  continue
+              actual = data.get("edge_release")
+              if actual != expected:
+                  errors.append(f"{path}: edge_release={actual!r} (expected {expected!r})")
+
+          if errors:
+              sys.stderr.write(
+                  f"Tag {tag!r} base version {expected!r} disagrees with vocabulary pins:\n"
+                  + "\n".join(f"  - {e}" for e in errors)
+                  + "\n"
+              )
+              sys.exit(1)
+          print(
+              f"Verified all {len(files)} vocabularies match edge_release={expected!r} for tag {tag!r}."
+          )
+          PY
+
+      - name: Validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: verify-and-validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    concurrency:
+      group: publish-contracts-release
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify signed tag and assemble release notes
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITHUB_REF_TYPE:?Missing GITHUB_REF_TYPE}"
+          : "${GITHUB_REF:?Missing GITHUB_REF}"
+          : "${GITHUB_REF_NAME:?Missing GITHUB_REF_NAME}"
+          : "${GITHUB_SHA:?Missing GITHUB_SHA}"
+          : "${GITHUB_SERVER_URL:?Missing GITHUB_SERVER_URL}"
+          : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
+          : "${GITHUB_RUN_ID:?Missing GITHUB_RUN_ID}"
+          : "${GITHUB_OUTPUT:?Missing GITHUB_OUTPUT}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          TAG_NAME="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != "refs/tags/${TAG_NAME}" ]]; then
+            echo "::error::Expected a tag push ref, got type='${GITHUB_REF_TYPE}' ref='${GITHUB_REF}'."
+            exit 1
+          fi
+          if [[ ! "$TAG_NAME" =~ ^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-r([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Tag '${TAG_NAME}' does not match contracts-edge-X.Y.Z[-rN] (N >= 2)."
+            exit 1
+          fi
+
+          ORIGIN_MAIN="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+          TAG_OBJECT="$(git rev-parse --verify "refs/tags/${TAG_NAME}")"
+          if [[ "$(git cat-file -t "$TAG_OBJECT")" != "tag" ]]; then
+            echo "::error::Tag '${TAG_NAME}' is not an annotated tag."
+            exit 1
+          fi
+          TAG_HEADER_NAME="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^tag / { print substr($0, 5) }')"
+          if [[ "$TAG_HEADER_NAME" != "$TAG_NAME" ]]; then
+            echo "::error::Signed tag object names '${TAG_HEADER_NAME}', expected '${TAG_NAME}'."
+            exit 1
+          fi
+          TAG_TARGET_TYPE="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^type / { print substr($0, 6) }')"
+          if [[ "$TAG_TARGET_TYPE" != "commit" ]]; then
+            echo "::error::Tag '${TAG_NAME}' targets '${TAG_TARGET_TYPE}', expected 'commit'."
+            exit 1
+          fi
+
+          TAG_COMMIT="$(git rev-parse --verify "${TAG_OBJECT}^{commit}")"
+          HEAD_COMMIT="$(git rev-parse --verify HEAD)"
+          if [[ "$TAG_COMMIT" != "$GITHUB_SHA" || "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+            echo "::error::Tag commit '${TAG_COMMIT}' does not match checkout HEAD '${HEAD_COMMIT}' / GITHUB_SHA '${GITHUB_SHA}'."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "$ORIGIN_MAIN"; then
+            echo "::error::Tag commit '${TAG_COMMIT}' is not reachable from origin/main ('${ORIGIN_MAIN}')."
+            exit 1
+          fi
+
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/allowed_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/allowed_signers must be a regular file."
+            exit 1
+          fi
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/revoked_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/revoked_signers must be a regular file."
+            exit 1
+          fi
+
+          TRUST_DIR="$(mktemp -d "${RUNNER_TEMP}/release-trust.XXXXXX")"
+          trap 'rm -rf "$TRUST_DIR"' EXIT
+          git show "${ORIGIN_MAIN}:docs/allowed_signers" > "${TRUST_DIR}/allowed_signers"
+          git show "${ORIGIN_MAIN}:docs/revoked_signers" > "${TRUST_DIR}/revoked_signers"
+          if ! grep -Eq '^[[:space:]]*[^#[:space:]]' "${TRUST_DIR}/allowed_signers"; then
+            echo "::error::origin/main:docs/allowed_signers contains no authorized signers."
+            exit 1
+          fi
+
+          VERIFY_RC=0
+          VERIFY_OUTPUT="$(
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_TERMINAL_PROMPT=0 \
+            git -c gpg.ssh.allowedSignersFile="${TRUST_DIR}/allowed_signers" \
+                -c gpg.ssh.revocationFile="${TRUST_DIR}/revoked_signers" \
+                -c gpg.openpgp.program=false \
+                -c gpg.x509.program=false \
+                verify-tag "$TAG_OBJECT" 2>&1
+          )" || VERIFY_RC=$?
+          if [[ -n "$VERIFY_OUTPUT" ]]; then
+            printf '%s\n' "$VERIFY_OUTPUT"
+          fi
+          if [[ "$VERIFY_RC" -ne 0 ]]; then
+            echo "::error::SSH tag signature verification failed for '${TAG_NAME}' (exit ${VERIFY_RC})."
+            exit "$VERIFY_RC"
+          fi
+          VERIFY_SIG_LINE="$(printf '%s\n' "$VERIFY_OUTPUT" | grep -Fm 1 'Good "git" signature for ' || true)"
+          if [[ ! "$VERIFY_SIG_LINE" =~ ^Good\ \"git\"\ signature\ for\ .+\ with\ .+\ key\ SHA256:[A-Za-z0-9+/=]+$ ]]; then
+            echo "::error::Tag signature verification did not report a recognized git SSH signature line."
+            exit 1
+          fi
+
+          NOTES_FILE="docs/releases/${TAG_NAME}.md"
+          if [[ "$(git ls-tree "$TAG_COMMIT" -- "$NOTES_FILE" | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+          git show "${TAG_COMMIT}:${NOTES_FILE}" > "${TRUST_DIR}/release-record.md"
+          if [[ ! -s "${TRUST_DIR}/release-record.md" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' in tag commit '${TAG_COMMIT}' is empty."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" ]] || ! cmp -s "${TRUST_DIR}/release-record.md" "$NOTES_FILE"; then
+            echo "::error::Working-tree release record '${NOTES_FILE}' is missing, a symlink, or differs from tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+
+          ALLOWED_SIGNERS_COMMIT="$(git log -n 1 --format=%H "$ORIGIN_MAIN" -- docs/allowed_signers)"
+          REVOKED_SIGNERS_COMMIT="$(git log -n 1 --format=%H "$ORIGIN_MAIN" -- docs/revoked_signers)"
+
+          RELEASE_NOTES="${RUNNER_TEMP}/release-notes-${TAG_NAME}.md"
+          umask 077
+          {
+            printf '## Release verification evidence\n\n'
+            printf -- '- Release URL: %s/%s/releases/tag/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG_NAME"
+            printf -- '- Tag object SHA: `%s`\n' "$TAG_OBJECT"
+            printf -- '- Target commit SHA: `%s`\n' "$TAG_COMMIT"
+            printf -- '- Trust-policy commit (`docs/allowed_signers`): `%s`\n' "$ALLOWED_SIGNERS_COMMIT"
+            printf -- '- Revocation-policy commit (`docs/revoked_signers`): `%s`\n' "$REVOKED_SIGNERS_COMMIT"
+            printf -- '- Policy evaluated at `origin/main`: `%s`\n' "$ORIGIN_MAIN"
+            printf -- '- Validation and publication workflow run: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Signature verification (`git verify-tag`, exit status `0`):\n\n'
+            printf '```text\n%s\n```\n\n---\n\n' "$VERIFY_OUTPUT"
+            NOTES_SOURCE="${TRUST_DIR}/release-record.md" \
+            NOTES_REL_PATH="$NOTES_FILE" \
+            BASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            TAG_COMMIT="$TAG_COMMIT" \
+            python3 -I - <<'PY'
+          from __future__ import annotations
+          import html
+          import ipaddress
+          import os
+          import posixpath
+          import re
+          import string
+          import sys
+          import unicodedata
+          import urllib.parse
+
+          # Strict, fail-closed release-record link rewriter (mirrors
+          # ci/plugin_config_schemas.py's refusal model): accepts prose, ATX
+          # headings, bullet/numbered lists, column-0 fenced code blocks,
+          # single-line balanced inline code spans, and single-line inline links
+          # [label](target); fails closed on ambiguous/unsupported Markdown so
+          # literal code is never rewritten and relative links are never missed.
+          source_path = os.environ["NOTES_SOURCE"]
+          source_dir = posixpath.dirname(os.environ["NOTES_REL_PATH"])
+          base_url = os.environ["BASE_URL"].rstrip("/")
+          tag_commit = os.environ["TAG_COMMIT"]
+
+          SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+          AUTHORITY_SCHEMES = frozenset({"http", "https", "ftp", "ws", "wss", "file"})
+          ASCII_LETTERS = frozenset(string.ascii_letters)
+          SCHEME_CHARS = frozenset(string.ascii_letters + string.digits + "+.-")
+          COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+          CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
+          INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
+          LIST_MARKER_RE = re.compile(r"[ ]*(?:[-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
+          COL0_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ ]|$)")
+          INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
+          ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
+          TASK_ITEM_RE = re.compile(r"^\[[ xX]\](?:[ ]|$)")
+          HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+          BRACKETED_HOST_RE = re.compile(r"^\[([^\]]+)\](?::([0-9]+))?$")
+          RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
+          ASCII_PUNCT = set(string.punctuation)
+          notes_rel_path = os.environ["NOTES_REL_PATH"]
+
+
+          def is_setext_or_hr(s: str) -> bool:
+              stripped = s.strip(" ")
+              if not stripped:
+                  return False
+              if all(c == "=" for c in stripped) or all(c == "-" for c in stripped):
+                  return True
+              no_spaces = stripped.replace(" ", "")
+              return len(no_spaces) >= 3 and len(set(no_spaces)) == 1 and no_spaces[0] in "*-_"
+
+
+          def is_table_delim(s: str) -> bool:
+              stripped = s.strip(" ")
+              if not stripped or ("|" not in stripped and ":" not in stripped):
+                  return False
+              if stripped.startswith("|"):
+                  stripped = stripped[1:]
+              if stripped.endswith("|"):
+                  stripped = stripped[:-1]
+              cells = stripped.split("|")
+              if not cells:
+                  return False
+              for cell in cells:
+                  c = cell.strip(" ")
+                  if not c:
+                      return False
+                  if c.startswith(":"):
+                      c = c[1:]
+                  if c.endswith(":"):
+                      c = c[:-1]
+                  if not c or not all(ch == "-" for ch in c):
+                      return False
+              return True
+
+
+          def fail(lineno: int, reason: str) -> None:
+              sys.stderr.write(f"::error::{source_path}:{lineno}: {reason}\n")
+              sys.exit(1)
+
+
+          def skip_code_span(text: str, pos: int, lineno: int) -> int:
+              n = len(text)
+              ticks = 0
+              while pos + ticks < n and text[pos + ticks] == "`":
+                  ticks += 1
+              j = pos + ticks
+              while j < n:
+                  if text[j] == "`":
+                      run = 0
+                      while j + run < n and text[j + run] == "`":
+                          run += 1
+                      if run == ticks:
+                          return j + run
+                      j += run
+                  else:
+                      j += 1
+              fail(lineno, "unclosed or multiline inline code span is not supported in release records")
+
+
+          def validate_authority_url(url: str, lineno: int) -> None:
+              try:
+                  parsed = urllib.parse.urlsplit(url)
+                  _ = parsed.port
+                  unescaped = urllib.parse.urlsplit(html.unescape(url))
+                  _ = unescaped.port
+              except ValueError:
+                  fail(lineno, f"invalid URL authority or port: {url!r}")
+              if "&" in parsed.netloc or unescaped.netloc != parsed.netloc or unescaped.scheme != parsed.scheme:
+                  fail(lineno, f"HTML entity reference is not supported in URL scheme or authority: {url!r}")
+              host = parsed.hostname
+              if not host:
+                  fail(lineno, f"URL requires a non-empty hostname: {url!r}")
+              hostport = parsed.netloc.rsplit("@", 1)[-1]
+              if ":" in host or "[" in hostport or "]" in hostport:
+                  bm = BRACKETED_HOST_RE.fullmatch(hostport)
+                  if not bm:
+                      fail(lineno, f"malformed bracketed IPv6 authority in URL: {url!r}")
+                  bracket_host = bm.group(1)
+                  if "%" in bracket_host:
+                      fail(lineno, f"scoped IPv6 hostname is not supported in URL: {url!r}")
+                  try:
+                      ipaddress.IPv6Address(bracket_host)
+                  except ValueError:
+                      fail(lineno, f"invalid IPv6 hostname in URL: {url!r}")
+                  return
+              # Validate DNS labels and WHATWG numeric-ending IPv4 rules.
+              dns_host = host[:-1] if host.endswith(".") else host
+              if not dns_host or len(dns_host) > 253:
+                  fail(lineno, f"invalid hostname in URL: {url!r}")
+              labels = dns_host.split(".")
+              if any(not HOST_LABEL_RE.fullmatch(label) for label in labels):
+                  fail(lineno, f"invalid hostname label in URL: {url!r}")
+              last_label = labels[-1]
+              if last_label.isdigit() or (
+                  last_label.lower().startswith("0x")
+                  and all(c in "0123456789abcdefABCDEF" for c in last_label[2:])
+              ):
+                  try:
+                      ipaddress.IPv4Address(host)
+                  except ValueError:
+                      fail(lineno, f"invalid numeric/IPv4 hostname in URL: {url!r}")
+
+
+          def rewrite_target(target: str, lineno: int) -> str:
+              if not target or any(
+                  ch in " \t\r\n\"'<>()\\`" or ord(ch) < 0x20 or ord(ch) == 0x7F
+                  for ch in target
+              ):
+                  fail(lineno, f"unsupported inline link target syntax: {target!r}")
+              if target.startswith("//"):
+                  validate_authority_url(target, lineno)
+                  return target
+              sm = SCHEME_RE.match(target)
+              if sm:
+                  scheme = sm.group(1).lower()
+                  rest = target[sm.end() :]
+                  unescaped_rest = html.unescape(rest)
+                  if scheme in AUTHORITY_SCHEMES:
+                      if not rest.startswith("//"):
+                          fail(
+                              lineno,
+                              f"scheme {scheme!r} requires an explicit '://host' authority: {target!r}",
+                          )
+                      validate_authority_url(target, lineno)
+                  elif rest.startswith("//") or unescaped_rest.startswith("//"):
+                      if not rest.startswith("//"):
+                          fail(
+                              lineno,
+                              f"HTML entity reference is not supported in URL scheme or authority: {target!r}",
+                          )
+                      validate_authority_url(target, lineno)
+                  return target
+              before_frag, frag_sep, frag = target.partition("#")
+              path_part, query_sep, query = before_frag.partition("?")
+              suffix = f"{query_sep}{query}{frag_sep}{frag}"
+              if not path_part:
+                  # Fragment-only (#section) and query-only (?plain=1) destinations resolve
+                  # against the tagged release record (GitHub Release pages omit heading IDs).
+                  return f"{base_url}/blob/{tag_commit}/{notes_rel_path}{suffix}"
+              if "&" in path_part or "%" in path_part:
+                  fail(lineno, f"unsupported entity or percent-encoding in relative link target: {target!r}")
+              if path_part.startswith("/"):
+                  stripped = path_part.lstrip("/")
+                  resolved = "." if not stripped else posixpath.normpath(stripped)
+              else:
+                  resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
+              if resolved == ".." or resolved.startswith(("../", "/")):
+                  fail(lineno, f"relative link escapes repository root: {target!r}")
+              if resolved in ("", "."):
+                  return f"{base_url}/tree/{tag_commit}{suffix}"
+              kind = "tree" if os.path.isdir(resolved) else "blob"
+              return f"{base_url}/{kind}/{tag_commit}/{resolved}{suffix}"
+
+
+          def rewrite_line(line: str, lineno: int) -> str:
+              out: list[str] = []
+              i = 0
+              n = len(line)
+              # Precompute bare scheme:// spans in linear time to avoid quadratic scanning.
+              bare_urls: dict[int, int] = {}
+              search_pos = 0
+              token_end = 0
+              while True:
+                  sep = line.find("://", search_pos)
+                  if sep == -1:
+                      break
+                  s = sep
+                  while s > search_pos and line[s - 1] in SCHEME_CHARS:
+                      s -= 1
+                  while s < sep and line[s] not in ASCII_LETTERS:
+                      s += 1
+                  if s < sep:
+                      if sep + 3 >= token_end:
+                          token_end = sep + 3
+                          while token_end < n and line[token_end] not in " \t\r\n":
+                              token_end += 1
+                      if token_end > sep + 3:
+                          bare_urls[s] = token_end
+                  search_pos = sep + 3
+              while i < n:
+                  ch = line[i]
+                  if ch == "\\" and i + 1 < n and line[i + 1] in ASCII_PUNCT:
+                      out.append(line[i : i + 2])
+                      i += 2
+                      continue
+                  if ch == "`":
+                      end = skip_code_span(line, i, lineno)
+                      out.append(line[i:end])
+                      i = end
+                      continue
+                  if i in bare_urls:
+                      end = bare_urls[i]
+                      token = line[i:end]
+                      if any(bad in token for bad in "[]<`"):
+                          fail(
+                              lineno,
+                              f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
+                          )
+                      validate_authority_url(token.rstrip(".,:;!?'\"*_~)"), lineno)
+                      out.append(token)
+                      i = end
+                      continue
+                  if (
+                      ch in "wW"
+                      and (i == 0 or not line[i - 1].isalnum())
+                      and line[i : i + 4].lower() == "www."
+                  ):
+                      end = i + 4
+                      while end < n and line[end] not in " \t\r\n":
+                          end += 1
+                      if end > i + 4:
+                          token = line[i:end]
+                          if any(bad in token for bad in "[]<`"):
+                              fail(
+                                  lineno,
+                                  f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
+                              )
+                          validate_authority_url("http://" + token.rstrip(".,:;!?'\"*_~)"), lineno)
+                          out.append(token)
+                          i = end
+                          continue
+                  if ch == "<" and RAW_HTML_RE.match(line, i):
+                      fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
+                  if ch == "!" and i + 1 < n and line[i + 1] == "[":
+                      fail(lineno, "inline images are not supported in release records")
+                  if ch == "]":
+                      fail(lineno, "unmatched ']' outside inline code span (multiline links and reference definitions are not supported)")
+                  if ch == "[":
+                      j = i + 1
+                      while j < n and line[j] != "]":
+                          if line[j] == "\\" and j + 1 < n and line[j + 1] in ASCII_PUNCT:
+                              j += 2
+                              continue
+                          if line[j] == "`":
+                              j = skip_code_span(line, j, lineno)
+                              continue
+                          if line[j] == "<" and RAW_HTML_RE.match(line, j):
+                              fail(lineno, "raw HTML is not supported inside link labels")
+                          if line[j] == "[":
+                              fail(lineno, "nested '[' inside link label is not supported")
+                          j += 1
+                      if j >= n or line[j] != "]":
+                          fail(lineno, "unclosed '[' on line (multiline links and reference labels are not supported)")
+                      nxt = line[j + 1] if j + 1 < n else ""
+                      if nxt == ":":
+                          fail(lineno, "reference-style link definitions are not supported; use inline [label](target) links")
+                      if nxt == "[":
+                          fail(lineno, "reference-style links are not supported; use inline [label](target) links")
+                      if nxt == "(":
+                          close_p = line.find(")", j + 2)
+                          if close_p == -1:
+                              fail(lineno, "multiline or unclosed inline link destination is not supported")
+                          raw_target = line[j + 2 : close_p]
+                          out.append(line[i : j + 2])
+                          out.append(rewrite_target(raw_target, lineno))
+                          out.append(")")
+                          i = close_p + 1
+                          continue
+                      out.append(line[i : j + 1])
+                      i = j + 1
+                      continue
+                  out.append(ch)
+                  i += 1
+              return "".join(out)
+
+
+          MAX_REWRITTEN_CHARS = 120_000
+          MAX_SOURCE_CHARS = 250_000
+          if os.path.islink(source_path) or not os.path.isfile(source_path):
+              fail(1, "release record must be a regular non-symlink file")
+          if os.stat(source_path).st_mode & 0o111:
+              fail(1, "release record must not be executable (expected mode 100644)")
+          with open(source_path, encoding="utf-8", newline="") as handle:
+              raw_text = handle.read(MAX_SOURCE_CHARS + 1)
+          if len(raw_text) > MAX_SOURCE_CHARS:
+              fail(
+                  1,
+                  f"release record exceeds maximum source size of {MAX_SOURCE_CHARS} characters",
+              )
+          if raw_text.startswith("\ufeff"):
+              fail(1, "UTF-8 BOM is not supported in release records")
+          if any(
+              (unicodedata.category(ch) == "Cc" and ch not in "\n\r\t")
+              or ch in "\u2028\u2029"
+              for ch in raw_text
+          ):
+              fail(1, "control characters and Unicode line separators are not supported in release records")
+          if not raw_text.strip():
+              fail(1, "release record must not be empty")
+          if "\r" in raw_text.replace("\r\n", "\n"):
+              fail(1, "bare CR line endings are not supported")
+          raw_lines = raw_text.replace("\r\n", "\n").split("\n")
+          if raw_lines and raw_lines[-1] == "":
+              raw_lines.pop()
+
+          rendered_lines: list[str] = []
+          fence_char = ""
+          fence_len = 0
+          after_blank = True
+
+          for lineno, line in enumerate(raw_lines, 1):
+              if fence_char:
+                  rendered_lines.append(line)
+                  fm = CLOSE_FENCE_RE.match(line)
+                  if (
+                      fm
+                      and fm.group(1)[0] == fence_char
+                      and len(fm.group(1)) >= fence_len
+                  ):
+                      fence_char = ""
+                      fence_len = 0
+                      after_blank = True
+                  continue
+
+              fm = COL0_FENCE_RE.match(line)
+              if fm:
+                  if fm.group(1)[0] == "`" and "`" in fm.group(2):
+                      fail(lineno, "backtick fenced code info string must not contain backticks")
+                  fence_char = fm.group(1)[0]
+                  fence_len = len(fm.group(1))
+                  rendered_lines.append(line)
+                  after_blank = False
+                  continue
+
+              if "\t" in line:
+                  fail(lineno, "tabs are not supported outside fenced code blocks")
+              if line.strip(" ") == "":
+                  rendered_lines.append(line)
+                  after_blank = True
+                  continue
+              if INDENTED_FENCE_RE.match(line):
+                  fail(lineno, "fenced code blocks must start at column 0")
+              if INDENTED_ATX_HEADING_RE.match(line):
+                  fail(lineno, "ATX headings must start at column 0")
+              if after_blank and line.startswith("    "):
+                  fail(lineno, "indented code blocks are not supported; use column-0 fenced code blocks")
+              if line.lstrip(" ").startswith(">"):
+                  fail(lineno, "blockquotes are not supported in release records")
+              if is_setext_or_hr(line):
+                  fail(lineno, "Setext heading underlines and thematic breaks are not supported; use ATX headings")
+              if is_table_delim(line):
+                  fail(lineno, "GFM tables are not supported in release records")
+
+              # Strip any nested list markers in linear time to enforce block refusals inside list items too.
+              pos = 0
+              rstrip_end = len(line.rstrip(" "))
+              in_list_marker = False
+              while True:
+                  lm = LIST_MARKER_RE.match(line, pos)
+                  if not lm:
+                      break
+                  in_list_marker = True
+                  ws = lm.group(1) or ""
+                  pos = lm.end()
+                  if pos >= rstrip_end:
+                      fail(lineno, "empty list items are not supported in release records")
+                  if len(ws) >= 5:
+                      fail(lineno, "indented code blocks inside list items are not supported")
+              if in_list_marker:
+                  cur = line[pos:]
+                  if COL0_FENCE_RE.match(cur.lstrip(" ")):
+                      fail(lineno, "fenced code blocks must start at column 0")
+                  if cur.lstrip(" ").startswith(">"):
+                      fail(lineno, "blockquotes inside list items are not supported")
+                  if ATX_HEADING_RE.match(cur):
+                      fail(lineno, "headings inside list items are not supported")
+                  if TASK_ITEM_RE.match(cur):
+                      fail(lineno, "GFM task list items are not supported in release records")
+                  if is_setext_or_hr(cur):
+                      fail(lineno, "Setext heading underlines and thematic breaks inside list items are not supported")
+                  if is_table_delim(cur):
+                      fail(lineno, "GFM tables inside list items are not supported")
+
+              rendered_lines.append(rewrite_line(line, lineno))
+              after_blank = bool(COL0_ATX_HEADING_RE.match(line))
+
+          if fence_char:
+              fail(len(raw_lines), "unclosed fenced code block at end of release record")
+
+          rendered = "\n".join(rendered_lines) + "\n"
+          if len(rendered) > MAX_REWRITTEN_CHARS:
+              fail(
+                  len(raw_lines),
+                  f"rewritten release record is {len(rendered)} characters, exceeding the "
+                  f"{MAX_REWRITTEN_CHARS}-character budget for GitHub Release bodies",
+              )
+          sys.stdout.write(rendered)
+          PY
+          } > "$RELEASE_NOTES"
+
+          RELEASE_NOTES="$RELEASE_NOTES" python3 -I - <<'PY'
+          import os
+          import sys
+
+          with open(os.environ["RELEASE_NOTES"], encoding="utf-8") as handle:
+              body = handle.read()
+          if len(body) > 125_000:
+              sys.stderr.write(
+                  f"::error::Assembled GitHub Release body is {len(body)} characters, "
+                  "exceeding GitHub's 125,000-character limit.\n"
+              )
+              sys.exit(1)
+          PY
+
+          {
+            printf 'tag_name=%s\n' "$TAG_NAME"
+            printf 'tag_object=%s\n' "$TAG_OBJECT"
+            printf 'tag_commit=%s\n' "$TAG_COMMIT"
+            printf 'verify_sig_line=%s\n' "$VERIFY_SIG_LINE"
+            printf 'notes_file=%s\n' "$RELEASE_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.verify.outputs.tag_name }}
+          TAG_OBJECT: ${{ steps.verify.outputs.tag_object }}
+          TAG_COMMIT: ${{ steps.verify.outputs.tag_commit }}
+          VERIFY_SIG_LINE: ${{ steps.verify.outputs.verify_sig_line }}
+          RELEASE_NOTES: ${{ steps.verify.outputs.notes_file }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing GH_TOKEN}"
+          : "${GITHUB_SERVER_URL:?Missing GITHUB_SERVER_URL}"
+          : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
+          : "${TAG_NAME:?Missing TAG_NAME}"
+          : "${TAG_OBJECT:?Missing TAG_OBJECT}"
+          : "${TAG_COMMIT:?Missing TAG_COMMIT}"
+          : "${VERIFY_SIG_LINE:?Missing VERIFY_SIG_LINE}"
+          : "${RELEASE_NOTES:?Missing RELEASE_NOTES}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          if [[ ! -f "$RELEASE_NOTES" || ! -s "$RELEASE_NOTES" ]]; then
+            echo "::error::Assembled release notes file '${RELEASE_NOTES}' is missing or empty."
+            exit 1
+          fi
+
+          WORK_DIR="$(mktemp -d "${RUNNER_TEMP}/release-publish.XXXXXX")"
+          trap 'rm -rf "$WORK_DIR" "$RELEASE_NOTES"' EXIT
+
+          EXISTING_URL=""
+          MAKE_LATEST="false"
+          check_existing_release() {
+            local out_file="$1"
+            local err_file="$2"
+            if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
+              if grep -Eq 'HTTP 404|404 Not Found' "$err_file"; then
+                # /releases/tags/{tag} returns 404 for draft releases; check the full releases list
+                # before creating so an existing draft cannot lead to a duplicate release and so
+                # Latest never moves backwards when an older version publishes out of order.
+                local list_out="${out_file}.list.json"
+                local list_err="${err_file}.list"
+                local latest_file="${out_file}.latest"
+                if ! gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" >"$list_out" 2>"$list_err"; then
+                  cat "$list_err" >&2
+                  return 1
+                fi
+                local list_rc=0
+                RELEASE_LIST_FILE="$list_out" EXPECTED_TAG="$TAG_NAME" LATEST_FILE="$latest_file" python3 -I - <<'PY' || list_rc=$?
+          from __future__ import annotations
+
+          import json
+          import os
+          import re
+          import sys
+
+          TAG_VER_RE = re.compile(
+              r"^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-r([2-9]|[1-9][0-9]+))?$"
+          )
+
+
+          def parse_tag_version(tag: str) -> tuple[int, int, int, int] | None:
+              m = TAG_VER_RE.fullmatch(tag)
+              if not m:
+                  return None
+              return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)) if m.group(4) else 1)
+
+
+          with open(os.environ["RELEASE_LIST_FILE"], encoding="utf-8") as handle:
+              pages = json.load(handle)
+
+          if not isinstance(pages, list) or len(pages) == 0:
+              sys.stderr.write("Unexpected response from releases list endpoint.\n")
+              sys.exit(1)
+
+          items = []
+          for page in pages:
+              if not isinstance(page, list):
+                  sys.stderr.write("Unexpected page in releases list endpoint.\n")
+                  sys.exit(1)
+              for entry in page:
+                  if not isinstance(entry, dict):
+                      sys.stderr.write("Unexpected entry in releases list endpoint.\n")
+                      sys.exit(1)
+                  if (
+                      "tag_name" not in entry
+                      or not isinstance(entry.get("draft"), bool)
+                      or not isinstance(entry.get("prerelease"), bool)
+                  ):
+                      sys.stderr.write("Malformed release entry in releases list endpoint.\n")
+                      sys.exit(1)
+                  tag_val = entry["tag_name"]
+                  if entry["draft"]:
+                      if tag_val is not None and not isinstance(tag_val, str):
+                          sys.stderr.write("Malformed draft tag_name in releases list endpoint.\n")
+                          sys.exit(1)
+                  elif not isinstance(tag_val, str) or not tag_val.strip():
+                      sys.stderr.write("Malformed published tag_name in releases list endpoint.\n")
+                      sys.exit(1)
+                  items.append(entry)
+
+          expected_tag = os.environ["EXPECTED_TAG"]
+          expected_ver = parse_tag_version(expected_tag)
+          if expected_ver is None:
+              sys.stderr.write(f"Unexpected tag version format: {expected_tag!r}\n")
+              sys.exit(1)
+
+          matches = [r for r in items if r["tag_name"] == expected_tag]
+          if matches:
+              if (
+                  len(matches) == 1
+                  and matches[0]["draft"] is False
+                  and matches[0]["prerelease"] is False
+              ):
+                  # Published release appeared between the by-tag 404 and the list query; retry by-tag.
+                  sys.exit(3)
+              states = ", ".join(
+                  f"id={r.get('id')} draft={r.get('draft')} prerelease={r.get('prerelease')}"
+                  for r in matches
+              )
+              sys.stderr.write(
+                  f"Existing draft, prerelease, or duplicate release(s) found for tag {expected_tag!r}: {states}\n"
+              )
+              sys.exit(2)
+
+          has_newer_published = False
+          for r in items:
+              if r["draft"] or r["prerelease"]:
+                  continue
+              other_ver = parse_tag_version(r["tag_name"])
+              if other_ver is not None and other_ver > expected_ver:
+                  has_newer_published = True
+                  break
+
+          with open(os.environ["LATEST_FILE"], "w", encoding="utf-8") as handle:
+              handle.write("false\n" if has_newer_published else "true\n")
+          PY
+                if [[ "$list_rc" -eq 3 ]]; then
+                  if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
+                    cat "$err_file" >&2
+                    return 1
+                  fi
+                elif [[ "$list_rc" -eq 2 ]]; then
+                  return 2
+                elif [[ "$list_rc" -ne 0 ]]; then
+                  return 1
+                else
+                  MAKE_LATEST="$(cat "$latest_file")"
+                  if [[ "$MAKE_LATEST" != "true" && "$MAKE_LATEST" != "false" ]]; then
+                    echo "::error::Invalid latest flag computed from releases list: '${MAKE_LATEST}'." >&2
+                    return 1
+                  fi
+                  return 10
+                fi
+              else
+                cat "$err_file" >&2
+                return 1
+              fi
+            fi
+            local url_file="${out_file}.url"
+            if ! RELEASE_JSON_FILE="$out_file" \
+              EXPECTED_NOTES_FILE="$RELEASE_NOTES" \
+              EXPECTED_TAG="$TAG_NAME" \
+              EXPECTED_TAG_OBJECT="$TAG_OBJECT" \
+              EXPECTED_TAG_COMMIT="$TAG_COMMIT" \
+              EXPECTED_SIG_LINE="$VERIFY_SIG_LINE" \
+              python3 -I - >"$url_file" <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+
+          with open(os.environ["RELEASE_JSON_FILE"], encoding="utf-8") as handle:
+              data = json.load(handle)
+
+          if data.get("draft") is not False:
+              sys.stderr.write("Existing release is a draft.\n")
+              sys.exit(1)
+          if data.get("prerelease") is not False:
+              sys.stderr.write("Existing release is marked as a prerelease.\n")
+              sys.exit(1)
+          if data.get("tag_name") != os.environ["EXPECTED_TAG"]:
+              sys.stderr.write("Existing release tag_name does not match expected tag.\n")
+              sys.exit(1)
+
+          with open(os.environ["EXPECTED_NOTES_FILE"], encoding="utf-8") as handle:
+              expected_body = handle.read().replace("\r\n", "\n")
+
+          actual_body = (data.get("body") or "").replace("\r\n", "\n")
+          if not actual_body.endswith("\n"):
+              actual_body += "\n"
+
+          sep = "\n---\n\n"
+          if sep not in expected_body:
+              sys.stderr.write("Expected notes file lacks the verification evidence separator.\n")
+              sys.exit(1)
+
+          expected_evidence, expected_record = expected_body.split(sep, 1)
+          if sep not in actual_body:
+              sys.stderr.write(
+                  "Existing release body lacks the verification evidence separator.\n"
+              )
+              sys.exit(1)
+
+          actual_evidence, actual_record = actual_body.split(sep, 1)
+          if actual_record != expected_record:
+              sys.stderr.write(
+                  "Existing release record body does not match the verified release record.\n"
+              )
+              sys.exit(1)
+
+          run_url_re = re.compile(
+              r"^- Validation and publication workflow run: "
+              + re.escape(os.environ["GITHUB_SERVER_URL"].rstrip("/"))
+              + r"/"
+              + re.escape(os.environ["GITHUB_REPOSITORY"])
+              + r"/actions/runs/([1-9][0-9]*)$"
+          )
+          trust_re = re.compile(
+              r"^- Trust-policy commit \(`docs/allowed_signers`\): `([0-9a-f]{40})`$"
+          )
+          revoked_re = re.compile(
+              r"^- Revocation-policy commit \(`docs/revoked_signers`\): `([0-9a-f]{40})`$"
+          )
+          main_re = re.compile(
+              r"^- Policy evaluated at `origin/main`: `([0-9a-f]{40})`$"
+          )
+
+          sig_parse_re = re.compile(
+              r'^Good "git" signature for \S+ with ([A-Z0-9-]+ key SHA256:[A-Za-z0-9+/]+={0,2})$'
+          )
+          sig_match = sig_parse_re.fullmatch(os.environ["EXPECTED_SIG_LINE"])
+          if not sig_match:
+              sys.stderr.write("Unexpected signature verification line format.\n")
+              sys.exit(1)
+          sig_line_re = re.compile(
+              r'^Good "git" signature for \S+ with ' + re.escape(sig_match.group(1)) + r"$"
+          )
+
+          actual_lines = actual_evidence.split("\n")
+          expected_lines = expected_evidence.split("\n")
+          if len(actual_lines) != len(expected_lines):
+              sys.stderr.write(
+                  "Existing release verification evidence line count does not match.\n"
+              )
+              sys.exit(1)
+
+          recorded = {}
+          volatile_patterns = (
+              ("trust", trust_re),
+              ("revoked", revoked_re),
+              ("main", main_re),
+              ("run_id", run_url_re),
+              ("sig", sig_line_re),
+          )
+          for actual_line, expected_line in zip(actual_lines, expected_lines):
+              matched_volatile = False
+              for name, pattern in volatile_patterns:
+                  if pattern.fullmatch(expected_line):
+                      matched_volatile = True
+                      am = pattern.fullmatch(actual_line)
+                      if not am:
+                          sys.stderr.write(
+                              f"Existing release evidence line has invalid provenance: {actual_line!r}\n"
+                          )
+                          sys.exit(1)
+                      if name == "sig":
+                          recorded["sig"] = actual_line
+                      else:
+                          recorded[name] = am.group(1)
+                      break
+              if not matched_volatile and actual_line != expected_line:
+                  sys.stderr.write(
+                      "Existing release verification evidence does not match this verified tag.\n"
+                  )
+                  sys.exit(1)
+
+          actual_line_set = set(actual_lines)
+          required_lines = (
+              f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
+              f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
+          )
+          missing = [line for line in required_lines if line not in actual_line_set]
+          if not any(sig_line_re.fullmatch(line) for line in actual_lines):
+              missing.append(os.environ["EXPECTED_SIG_LINE"])
+          if missing:
+              sys.stderr.write(
+                  "Existing release evidence is missing required lines: "
+                  + ", ".join(missing)
+                  + "\n"
+              )
+              sys.exit(1)
+
+          for key in ("trust", "revoked", "main", "run_id", "sig"):
+              if key not in recorded:
+                  sys.stderr.write(f"Existing release evidence is missing {key} provenance.\n")
+                  sys.exit(1)
+
+          # Verify recorded policy SHAs are real commits consistent with a first-parent origin/main snapshot.
+          rec_main = recorded["main"]
+          rec_trust = recorded["trust"]
+          rec_revoked = recorded["revoked"]
+          expected_commit = os.environ["EXPECTED_TAG_COMMIT"]
+          obj_type_proc = subprocess.run(
+              ["git", "cat-file", "-t", rec_main],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.DEVNULL,
+              text=True,
+          )
+          first_parent_main = set(
+              subprocess.check_output(
+                  ["git", "rev-list", "--first-parent", "refs/remotes/origin/main^{commit}"],
+                  text=True,
+              ).splitlines()
+          )
+          if (
+              obj_type_proc.returncode != 0
+              or obj_type_proc.stdout.strip() != "commit"
+              or rec_main not in first_parent_main
+              or subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", expected_commit, rec_main],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ).returncode
+              != 0
+          ):
+              sys.stderr.write(
+                  f"Existing release recorded origin/main commit {rec_main} is not a valid first-parent origin/main snapshot.\n"
+              )
+              sys.exit(1)
+
+          actual_trust = subprocess.check_output(
+              ["git", "log", "-n", "1", "--format=%H", rec_main, "--", "docs/allowed_signers"],
+              text=True,
+          ).strip()
+          actual_revoked = subprocess.check_output(
+              ["git", "log", "-n", "1", "--format=%H", rec_main, "--", "docs/revoked_signers"],
+              text=True,
+          ).strip()
+          if rec_trust != actual_trust or rec_revoked != actual_revoked:
+              sys.stderr.write(
+                  "Existing release recorded policy commits disagree with the recorded origin/main snapshot.\n"
+              )
+              sys.exit(1)
+
+          # Re-verify the tag against the recorded origin/main policy snapshot and match exact principal + fingerprint.
+          for policy_path in ("docs/allowed_signers", "docs/revoked_signers"):
+              mode_out = subprocess.check_output(
+                  ["git", "ls-tree", rec_main, "--", policy_path],
+                  text=True,
+              ).strip()
+              if not mode_out or mode_out.split()[0] != "100644":
+                  sys.stderr.write(
+                      f"Recorded origin/main snapshot {rec_main} lacks regular file {policy_path}.\n"
+                  )
+                  sys.exit(1)
+
+          with tempfile.TemporaryDirectory(
+              prefix="release-hist-trust.", dir=os.environ["RUNNER_TEMP"]
+          ) as hist_dir:
+              hist_allowed = os.path.join(hist_dir, "allowed_signers")
+              hist_revoked = os.path.join(hist_dir, "revoked_signers")
+              allowed_bytes = subprocess.check_output(
+                  ["git", "show", f"{rec_main}:docs/allowed_signers"]
+              )
+              revoked_bytes = subprocess.check_output(
+                  ["git", "show", f"{rec_main}:docs/revoked_signers"]
+              )
+              if not any(
+                  line.strip() and not line.lstrip().startswith("#")
+                  for line in allowed_bytes.decode("utf-8", errors="replace").splitlines()
+              ):
+                  sys.stderr.write(
+                      f"Recorded origin/main snapshot {rec_main} has empty docs/allowed_signers.\n"
+                  )
+                  sys.exit(1)
+              with open(hist_allowed, "wb") as handle:
+                  handle.write(allowed_bytes)
+              with open(hist_revoked, "wb") as handle:
+                  handle.write(revoked_bytes)
+
+              verify_env = dict(os.environ)
+              verify_env["GIT_CONFIG_NOSYSTEM"] = "1"
+              verify_env["GIT_CONFIG_GLOBAL"] = os.devnull
+              verify_env["GIT_TERMINAL_PROMPT"] = "0"
+              hist_proc = subprocess.run(
+                  [
+                      "git",
+                      "-c",
+                      f"gpg.ssh.allowedSignersFile={hist_allowed}",
+                      "-c",
+                      f"gpg.ssh.revocationFile={hist_revoked}",
+                      "-c",
+                      "gpg.openpgp.program=false",
+                      "-c",
+                      "gpg.x509.program=false",
+                      "verify-tag",
+                      os.environ["EXPECTED_TAG_OBJECT"],
+                  ],
+                  env=verify_env,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              if hist_proc.returncode != 0:
+                  sys.stderr.write(
+                      f"Tag signature fails verification under recorded origin/main snapshot {rec_main}.\n"
+                  )
+                  sys.exit(1)
+              hist_sig_lines = [
+                  line
+                  for line in hist_proc.stdout.splitlines()
+                  if line.startswith('Good "git" signature for ')
+              ]
+              if len(hist_sig_lines) != 1 or hist_sig_lines[0] != recorded["sig"]:
+                  sys.stderr.write(
+                      "Existing release signature line disagrees with recorded origin/main policy verification.\n"
+                  )
+                  sys.exit(1)
+
+          # Verify the recorded workflow run belongs to this tag, commit, and release workflow.
+          rec_run_id = recorded["run_id"]
+          run_proc = subprocess.run(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{rec_run_id}"],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+          )
+          if run_proc.returncode != 0:
+              sys.stderr.write(
+                  f"Existing release recorded workflow run {rec_run_id} could not be verified: {run_proc.stderr.strip()}\n"
+              )
+              sys.exit(1)
+          try:
+              run_data = json.loads(run_proc.stdout)
+          except ValueError:
+              sys.stderr.write("Invalid JSON returned for recorded workflow run.\n")
+              sys.exit(1)
+          if (
+              not isinstance(run_data, dict)
+              or type(run_data.get("id")) is not int
+              or run_data.get("id") != int(rec_run_id)
+              or run_data.get("path") != ".github/workflows/release.yml"
+              or run_data.get("event") != "push"
+              or run_data.get("head_branch") != os.environ["EXPECTED_TAG"]
+              or run_data.get("head_sha") != expected_commit
+              or not (
+                  (run_data.get("status") == "completed" and run_data.get("conclusion") == "success")
+                  or (run_data.get("status") == "in_progress" and run_data.get("conclusion") is None)
+              )
+          ):
+              sys.stderr.write(
+                  f"Existing release recorded workflow run {rec_run_id} does not match a valid release.yml run for this tag.\n"
+              )
+              sys.exit(1)
+
+          print(data.get("html_url") or "")
+          PY
+            then
+              return 2
+            fi
+            EXISTING_URL="$(cat "$url_file")"
+            return 0
+          }
+
+          CHECK_OUT="${WORK_DIR}/release-check.json"
+          CHECK_ERR="${WORK_DIR}/release-check.err"
+          CHECK_RC=0
+          check_existing_release "$CHECK_OUT" "$CHECK_ERR" || CHECK_RC=$?
+          if [[ "$CHECK_RC" -eq 0 ]]; then
+            echo "GitHub Release for '${TAG_NAME}' already exists with verified evidence (${EXISTING_URL}); skipping creation."
+            exit 0
+          elif [[ "$CHECK_RC" -eq 2 ]]; then
+            echo "::error::Existing GitHub Release for '${TAG_NAME}' is a draft, prerelease, or lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+            exit 1
+          elif [[ "$CHECK_RC" -ne 10 ]]; then
+            echo "::error::Failed to query existing GitHub Release for '${TAG_NAME}'."
+            exit 1
+          fi
+
+          LATEST_FLAG="--latest=false"
+          if [[ "$MAKE_LATEST" == "true" ]]; then
+            LATEST_FLAG="--latest"
+          fi
+
+          CREATE_ERR="${WORK_DIR}/release-create.err"
+          if ! gh release create "$TAG_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            "$LATEST_FLAG" \
+            --title "$TAG_NAME" \
+            --notes-file "$RELEASE_NOTES" 2>"$CREATE_ERR"; then
+            RECHECK_OUT="${WORK_DIR}/release-recheck.json"
+            RECHECK_ERR="${WORK_DIR}/release-recheck.err"
+            RECHECK_RC=0
+            check_existing_release "$RECHECK_OUT" "$RECHECK_ERR" || RECHECK_RC=$?
+            if [[ "$RECHECK_RC" -eq 0 ]]; then
+              echo "GitHub Release for '${TAG_NAME}' already exists with verified evidence (${EXISTING_URL}); skipping creation."
+              exit 0
+            fi
+            cat "$CREATE_ERR" >&2
+            if [[ "$RECHECK_RC" -eq 2 ]]; then
+              echo "::error::Existing GitHub Release for '${TAG_NAME}' is a draft, prerelease, or lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+            else
+              echo "::error::Failed to create GitHub Release for '${TAG_NAME}'."
+            fi
+            exit 1
+          fi

@@ -80,9 +80,21 @@ git config --local user.email "31913027+jeremyjpj0916@users.noreply.github.com"
 
 For an approved hardware-backed key, use its public-key path instead.
 The corresponding private key must be available to the maintainer's local
-SSH agent. These commands do not change global Git settings or commit signing.
-Then follow [Tagging](release-process.md#tagging). An unavailable key or failed
-verification stops the release; never retry as a lightweight or unsigned tag.
+SSH agent. Operators who want non-interactive agent-assisted tagging for a
+session can pre-load the passphrase-protected signing key into `ssh-agent` with
+a bounded lifetime (for example,
+`ssh-add -t 15m "$HOME/.ssh/ferrum_contracts_release_ed25519"`) so `git tag -s`
+can sign during that session without removing the on-disk passphrase or
+exposing the private key or passphrase in shared channels. These commands do
+not change global Git settings or commit signing. Then follow
+[Tagging](release-process.md#tagging): pushing the signed `contracts-edge-*`
+tag automatically triggers `.github/workflows/release.yml` (`Publish release`),
+which verifies `origin/main` reachability and the SSH signature fail-closed
+against `origin/main`'s `docs/allowed_signers` and `docs/revoked_signers`, runs
+the full validation suite, and idempotently publishes the GitHub Release from
+`docs/releases/<tag>.md` without a manual `gh release create` step. An
+unavailable key or failed verification stops the release; never retry as a
+lightweight or unsigned tag.
 
 ## Verify a downloaded tag
 
@@ -106,22 +118,28 @@ First establish a trust root independently of the release being checked:
 
    A key copied from the downloaded tag or its release notes cannot bootstrap
    its own trust.
-2. Export `docs/allowed_signers` and `docs/revoked_signers` from that reviewed
-   policy commit into files outside the consumer checkout. Confirm the
-   fingerprint of each entry's public-key fields (`ssh-ed25519 BASE64`), saved
-   in a separate `.pub` file, with `ssh-keygen -lf KEY.pub -E sha256` against
-   the fingerprint from step 1. Set `TRUSTED_SIGNERS` and
-   `TRUSTED_REVOKED_KEYS` to those files' absolute paths. Use the current
-   revocation policy from `main`; a cached old policy can miss a compromised
-   key.
+2. Export `docs/allowed_signers` from `TRUST_POLICY_COMMIT` and export
+   `docs/revoked_signers` from the current independently reviewed
+   revocation-policy commit on `main` (`REVOCATION_POLICY_COMMIT`) into files
+   outside the consumer checkout. Confirm that the key entry authorizing the
+   release matches its independently confirmed fingerprint from step 1 by saving
+   its public-key fields (`ssh-ed25519 BASE64`) in a separate `.pub` file and
+   checking `ssh-keygen -lf KEY.pub -E sha256` (after a routine key rotation,
+   `docs/allowed_signers` keeps both the retired historical key with
+   `valid-before` and the active replacement key, so match the key for the
+   release being verified). Set `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to
+   those files' absolute paths. Always use the current revocation policy from
+   `main`; a cached old policy or an older `TRUST_POLICY_COMMIT` can miss a
+   later revocation of a compromised key.
 3. Obtain the actual authorized release tag, tag object SHA and full commit SHA
    from the maintainer's release evidence. Set `RELEASE_TAG`,
    `RELEASE_TAG_OBJECT` and `RELEASE_COMMIT` to those exact values. The two
    object SHAs are different for an annotated tag.
 
-For example, after independently confirming `TRUST_POLICY_COMMIT`, export
-the public files with `git show "$TRUST_POLICY_COMMIT:docs/allowed_signers"`
-and `git show "$TRUST_POLICY_COMMIT:docs/revoked_signers"`. Do not replace
+For example, after independently confirming `TRUST_POLICY_COMMIT` and the
+current `REVOCATION_POLICY_COMMIT` on `main`, export the public files with
+`git show "$TRUST_POLICY_COMMIT:docs/allowed_signers"` and
+`git show "$REVOCATION_POLICY_COMMIT:docs/revoked_signers"`. Do not replace
 the pinned policy with the downloaded tag's files after verification fails.
 
 From a clean clone, download the actual tag without checking out its contents:
@@ -200,11 +218,29 @@ tags; any replacement release requires its own approval.
 
 ## Release evidence
 
-Each signed release records, in its GitHub release notes: the release URL, tag
-object SHA, target commit SHA, signer principal and fingerprint, trust-policy
-commit, the verification output and exit status from a clean consumer clone,
-and the required CI results. A documentation change or test fixture is not
-proof of a signed Ferrum release.
+When a signed `contracts-edge-*` tag is pushed, `.github/workflows/release.yml`
+(`Publish release`) verifies the tag fail-closed against `origin/main`'s
+`docs/allowed_signers` and `docs/revoked_signers`, runs the repository
+validation suite, and idempotently publishes the GitHub Release from
+`docs/releases/<tag>.md` (rewriting repository-relative Markdown links to
+commit-pinned URLs) with a `Release verification evidence` section prepended.
+Each release published by this workflow therefore records: the release id and
+publication timestamp as GitHub release metadata, and in its GitHub release
+notes the release URL, tag object SHA, target commit SHA, trust-policy and
+revocation-policy commits on `origin/main`, the `git verify-tag` output
+(identifying the signer principal and fingerprint) and exit status `0`, and the
+validation/publication workflow run URL. (Earlier signed releases such as
+`contracts-edge-1.0.0` and `contracts-edge-1.0.1` predate this workflow.)
+
+Because GitHub loads a `push: tags` workflow from the tagged commit, `Publish
+release` is fail-closed publication automation and an accidental-publish
+guardrail for authorized taggers, not a substitute for restricting `contracts-*`
+tag creation in ruleset `24237804` (`Immutable release tags`) if non-maintainer
+write access is ever granted (the repository is solo-maintained per `AGENTS.md`
+and sets default `GITHUB_TOKEN` permissions to `read`). GitHub releases remain
+unsigned metadata; consumers verify any remote tag independently from a clean
+clone using the [documented test](#verify-a-downloaded-tag). A documentation
+change or test fixture is not proof of a signed Ferrum release.
 
 References: [Git signing configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgsshallowedSignersFile),
 [OpenSSH allowed signers](https://man.openbsd.org/ssh-keygen#ALLOWED_SIGNERS),

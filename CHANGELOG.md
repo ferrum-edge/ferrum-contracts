@@ -6,6 +6,30 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Added
+
+- `.github/workflows/release.yml` (`Publish release`): triggered on pushed
+  `contracts-edge-*` tags; checks out full history (`fetch-depth: 0`,
+  `persist-credentials: false`), verifies `origin/main` reachability and the
+  SSH tag signature fail-closed against `origin/main`'s `docs/allowed_signers`
+  and `docs/revoked_signers`, runs the full validation suite, and idempotently
+  publishes the GitHub Release from `docs/releases/<tag>.md` (rewriting
+  repository-relative Markdown links to commit-pinned URLs and verifying
+  evidence on existing releases) with verification evidence prepended.
+- `ci/test_release_workflow.py` and inert public fixture
+  `ci/testdata/release-workflow/`: offline tests covering
+  `.github/workflows/release.yml` pinning/permissions, happy-path and
+  fail-closed tag verification (including key revocation on `origin/main`),
+  commit-pinned link rewriting and release notes assembly, and idempotent
+  release publication behavior.
+
+### Changed
+
+- `docs/release-signing.md`, `docs/release-process.md`, and `AGENTS.md`
+  document automated GitHub Release publication on signed `contracts-edge-*`
+  tag pushes and optional session-scoped `ssh-agent` key loading for
+  non-interactive agent-assisted tagging.
+
 ## [contracts-edge-1.0.1]
 
 `contracts-edge-1.0.1` aligns with Ferrum Edge `v1.0.1`
