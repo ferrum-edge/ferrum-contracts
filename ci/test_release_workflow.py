@@ -467,11 +467,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 fence_char = fm.group(1)[0]
                 fence_len = len(fm.group(1))
                 continue
-            # Strip ASCII-punctuation escapes and balanced inline code spans before inspecting links.
+            # Replace ASCII-punctuation escapes and balanced inline code spans with a neutral
+            # space separator so adjacent characters never merge into a synthetic '](' link.
             plain: list[str] = []
             i = 0
             while i < len(line):
                 if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
+                    plain.append(" ")
                     i += 2
                     continue
                 if line[i] == "`":
@@ -486,6 +488,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                             while j + run < len(line) and line[j + run] == "`":
                                 run += 1
                             if run == ticks:
+                                plain.append(" ")
                                 i = j + run
                                 closed = True
                                 break
@@ -518,13 +521,16 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     res.stdout, record.name
                 )
 
-        # Escaped bracket text and non-HTTP URI schemes accepted by the rewriter must also
-        # pass the assertion helper without false positives.
+        # Escaped bracket text, escaped punctuation or inline code between ']' and '(',
+        # and non-HTTP URI schemes accepted by the rewriter must pass without false positives.
         res_special = self._run_rewriter(
-            "Literal \\[name\\](example.md) and [archive](ftp://example.invalid/file).\n"
+            "Literal \\[name\\](example.md), [Note]\\!(example.md), "
+            "[Note]`code`(example.md), and [archive](ftp://example.invalid/file).\n"
         )
         self.assertEqual(res_special.returncode, 0, res_special.stdout + res_special.stderr)
         self.assertIn("\\[name\\](example.md)", res_special.stdout)
+        self.assertIn("[Note]\\!(example.md)", res_special.stdout)
+        self.assertIn("[Note]`code`(example.md)", res_special.stdout)
         self.assertIn("[archive](ftp://example.invalid/file)", res_special.stdout)
         self._assert_rewritten_markdown_has_no_relative_links(
             res_special.stdout, "escaped-and-ftp"
@@ -670,6 +676,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("escaped_paren_in_abs_link", "See [Search](https://example.invalid/?q=foo\\)[term](bar)).\n"),
             ("backtick_in_link_target", "See [guide](weird`path).\n"),
             ("bare_url_with_link_syntax", "Visit https://example.invalid/[guide](../release-signing.md)\n"),
+            ("bare_ftp_url_with_link_syntax", "Visit ftp://example.invalid/[notes](release.md)\n"),
             ("bare_url_after_colon_with_link_syntax", "URL:https://example.invalid/[guide](../release-signing.md)\n"),
             ("bare_url_with_nbsp_and_link_syntax", "Visit https://example.invalid/\u00a0[guide](../release-signing.md)\n"),
             ("backslash_prefixed_bare_url_with_link_syntax", "\\https://example.invalid/[guide](../release-process.md)\n"),

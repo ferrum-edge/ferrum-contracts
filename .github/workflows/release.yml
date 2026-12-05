@@ -393,7 +393,7 @@ jobs:
           tag_commit = os.environ["TAG_COMMIT"]
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-          HTTP_URL_RE = re.compile(r"https?://[^ \t\r\n]+", re.IGNORECASE)
+          BARE_SCHEME_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^ \t\r\n]+")
           WWW_URL_RE = re.compile(r"www\.[^ \t\r\n]+", re.IGNORECASE)
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
@@ -478,7 +478,7 @@ jobs:
                       out.append(line[i:end])
                       i = end
                       continue
-                  um = HTTP_URL_RE.match(line, i)
+                  um = BARE_SCHEME_URL_RE.match(line, i)
                   if not um and (i == 0 or not line[i - 1].isalnum()):
                       um = WWW_URL_RE.match(line, i)
                   if um:
