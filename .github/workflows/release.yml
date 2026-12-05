@@ -392,7 +392,8 @@ jobs:
           base_url = os.environ["BASE_URL"].rstrip("/")
           tag_commit = os.environ["TAG_COMMIT"]
 
-          SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+          SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+          AUTHORITY_SCHEMES = frozenset({"http", "https", "ftp", "ws", "wss", "file"})
           BARE_SCHEME_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^ \t\r\n]+")
           WWW_URL_RE = re.compile(r"www\.[^ \t\r\n]+", re.IGNORECASE)
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
@@ -440,13 +441,27 @@ jobs:
           def rewrite_target(target: str, lineno: int) -> str:
               if not target or any(ch in target for ch in " \t\r\n\"'<>()\\`"):
                   fail(lineno, f"unsupported inline link target syntax: {target!r}")
-              if target.startswith(("#", "//")) or SCHEME_RE.match(target):
+              if target.startswith("//"):
+                  if len(target) <= 2 or target[2] in "/?#":
+                      fail(lineno, f"protocol-relative URL requires a non-empty host: {target!r}")
+                  return target
+              sm = SCHEME_RE.match(target)
+              if sm:
+                  scheme = sm.group(1).lower()
+                  rest = target[sm.end() :]
+                  if scheme in AUTHORITY_SCHEMES:
+                      if not rest.startswith("//") or len(rest) <= 2 or rest[2] in "/?#":
+                          fail(
+                              lineno,
+                              f"scheme {scheme!r} requires an explicit '://host' authority: {target!r}",
+                          )
                   return target
               before_frag, frag_sep, frag = target.partition("#")
               path_part, query_sep, query = before_frag.partition("?")
               suffix = f"{query_sep}{query}{frag_sep}{frag}"
               if not path_part:
-                  # Query-only destination (e.g. ?plain=1) resolves against the tagged record.
+                  # Fragment-only (#section) and query-only (?plain=1) destinations resolve
+                  # against the tagged release record (GitHub Release pages omit heading IDs).
                   return f"{base_url}/blob/{tag_commit}/{notes_rel_path}{suffix}"
               if "&" in path_part or "%" in path_part:
                   fail(lineno, f"unsupported entity or percent-encoding in relative link target: {target!r}")
@@ -626,9 +641,31 @@ jobs:
           if fence_char:
               fail(len(raw_lines), "unclosed fenced code block at end of release record")
 
-          sys.stdout.write("\n".join(rendered_lines) + "\n")
+          MAX_REWRITTEN_CHARS = 120_000
+          rendered = "\n".join(rendered_lines) + "\n"
+          if len(rendered) > MAX_REWRITTEN_CHARS:
+              fail(
+                  len(raw_lines),
+                  f"rewritten release record is {len(rendered)} characters, exceeding the "
+                  f"{MAX_REWRITTEN_CHARS}-character budget for GitHub Release bodies",
+              )
+          sys.stdout.write(rendered)
           PY
           } > "$RELEASE_NOTES"
+
+          RELEASE_NOTES="$RELEASE_NOTES" python3 -I - <<'PY'
+          import os
+          import sys
+
+          with open(os.environ["RELEASE_NOTES"], encoding="utf-8") as handle:
+              body = handle.read()
+          if len(body) > 125_000:
+              sys.stderr.write(
+                  f"::error::Assembled GitHub Release body is {len(body)} characters, "
+                  "exceeding GitHub's 125,000-character limit.\n"
+              )
+              sys.exit(1)
+          PY
 
           {
             printf 'tag_name=%s\n' "$TAG_NAME"

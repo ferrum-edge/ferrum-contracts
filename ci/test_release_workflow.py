@@ -435,10 +435,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             f"[release-process.md]({blob_prefix}/docs/release-process.md#tagging)",
             notes,
         )
-        # Protocol-relative, external, anchor, inline code, and column-0 fenced code untouched.
+        # Fragment-only anchor links resolve to the commit-pinned release record (GitHub Release pages omit heading IDs).
+        self.assertIn(
+            f"[anchor]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md#details)",
+            notes,
+        )
+        # Protocol-relative, external, inline code, and column-0 fenced code untouched.
         self.assertIn("[proto-rel](//example.invalid/path)", notes)
         self.assertIn("[external](https://example.invalid/docs)", notes)
-        self.assertIn("[anchor](#details)", notes)
         self.assertIn("`[ignored](../release-signing.md)`", notes)
         self.assertIn("`quote `` [also-ignored](../release-signing.md)`", notes)
         self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
@@ -448,7 +452,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     ) -> None:
         fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
         close_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
-        scheme_re = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+        scheme_re = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
+        authority_schemes = frozenset({"http", "https", "ftp", "ws", "wss", "file"})
         fence_char = ""
         fence_len = 0
         for line in text.split("\n"):
@@ -501,10 +506,21 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 plain.append(line[i])
                 i += 1
             for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
-                self.assertTrue(
-                    target.startswith(("#", "//")) or bool(scheme_re.match(target)),
-                    f"Relative link remained in {label}: {target}",
-                )
+                if target.startswith("//"):
+                    self.assertTrue(
+                        len(target) > 2 and target[2] not in "/?#",
+                        f"Empty-host protocol-relative link in {label}: {target}",
+                    )
+                    continue
+                sm = scheme_re.match(target)
+                self.assertIsNotNone(sm, f"Relative or fragment-only link remained in {label}: {target}")
+                assert sm is not None
+                if sm.group(1).lower() in authority_schemes:
+                    rest = target[sm.end() :]
+                    self.assertTrue(
+                        rest.startswith("//") and len(rest) > 2 and rest[2] not in "/?#",
+                        f"Authority-less scheme link remained in {label}: {target}",
+                    )
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
@@ -684,6 +700,12 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
             ("utf8_bom_before_fence", "\ufeff~~~text\n[fenced](../release-signing.md)\n"),
+            ("scheme_without_authority_https", "See [notes](https:release.md).\n"),
+            ("scheme_single_slash_https", "See [docs](https:/docs/release-signing.md).\n"),
+            ("scheme_empty_authority_https", "See [docs](https:///docs/release-signing.md).\n"),
+            ("scheme_without_authority_ftp", "See [notes](ftp:release.md).\n"),
+            ("proto_rel_empty_host", "See [bad](///docs/release-signing.md).\n"),
+            ("expanded_body_exceeds_github_limit", "- [a](b.md)\n" * 1300),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
         )
