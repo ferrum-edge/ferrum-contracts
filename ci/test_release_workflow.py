@@ -9,6 +9,7 @@ access, key generation, private keys, or SSH agent are used.
 
 from __future__ import annotations
 
+import html
 import importlib.util
 import ipaddress
 import json
@@ -18,6 +19,7 @@ import stat
 import string
 import subprocess
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -512,6 +514,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             def assert_valid_authority(url: str) -> None:
                 parsed = urllib.parse.urlsplit(url)
                 _ = parsed.port
+                unescaped = urllib.parse.urlsplit(html.unescape(url))
+                _ = unescaped.port
+                self.assertNotIn("&", parsed.netloc, f"Entity in URL authority in {label}: {url}")
+                self.assertEqual(unescaped.netloc, parsed.netloc, f"Entity alters URL authority in {label}: {url}")
+                self.assertEqual(unescaped.scheme, parsed.scheme, f"Entity alters URL scheme in {label}: {url}")
                 host = parsed.hostname
                 self.assertTrue(bool(host), f"Empty-host link in {label}: {url}")
                 assert host is not None
@@ -556,9 +563,35 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         tag_ver_re = re.compile(
             r"^contracts-edge-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-r(?:[2-9]|[1-9][0-9]+))?$"
         )
-        changelog_text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        changelog_tags = re.findall(r"^## \[(contracts-edge-[^\]]+)\][ ]*$", changelog_text, re.M)
+        fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+        fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
+        heading_re = re.compile(r"^## \[(contracts-edge-[^\]]+)\][ ]*$")
+
+        changelog_tags: list[str] = []
+        fence_char = ""
+        fence_len = 0
+        for line in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+            if fence_char:
+                cfm = fence_close_re.match(line)
+                if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
+                    fence_char = ""
+                    fence_len = 0
+                continue
+            ofm = fence_open_re.match(line)
+            if ofm:
+                fence_char = ofm.group(1)[0]
+                fence_len = len(ofm.group(1))
+                continue
+            hm = heading_re.match(line)
+            if hm:
+                changelog_tags.append(hm.group(1))
+
         self.assertGreater(len(changelog_tags), 0, "CHANGELOG.md must list at least one release tag")
+        self.assertEqual(
+            len(changelog_tags),
+            len(set(changelog_tags)),
+            f"Duplicate release tag headings in CHANGELOG.md: {changelog_tags}",
+        )
         for tag in changelog_tags:
             self.assertRegex(tag, tag_ver_re, f"Invalid release tag heading in CHANGELOG.md: {tag}")
 
@@ -568,9 +601,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         for tag in record_tags:
             self.assertRegex(tag, tag_ver_re, f"Invalid release record filename: {tag}.md")
         self.assertEqual(
-            set(record_tags),
-            set(changelog_tags),
-            "docs/releases/contracts-edge-*.md must match the release sections in CHANGELOG.md",
+            sorted(record_tags),
+            sorted(changelog_tags),
+            "docs/releases/contracts-edge-*.md must have exactly one record per CHANGELOG.md release heading",
         )
         for record in records:
             with self.subTest(record=record.name):
@@ -764,7 +797,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
             ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
             ("scheme_percent_encoded_host_https", "See [docs](https://example%20invalid/docs).\n"),
+            ("entity_in_url_authority", "See [Guide](https://user&sol;@example.invalid/docs).\n"),
             ("scheme_invalid_ipv4_host_https", "See [docs](https://999.999.999.999/docs).\n"),
+            ("bare_invalid_ipv4_url", "Visit https://999.999.999.999/docs\n"),
+            ("bare_invalid_www_url", "Visit www.example.123/docs\n"),
             ("scheme_invalid_ipv4_octet_https", "See [docs](https://127.0.0.256/docs).\n"),
             ("scheme_numeric_tld_host_https", "See [docs](https://example.123/docs).\n"),
             ("scheme_bare_number_host_https", "See [docs](https://12345/docs).\n"),
@@ -859,28 +895,25 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         finally:
             self.base_env["GITHUB_RUN_ID"] = orig_run_id
 
-        # 3. Linear-time scan sanity checks (no quadratic backtracking on long words or table-like prose).
-        long_word_res = self._run_rewriter(("a" * 40_000) + "\n")
-        self.assertEqual(long_word_res.returncode, 0, long_word_res.stdout + long_word_res.stderr)
-
-        table_prose_res = self._run_rewriter(
-            "intro\n" + (" " * 2000) + ":-" + (" " * 2000) + "x:\n"
-        )
-        self.assertEqual(table_prose_res.returncode, 0, table_prose_res.stdout + table_prose_res.stderr)
-
-        comparison_prose_res = self._run_rewriter(("1 < 2 " * 6000) + "\n")
-        self.assertEqual(
-            comparison_prose_res.returncode,
-            0,
-            comparison_prose_res.stdout + comparison_prose_res.stderr,
-        )
-
-        nested_list_res = self._run_rewriter(("- " * 5000) + "item\n")
-        self.assertEqual(
-            nested_list_res.returncode,
-            0,
-            nested_list_res.stdout + nested_list_res.stderr,
-        )
+        # 3. Linear-time scan regression checks (no suffix copying or quadratic backtracking).
+        self.assertNotIn("RAW_HTML_RE.match(line[", self.rewriter_script)
+        self.assertNotIn("cur = cur[", self.rewriter_script)
+        for label, sample_text in (
+            ("long_word", ("a" * 40_000) + "\n"),
+            ("table_prose", "intro\n" + (" " * 2000) + ":-" + (" " * 2000) + "x:\n"),
+            ("comparison_prose", ("1 < 2 " * 10_000) + "\n"),
+            ("nested_list_markers", ("- " * 10_000) + "item\n"),
+        ):
+            with self.subTest(linear_case=label):
+                t0 = time.monotonic()
+                res = self._run_rewriter(sample_text)
+                elapsed = time.monotonic() - t0
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertLess(
+                    elapsed,
+                    2.0,
+                    f"{label} took {elapsed:.2f}s, suggesting non-linear scanning regression",
+                )
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         self.git("checkout", "-q", "main")

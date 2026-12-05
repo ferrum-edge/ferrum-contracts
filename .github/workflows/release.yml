@@ -375,6 +375,7 @@ jobs:
             TAG_COMMIT="$TAG_COMMIT" \
             python3 -I - <<'PY'
           from __future__ import annotations
+          import html
           import ipaddress
           import os
           import posixpath
@@ -473,8 +474,12 @@ jobs:
               try:
                   parsed = urllib.parse.urlsplit(url)
                   _ = parsed.port
+                  unescaped = urllib.parse.urlsplit(html.unescape(url))
+                  _ = unescaped.port
               except ValueError:
                   fail(lineno, f"invalid URL authority or port: {url!r}")
+              if "&" in parsed.netloc or unescaped.netloc != parsed.netloc or unescaped.scheme != parsed.scheme:
+                  fail(lineno, f"HTML entity reference is not supported in URL scheme or authority: {url!r}")
               host = parsed.hostname
               if not host:
                   fail(lineno, f"URL requires a non-empty hostname: {url!r}")
@@ -588,6 +593,7 @@ jobs:
                               lineno,
                               f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
                           )
+                      validate_authority_url(token.rstrip(".,:;!?'\"*)"), lineno)
                       out.append(token)
                       i = end
                       continue
@@ -606,6 +612,7 @@ jobs:
                                   lineno,
                                   f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
                               )
+                          validate_authority_url("http://" + token.rstrip(".,:;!?'\"*)"), lineno)
                           out.append(token)
                           i = end
                           continue

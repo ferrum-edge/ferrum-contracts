@@ -215,6 +215,13 @@ test -r "$TRUSTED_REVOKED_KEYS"
 git fetch origin
 test "$(git config --get gpg.format)" = ssh
 git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+EXPECTED_EDGE_RELEASE="$(printf '%s\n' "$RELEASE_TAG" | sed -nE 's/^contracts-edge-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(-r([2-9]|[1-9][0-9]+))?$/v\1/p')"
+test -n "$EXPECTED_EDGE_RELEASE"
+test "$(git ls-tree "$RELEASE_COMMIT" -- "docs/releases/${RELEASE_TAG}.md" | awk '{print $1}')" = 100644
+test -n "$(git show "${RELEASE_COMMIT}:docs/releases/${RELEASE_TAG}.md" | tr -d '[:space:]')"
+for vocab in $(git ls-tree -r --name-only "$RELEASE_COMMIT" vocabularies | grep '\.json$'); do
+  git show "${RELEASE_COMMIT}:${vocab}" | grep -Fq "\"edge_release\": \"${EXPECTED_EDGE_RELEASE}\""
+done
 git tag -s "$RELEASE_TAG" "$RELEASE_COMMIT" -m "Ferrum Contracts $RELEASE_TAG"
 git -c gpg.ssh.allowedSignersFile="$TRUSTED_SIGNERS" \
     -c gpg.ssh.revocationFile="$TRUSTED_REVOKED_KEYS" \
