@@ -118,22 +118,25 @@ First establish a trust root independently of the release being checked:
 
    A key copied from the downloaded tag or its release notes cannot bootstrap
    its own trust.
-2. Export `docs/allowed_signers` and `docs/revoked_signers` from that reviewed
-   policy commit into files outside the consumer checkout. Confirm the
-   fingerprint of each entry's public-key fields (`ssh-ed25519 BASE64`), saved
-   in a separate `.pub` file, with `ssh-keygen -lf KEY.pub -E sha256` against
-   the fingerprint from step 1. Set `TRUSTED_SIGNERS` and
-   `TRUSTED_REVOKED_KEYS` to those files' absolute paths. Use the current
-   revocation policy from `main`; a cached old policy can miss a compromised
-   key.
+2. Export `docs/allowed_signers` from `TRUST_POLICY_COMMIT` and export
+   `docs/revoked_signers` from the current independently reviewed
+   revocation-policy commit on `main` (`REVOCATION_POLICY_COMMIT`) into files
+   outside the consumer checkout. Confirm the fingerprint of each entry's
+   public-key fields (`ssh-ed25519 BASE64`), saved in a separate `.pub` file,
+   with `ssh-keygen -lf KEY.pub -E sha256` against the fingerprint from step 1.
+   Set `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to those files' absolute
+   paths. Always use the current revocation policy from `main`; a cached old
+   policy or an older `TRUST_POLICY_COMMIT` can miss a later revocation of a
+   compromised key.
 3. Obtain the actual authorized release tag, tag object SHA and full commit SHA
    from the maintainer's release evidence. Set `RELEASE_TAG`,
    `RELEASE_TAG_OBJECT` and `RELEASE_COMMIT` to those exact values. The two
    object SHAs are different for an annotated tag.
 
-For example, after independently confirming `TRUST_POLICY_COMMIT`, export
-the public files with `git show "$TRUST_POLICY_COMMIT:docs/allowed_signers"`
-and `git show "$TRUST_POLICY_COMMIT:docs/revoked_signers"`. Do not replace
+For example, after independently confirming `TRUST_POLICY_COMMIT` and the
+current `REVOCATION_POLICY_COMMIT` on `main`, export the public files with
+`git show "$TRUST_POLICY_COMMIT:docs/allowed_signers"` and
+`git show "$REVOCATION_POLICY_COMMIT:docs/revoked_signers"`. Do not replace
 the pinned policy with the downloaded tag's files after verification fails.
 
 From a clean clone, download the actual tag without checking out its contents:

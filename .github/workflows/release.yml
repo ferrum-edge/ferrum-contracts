@@ -1043,6 +1043,17 @@ jobs:
               r"^- Policy evaluated at `origin/main`: `[0-9a-f]{40}`$"
           )
 
+          sig_parse_re = re.compile(
+              r'^Good "git" signature for \S+ with ([A-Z0-9-]+ key SHA256:[A-Za-z0-9+/]+={0,2})$'
+          )
+          sig_match = sig_parse_re.fullmatch(os.environ["EXPECTED_SIG_LINE"])
+          if not sig_match:
+              sys.stderr.write("Unexpected signature verification line format.\n")
+              sys.exit(1)
+          sig_line_re = re.compile(
+              r'^Good "git" signature for \S+ with ' + re.escape(sig_match.group(1)) + r"$"
+          )
+
           actual_lines = actual_evidence.split("\n")
           expected_lines = expected_evidence.split("\n")
           if len(actual_lines) != len(expected_lines):
@@ -1051,7 +1062,7 @@ jobs:
               )
               sys.exit(1)
 
-          volatile_patterns = (trust_re, revoked_re, main_re, run_url_re)
+          volatile_patterns = (trust_re, revoked_re, main_re, run_url_re, sig_line_re)
           for actual_line, expected_line in zip(actual_lines, expected_lines):
               matched_volatile = False
               for pattern in volatile_patterns:
@@ -1073,9 +1084,10 @@ jobs:
           required_lines = (
               f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
               f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
-              os.environ["EXPECTED_SIG_LINE"],
           )
           missing = [line for line in required_lines if line not in actual_line_set]
+          if not any(sig_line_re.fullmatch(line) for line in actual_lines):
+              missing.append(os.environ["EXPECTED_SIG_LINE"])
           if missing:
               sys.stderr.write(
                   "Existing release evidence is missing required lines: "

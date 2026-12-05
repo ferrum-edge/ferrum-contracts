@@ -575,6 +575,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
         fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
+        list_open_re = re.compile(r"^([ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]+)")
         heading_re = re.compile(
             r"^[ ]{0,3}##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
         )
@@ -583,7 +584,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         fence_char = ""
         fence_len = 0
         in_html_comment = False
+        comment_min_indent = 0
+        list_content_indent = 0
         for line in changelog_text.splitlines():
+            lead_spaces = len(line) - len(line.lstrip(" "))
             if fence_char:
                 cfm = fence_close_re.match(line)
                 if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
@@ -591,9 +595,20 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     fence_len = 0
                 continue
             if in_html_comment:
-                if "-->" in line:
+                if comment_min_indent > 0 and line.strip(" \t") != "" and lead_spaces < comment_min_indent:
                     in_html_comment = False
-                continue
+                    comment_min_indent = 0
+                    list_content_indent = 0
+                else:
+                    if "-->" in line:
+                        in_html_comment = False
+                        comment_min_indent = 0
+                    continue
+            if list_content_indent > 0 and line.strip(" \t") != "" and lead_spaces < list_content_indent:
+                list_content_indent = 0
+            lm = list_open_re.match(line)
+            if lm and list_content_indent == 0:
+                list_content_indent = len(lm.group(1))
             ofm = fence_open_re.match(line)
             if ofm and not (ofm.group(1)[0] == "`" and "`" in ofm.group(2)):
                 fence_char = ofm.group(1)[0]
@@ -602,6 +617,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             if re.match(r"^[ ]{0,3}<!--", line):
                 if "-->" not in line[line.index("<!--") + 4 :]:
                     in_html_comment = True
+                    comment_min_indent = (
+                        list_content_indent
+                        if list_content_indent > 0 and lead_spaces >= list_content_indent
+                        else 0
+                    )
                 continue
             hm = heading_re.match(line)
             if hm:
@@ -616,8 +636,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         )
         # Verify the heading extractor catches optional closing hashes (with spaces or tabs),
-        # invalid backtick info strings, and headings after 4-space indented code examples or
-        # single-line HTML comments while ignoring real fenced blocks and HTML comment blocks.
+        # invalid backtick info strings, headings after 4-space indented code examples, single-line
+        # comments, and list-contained comments terminated by column-0 headings, while ignoring
+        # real fenced blocks and HTML comment blocks.
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
@@ -630,6 +651,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "## [contracts-edge-1.0.3]\n"
                 "<!-- single-line comment -->\n"
                 "## [contracts-edge-1.0.4]\n"
+                "- list item\n"
+                "\n"
+                "  <!-- comment inside list item\n"
+                "  ## [contracts-edge-9.9.7]\n"
+                "## [contracts-edge-1.0.5]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
                 "-->\n"
@@ -643,6 +669,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "contracts-edge-1.0.2",
                 "contracts-edge-1.0.3",
                 "contracts-edge-1.0.4",
+                "contracts-edge-1.0.5",
             ],
         )
 
@@ -1385,9 +1412,14 @@ class ReleasePublishStepTests(unittest.TestCase):
             )
             .replace("\n", "\r\n")
         )
+        renamed_principal_body = self.verified_body.replace(
+            "fixture@example.invalid",
+            "former-principal@example.invalid",
+        )
         for label, expected_notes, existing_body in (
             ("standard", self.verified_body, self.verified_body),
             ("different_run_and_crlf", self.verified_body, different_run_body),
+            ("renamed_principal_same_fingerprint", self.verified_body, renamed_principal_body),
         ):
             with self.subTest(case=label):
                 self.notes_file.write_text(expected_notes, encoding="utf-8")
