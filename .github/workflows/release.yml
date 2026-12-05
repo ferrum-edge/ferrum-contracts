@@ -386,6 +386,7 @@ jobs:
           import re
           import string
           import sys
+          import unicodedata
           import urllib.parse
 
           # Strict, fail-closed release-record link rewriter (mirrors
@@ -698,8 +699,12 @@ jobs:
               )
           if raw_text.startswith("\ufeff"):
               fail(1, "UTF-8 BOM is not supported in release records")
-          if any((ord(ch) < 0x20 and ch not in "\n\r\t") or ord(ch) == 0x7F for ch in raw_text):
-              fail(1, "ASCII control characters (including NUL) are not supported in release records")
+          if any(
+              (unicodedata.category(ch) == "Cc" and ch not in "\n\r\t")
+              or ch in "\u2028\u2029"
+              for ch in raw_text
+          ):
+              fail(1, "control characters and Unicode line separators are not supported in release records")
           if not raw_text.strip():
               fail(1, "release record must not be empty")
           if "\r" in raw_text.replace("\r\n", "\n"):
@@ -1124,24 +1129,27 @@ jobs:
                   sys.stderr.write(f"Existing release evidence is missing {key} provenance.\n")
                   sys.exit(1)
 
-          # Verify recorded policy SHAs are real commits consistent with the recorded origin/main snapshot.
+          # Verify recorded policy SHAs are real commits consistent with a first-parent origin/main snapshot.
           rec_main = recorded["main"]
           rec_trust = recorded["trust"]
           rec_revoked = recorded["revoked"]
           expected_commit = os.environ["EXPECTED_TAG_COMMIT"]
+          obj_type_proc = subprocess.run(
+              ["git", "cat-file", "-t", rec_main],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.DEVNULL,
+              text=True,
+          )
+          first_parent_main = set(
+              subprocess.check_output(
+                  ["git", "rev-list", "--first-parent", "origin/main"],
+                  text=True,
+              ).splitlines()
+          )
           if (
-              subprocess.run(
-                  ["git", "cat-file", "-e", f"{rec_main}^{{commit}}"],
-                  stdout=subprocess.DEVNULL,
-                  stderr=subprocess.DEVNULL,
-              ).returncode
-              != 0
-              or subprocess.run(
-                  ["git", "merge-base", "--is-ancestor", rec_main, "origin/main"],
-                  stdout=subprocess.DEVNULL,
-                  stderr=subprocess.DEVNULL,
-              ).returncode
-              != 0
+              obj_type_proc.returncode != 0
+              or obj_type_proc.stdout.strip() != "commit"
+              or rec_main not in first_parent_main
               or subprocess.run(
                   ["git", "merge-base", "--is-ancestor", expected_commit, rec_main],
                   stdout=subprocess.DEVNULL,
@@ -1150,7 +1158,7 @@ jobs:
               != 0
           ):
               sys.stderr.write(
-                  f"Existing release recorded origin/main commit {rec_main} is not a valid ancestor snapshot.\n"
+                  f"Existing release recorded origin/main commit {rec_main} is not a valid first-parent origin/main snapshot.\n"
               )
               sys.exit(1)
 

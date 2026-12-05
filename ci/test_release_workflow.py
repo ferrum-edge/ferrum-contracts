@@ -20,6 +20,7 @@ import string
 import subprocess
 import tempfile
 import time
+import unicodedata
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -613,9 +614,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         if changelog_text.startswith("\ufeff"):
             raise ValueError("UTF-8 BOM is not supported in CHANGELOG.md")
         if any(
-            (ord(ch) < 0x20 and ch not in "\n\r\t")
-            or ord(ch) == 0x7F
-            or ch in "\u2028\u2029\u0085"
+            (unicodedata.category(ch) == "Cc" and ch not in "\n\r\t")
+            or ch in "\u2028\u2029"
             for ch in changelog_text
         ):
             raise ValueError("Control characters or Unicode line separators are not supported in CHANGELOG.md")
@@ -789,6 +789,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         for bad_label, bad_changelog in (
             ("bom_before_html_comment", "\ufeff<!--\n## [contracts-edge-9.9.9]\n-->\n"),
             ("unicode_line_sep_before_heading", "Intro\u2028## [contracts-edge-9.9.9]\n"),
+            ("c1_control_in_changelog", "## [contracts-edge-1.0.1]\n\nControl\u009bchar.\n"),
             ("indented_heading_after_para_list", "Intro.\n2. Example\n   ## [contracts-edge-1.0.2]\n"),
             ("html_details_block", "<details>\n## [contracts-edge-1.0.2]\n</details>\n"),
             ("html_comment_block", "<!--\n## [contracts-edge-9.9.9]\n-->\n"),
@@ -1189,6 +1190,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("nul_in_link_target", "See [guide](../release-signing.md\x00).\n"),
             ("bel_control_in_link_target", "See [guide](../release-signing.md\x07).\n"),
             ("del_control_in_link_target", "See [guide](../release-signing.md\x7f).\n"),
+            ("c1_control_in_link_target", "See [guide](../release-signing\u009b.md).\n"),
+            ("unicode_line_sep_in_record", "Line one\u2028[guide](../release-signing.md).\n"),
             ("utf8_bom_before_fence", "\ufeff~~~text\n[fenced](../release-signing.md)\n"),
             ("scheme_without_authority_https", "See [notes](https:release.md).\n"),
             ("scheme_single_slash_https", "See [docs](https:/docs/release-signing.md).\n"),
@@ -1759,7 +1762,34 @@ class ReleasePublishStepTests(unittest.TestCase):
             ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
         ).strip()
         subprocess.run(
-            ["git", "update-ref", "refs/remotes/origin/main", restored_main],
+            ["git", "checkout", "-q", "-b", "merged-side-branch", WORKFLOW_FIXTURE_COMMIT],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        (self.repo / "side-note.txt").write_text("side branch commit\n", encoding="utf-8")
+        subprocess.run(["git", "add", "side-note.txt"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "Side branch commit"],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        side_branch_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(
+            ["git", "merge", "-q", "--no-ff", "merged-side-branch", "-m", "Merge side branch"],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        merged_main = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        subprocess.run(
+            ["git", "update-ref", "refs/remotes/origin/main", merged_main],
             cwd=self.repo,
             env=self.git_env,
             check=True,
@@ -1773,6 +1803,24 @@ class ReleasePublishStepTests(unittest.TestCase):
 
         valid_run = self._write_run_json(12345, filename="valid_run.json")
         cases: list[tuple[str, str, Path | None, int]] = [
+            (
+                "annotated_tag_sha_as_origin_main",
+                self.verified_body.replace(
+                    f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_TAG_OBJECT}`",
+                ),
+                valid_run,
+                12345,
+            ),
+            (
+                "side_branch_commit_as_origin_main",
+                self.verified_body.replace(
+                    f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Policy evaluated at `origin/main`: `{side_branch_commit}`",
+                ),
+                valid_run,
+                12345,
+            ),
             (
                 "fabricated_principal_at_recorded_snapshot",
                 self.verified_body.replace(
