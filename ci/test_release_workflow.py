@@ -140,6 +140,7 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             {"push": {"tags": ["contracts-edge-*"]}},
         )
         self.assertEqual(self.release["permissions"], {})
+        self.assertNotIn("env", self.release)
         self.assertEqual(
             self.release["concurrency"],
             {
@@ -171,6 +172,8 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         )
         self.assertNotIn("env", verify_job)
         self.assertNotIn("env", publish_job)
+        self.assertNotIn("if", verify_job)
+        self.assertNotIn("if", publish_job)
 
     def test_actions_are_sha_pinned_and_match_validate_workflow(self) -> None:
         validate_pins: dict[str, str] = {}
@@ -235,21 +238,30 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         )
         self.assertEqual(vocab_step["env"].get("TAG_NAME"), "${{ github.ref_name }}")
 
+        publish_verify_step = _find_step(
+            self.release["jobs"]["publish-release"],
+            "Verify signed tag and assemble release notes",
+        )
+        self.assertEqual(publish_verify_step.get("id"), "verify")
+        self.assertNotIn("if", publish_verify_step)
+
         create_step = _find_step(
             self.release["jobs"]["publish-release"], "Create GitHub Release"
         )
+        self.assertNotIn("if", create_step)
         self.assertIn("gh release create", create_step["run"])
         self.assertIn("--verify-tag", create_step["run"])
         self.assertIn("--notes-file", create_step["run"])
         self.assertEqual(
-            create_step["env"].get("TAG_OBJECT"), "${{ steps.verify.outputs.tag_object }}"
-        )
-        self.assertEqual(
-            create_step["env"].get("TAG_COMMIT"), "${{ steps.verify.outputs.tag_commit }}"
-        )
-        self.assertEqual(
-            create_step["env"].get("VERIFY_SIG_LINE"),
-            "${{ steps.verify.outputs.verify_sig_line }}",
+            create_step["env"],
+            {
+                "GH_TOKEN": "${{ github.token }}",
+                "TAG_NAME": "${{ steps.verify.outputs.tag_name }}",
+                "TAG_OBJECT": "${{ steps.verify.outputs.tag_object }}",
+                "TAG_COMMIT": "${{ steps.verify.outputs.tag_commit }}",
+                "VERIFY_SIG_LINE": "${{ steps.verify.outputs.verify_sig_line }}",
+                "RELEASE_NOTES": "${{ steps.verify.outputs.notes_file }}",
+            },
         )
 
     def test_ferrum_policy_does_not_trust_workflow_fixture_key(self) -> None:
@@ -578,20 +590,33 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     @staticmethod
     def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
         """Extract column-0 release headings from CHANGELOG.md, failing closed on ambiguous blocks."""
+        if changelog_text.startswith("\ufeff"):
+            raise ValueError("UTF-8 BOM is not supported in CHANGELOG.md")
+        if any(
+            (ord(ch) < 0x20 and ch not in "\n\r\t")
+            or ord(ch) == 0x7F
+            or ch in "\u2028\u2029\u0085"
+            for ch in changelog_text
+        ):
+            raise ValueError("Control characters or Unicode line separators are not supported in CHANGELOG.md")
+        normalized = changelog_text.replace("\r\n", "\n")
+        if "\r" in normalized:
+            raise ValueError("Bare CR line endings are not supported in CHANGELOG.md")
+
         col0_fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
         indented_fence_re = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
-        indented_heading_re = re.compile(r"^[ ]+#{1,6}(?:[ \t]|$)")
+        indented_heading_re = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
         raw_html_block_re = re.compile(r"^[ ]{0,3}<(?:!--|\?|!|/?[A-Za-z])")
         list_marker_re = re.compile(r"[ ]*(?:[-+*]|[0-9]{1,9}[.)])[ ]+")
         heading_re = re.compile(
-            r"^##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
+            r"^##[ ]+\[(contracts-edge-[^\]]+)\](?:[ ]+#+)?[ ]*$"
         )
 
         tags: list[str] = []
         fence_char = ""
         fence_len = 0
-        for lineno, line in enumerate(changelog_text.splitlines(), 1):
+        for lineno, line in enumerate(normalized.split("\n"), 1):
             if fence_char:
                 cfm = fence_close_re.match(line)
                 if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
@@ -605,6 +630,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
                 continue
+            if "\t" in line:
+                raise ValueError(f"Line {lineno}: tabs are not supported outside fenced blocks in CHANGELOG.md")
             if indented_fence_re.match(line):
                 raise ValueError(f"Line {lineno}: indented fenced code block in CHANGELOG.md")
             if indented_heading_re.match(line):
@@ -626,10 +653,19 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 pos = lm.end()
             if in_list:
                 rest = line[pos:].lstrip(" ")
+                rest_stripped = rest.strip(" ")
                 if (
                     col0_fence_re.match(rest)
-                    or re.match(r"^#{1,6}(?:[ \t]|$)", rest)
+                    or re.match(r"^#{1,6}(?:[ ]|$)", rest)
                     or raw_html_block_re.match(rest)
+                    or rest.startswith(">")
+                    or (
+                        rest_stripped
+                        and (
+                            all(c == "=" for c in rest_stripped)
+                            or all(c == "-" for c in rest_stripped)
+                        )
+                    )
                 ):
                     raise ValueError(
                         f"Line {lineno}: block construct inside list item in CHANGELOG.md"
@@ -646,14 +682,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             r"^contracts-edge-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-r(?:[2-9]|[1-9][0-9]+))?$"
         )
         changelog_tags = self._extract_changelog_release_tags(
-            (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+            (ROOT / "CHANGELOG.md").read_bytes().decode("utf-8")
         )
-        # Verify column-0 release headings (including optional closing hashes with spaces/tabs)
-        # are extracted while column-0 fenced code blocks are ignored and ambiguous structures fail closed.
+        # Verify column-0 release headings (including optional closing hashes) are extracted
+        # while column-0 fenced code blocks are ignored and ambiguous structures fail closed.
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
-                "## [contracts-edge-1.0.1]\t##\n"
+                "## [contracts-edge-1.0.1] ##\n"
                 "```markdown\n"
                 "## [contracts-edge-9.9.9]\n"
                 "```\n"
@@ -662,12 +698,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ["contracts-edge-1.0.1", "contracts-edge-1.0.1", "contracts-edge-1.0.2"],
         )
         for bad_label, bad_changelog in (
+            ("bom_before_html_comment", "\ufeff<!--\n## [contracts-edge-9.9.9]\n-->\n"),
+            ("unicode_line_sep_before_heading", "Intro\u2028## [contracts-edge-9.9.9]\n"),
             ("indented_heading_after_para_list", "Intro.\n2. Example\n   ## [contracts-edge-1.0.2]\n"),
             ("html_details_block", "<details>\n## [contracts-edge-1.0.2]\n</details>\n"),
             ("html_comment_block", "<!--\n## [contracts-edge-9.9.9]\n-->\n"),
             ("list_nested_heading", "- Example\n  ## [contracts-edge-9.9.9]\n"),
             ("list_marker_heading", "- ## [contracts-edge-9.9.9]\n"),
+            ("list_marker_blockquote", "- > Quote\n"),
             ("list_marker_fence", "- ```text\n  ## [contracts-edge-9.9.9]\n"),
+            ("tab_separated_list_fence", "-\t```text\n## [contracts-edge-9.9.9]\n"),
+            ("setext_underline_with_tab", "Title\n---\t\n"),
             ("indented_fence", "- item\n  ```text\n  ## [contracts-edge-9.9.9]\n"),
             ("invalid_backtick_info", "```a`b\n## [contracts-edge-1.0.2]\n"),
             ("unclosed_fence", "```markdown\n## [contracts-edge-9.9.9]\n"),
