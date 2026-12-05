@@ -315,6 +315,7 @@ jobs:
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
           FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
+          SETEXT_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
           LIST_MARKER_RE = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
           REF_DEF_RE = re.compile(
               r"^([ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
@@ -421,15 +422,28 @@ jobs:
                           k = j + 1
                           while k < n and chunk[k] in " \t":
                               k += 1
+                          if k < n and chunk[k] in "\r\n":
+                              if chunk[k] == "\r" and k + 1 < n and chunk[k + 1] == "\n":
+                                  k += 2
+                              else:
+                                  k += 1
+                              while k < n and chunk[k] in " \t":
+                                  k += 1
                           if k < n and chunk[k] == "<":
                               end_t = chunk.find(">", k + 1)
-                              if end_t != -1:
+                              if end_t != -1 and "\n" not in chunk[k : end_t + 1]:
                                   raw_target = chunk[k : end_t + 1]
                                   rest = end_t + 1
+                                  newlines = 0
                                   while rest < n and chunk[rest] != ")":
                                       if chunk[rest] == "\\" and rest + 1 < n:
                                           rest += 2
                                           continue
+                                      if chunk[rest] == "\n":
+                                          newlines += 1
+                                          if newlines > 1:
+                                              rest = n
+                                              break
                                       rest += 1
                                   if rest < n and chunk[rest] == ")":
                                       out.append(chunk[i:k])
@@ -456,13 +470,16 @@ jobs:
                                   k += 1
                               raw_target = chunk[t_start:k]
                               rest = k
+                              newlines = 0
                               while rest < n and chunk[rest] != ")":
                                   if chunk[rest] == "\\" and rest + 1 < n:
                                       rest += 2
                                       continue
                                   if chunk[rest] == "\n":
-                                      rest = n
-                                      break
+                                      newlines += 1
+                                      if newlines > 1:
+                                          rest = n
+                                          break
                                   rest += 1
                               if raw_target and rest < n and chunk[rest] == ")":
                                   out.append(chunk[i:t_start])
@@ -485,6 +502,7 @@ jobs:
           fence_len = 0
           fence_container_indent = 0
           in_paragraph = False
+          in_html_comment = False
 
 
           def flush_plain() -> None:
@@ -539,6 +557,12 @@ jobs:
                               fence_container_indent = 0
                       continue
 
+              if in_html_comment:
+                  result.append(line)
+                  if "-->" in stripped:
+                      in_html_comment = False
+                  continue
+
               if is_blank:
                   flush_plain()
                   result.append(line)
@@ -562,6 +586,24 @@ jobs:
               probe_rel = cols - probe_container
 
               if 0 <= probe_rel <= 3:
+                  # HTML comment block (CommonMark type 2).
+                  if rest.startswith("<!--"):
+                      flush_plain()
+                      list_indents = probe_list
+                      in_paragraph = False
+                      result.append(line)
+                      if "-->" not in rest[4:]:
+                          in_html_comment = True
+                      continue
+
+                  # Setext heading underline terminates the preceding paragraph.
+                  if in_paragraph and SETEXT_RE.match(rest):
+                      plain_buf.append(line)
+                      flush_plain()
+                      list_indents = probe_list
+                      in_paragraph = False
+                      continue
+
                   # Fenced code block opener (0-3 columns past active container).
                   fm = FENCE_RE.match(rest)
                   if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
@@ -574,17 +616,49 @@ jobs:
                       result.append(line)
                       continue
 
-                  # List item marker (starts a new block / container level).
+                  # List item marker (may be followed immediately by nested markers or a fence).
                   lm = LIST_MARKER_RE.match(rest)
                   if lm:
                       flush_plain()
                       list_indents = probe_list
-                      marker_end_cols = cols + len(lm.group(0).expandtabs(4))
-                      if not lm.group(1):
-                          marker_end_cols += 1
-                      list_indents.append(marker_end_cols)
+                      cur_cols = cols
+                      cur_rest = rest
+                      while True:
+                          marker_end = cur_cols + len(lm.group(0).expandtabs(4))
+                          if not lm.group(1):
+                              marker_end += 1
+                          list_indents.append(marker_end)
+                          cur_rest = cur_rest[len(lm.group(0)) :]
+                          extra_cols, extra_idx = leading_columns(cur_rest)
+                          if extra_cols <= 3:
+                              cur_cols = marker_end + extra_cols
+                              cur_rest = cur_rest[extra_idx:]
+                              next_lm = LIST_MARKER_RE.match(cur_rest)
+                              if next_lm:
+                                  lm = next_lm
+                                  continue
+                          break
+                      fm = FENCE_RE.match(cur_rest)
+                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                          fence_char = fm.group(1)[0]
+                          fence_len = len(fm.group(1))
+                          fence_container_indent = list_indents[-1]
+                          in_paragraph = False
+                          result.append(line)
+                          continue
+                      if cur_rest.startswith("<!--"):
+                          in_paragraph = False
+                          result.append(line)
+                          if "-->" not in cur_rest[4:]:
+                              in_html_comment = True
+                          continue
+                      if ATX_HEADING_RE.match(cur_rest):
+                          plain_buf.append(line)
+                          flush_plain()
+                          in_paragraph = False
+                          continue
                       plain_buf.append(line)
-                      in_paragraph = rest[len(lm.group(0)) :].strip() != ""
+                      in_paragraph = cur_rest.strip() != ""
                       continue
 
                   # ATX heading ends/prevents paragraph continuation.
@@ -605,6 +679,8 @@ jobs:
               rendered += "\n"
           if fence_char and fence_container_indent == 0:
               rendered += (fence_char * fence_len) + "\n"
+          if in_html_comment:
+              rendered += "-->\n"
           sys.stdout.write(rendered)
           PY
             printf '\n## Release verification evidence\n\n'
@@ -689,34 +765,166 @@ jobs:
               sys.exit(1)
 
           body = data.get("body") or ""
-          fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+          fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
+          list_marker_re = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
           ev_heading_re = re.compile(
-              r"^[ ]{0,3}##[ \t]+Release verification evidence[ \t]*$"
+              r"^##[ \t]+Release verification evidence[ \t]*$"
           )
-          any_heading_re = re.compile(r"^[ ]{0,3}#{1,6}(?:[ \t]|$)")
+          any_heading_re = re.compile(r"^#{1,6}(?:[ \t]|$)")
+
+
+          def leading_columns(line: str) -> tuple[int, int]:
+              cols = 0
+              idx = 0
+              while idx < len(line):
+                  ch = line[idx]
+                  if ch == " ":
+                      cols += 1
+                  elif ch == "\t":
+                      cols += 4 - (cols % 4)
+                  else:
+                      break
+                  idx += 1
+              return cols, idx
+
+
+          def skip_code_span(text: str, pos: int) -> int:
+              n = len(text)
+              ticks = 0
+              while pos + ticks < n and text[pos + ticks] == "`":
+                  ticks += 1
+              j = pos + ticks
+              while j < n:
+                  if text[j] == "`":
+                      run = 0
+                      while j + run < n and text[j + run] == "`":
+                          run += 1
+                      if run == ticks:
+                          return j + run
+                      j += run
+                  else:
+                      j += 1
+              return pos + ticks
+
+
+          def strip_inline_comments(text: str, in_comment: bool) -> tuple[str, bool]:
+              out: list[str] = []
+              i = 0
+              n = len(text)
+              while i < n:
+                  if in_comment:
+                      end = text.find("-->", i)
+                      if end == -1:
+                          return "".join(out), True
+                      in_comment = False
+                      i = end + 3
+                      continue
+                  if text[i] == "`":
+                      end = skip_code_span(text, i)
+                      out.append(text[i:end])
+                      i = end
+                      continue
+                  if text.startswith("<!--", i):
+                      end = text.find("-->", i + 4)
+                      if end == -1:
+                          return "".join(out), True
+                      i = end + 3
+                      continue
+                  out.append(text[i])
+                  i += 1
+              return "".join(out), False
+
 
           lines = [line.rstrip("\r") for line in body.splitlines()]
+          list_indents: list[int] = []
           fence_char = ""
           fence_len = 0
+          fence_container_indent = 0
+          in_html_comment = False
           ev_heading_idx = None
+
           for idx, line in enumerate(lines):
-              fm = fence_re.match(line)
+              is_blank = line.strip() == ""
+              cols, text_idx = leading_columns(line)
+              rest = line[text_idx:]
+
               if fence_char:
                   if (
-                      fm
-                      and fm.group(1)[0] == fence_char
-                      and len(fm.group(1)) >= fence_len
-                      and fm.group(2).strip() == ""
+                      not is_blank
+                      and fence_container_indent > 0
+                      and cols < fence_container_indent
                   ):
                       fence_char = ""
                       fence_len = 0
+                      fence_container_indent = 0
+                      while list_indents and cols < list_indents[-1]:
+                          list_indents.pop()
+                  else:
+                      if not is_blank and cols - fence_container_indent <= 3:
+                          fm = fence_re.match(rest)
+                          if (
+                              fm
+                              and fm.group(1)[0] == fence_char
+                              and len(fm.group(1)) >= fence_len
+                              and fm.group(2).strip() == ""
+                          ):
+                              fence_char = ""
+                              fence_len = 0
+                              fence_container_indent = 0
+                      continue
+
+              if is_blank:
                   continue
-              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                  fence_char = fm.group(1)[0]
-                  fence_len = len(fm.group(1))
+
+              visible, in_html_comment = strip_inline_comments(line, in_html_comment)
+              if visible.strip() == "":
                   continue
-              if ev_heading_re.match(line):
-                  ev_heading_idx = idx
+              vcols, vidx = leading_columns(visible)
+              vrest = visible[vidx:]
+
+              probe_list = list(list_indents)
+              while probe_list and vcols < probe_list[-1]:
+                  probe_list.pop()
+              probe_container = probe_list[-1] if probe_list else 0
+              probe_rel = vcols - probe_container
+
+              if 0 <= probe_rel <= 3:
+                  fm = fence_re.match(vrest)
+                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                      list_indents = probe_list
+                      fence_char = fm.group(1)[0]
+                      fence_len = len(fm.group(1))
+                      fence_container_indent = probe_container
+                      continue
+                  lm = list_marker_re.match(vrest)
+                  if lm:
+                      list_indents = probe_list
+                      cur_cols = vcols
+                      cur_rest = vrest
+                      while True:
+                          marker_end = cur_cols + len(lm.group(0).expandtabs(4))
+                          if not lm.group(1):
+                              marker_end += 1
+                          list_indents.append(marker_end)
+                          cur_rest = cur_rest[len(lm.group(0)) :]
+                          extra_cols, extra_idx = leading_columns(cur_rest)
+                          if extra_cols <= 3:
+                              cur_cols = marker_end + extra_cols
+                              cur_rest = cur_rest[extra_idx:]
+                              next_lm = list_marker_re.match(cur_rest)
+                              if next_lm:
+                                  lm = next_lm
+                                  continue
+                          break
+                      fm = fence_re.match(cur_rest)
+                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                          fence_char = fm.group(1)[0]
+                          fence_len = len(fm.group(1))
+                          fence_container_indent = list_indents[-1]
+                      continue
+                  if probe_container == 0 and ev_heading_re.match(vrest):
+                      list_indents = []
+                      ev_heading_idx = idx
 
           if ev_heading_idx is None:
               sys.stderr.write(
@@ -728,27 +936,38 @@ jobs:
           fenced_lines: set[str] = set()
           fence_char = ""
           fence_len = 0
+          in_html_comment = False
           for line in lines[ev_heading_idx + 1 :]:
-              fm = fence_re.match(line)
+              cols, text_idx = leading_columns(line)
+              rest = line[text_idx:]
               if fence_char:
-                  if (
-                      fm
-                      and fm.group(1)[0] == fence_char
-                      and len(fm.group(1)) >= fence_len
-                      and fm.group(2).strip() == ""
-                  ):
-                      fence_char = ""
-                      fence_len = 0
-                  else:
-                      fenced_lines.add(line)
+                  if cols <= 3:
+                      fm = fence_re.match(rest)
+                      if (
+                          fm
+                          and fm.group(1)[0] == fence_char
+                          and len(fm.group(1)) >= fence_len
+                          and fm.group(2).strip() == ""
+                      ):
+                          fence_char = ""
+                          fence_len = 0
+                          continue
+                  fenced_lines.add(line)
                   continue
-              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                  fence_char = fm.group(1)[0]
-                  fence_len = len(fm.group(1))
+              visible, in_html_comment = strip_inline_comments(line, in_html_comment)
+              if visible.strip() == "":
                   continue
-              if any_heading_re.match(line):
-                  break
-              plain_lines.add(line)
+              vcols, vidx = leading_columns(visible)
+              vrest = visible[vidx:]
+              if vcols <= 3:
+                  fm = fence_re.match(vrest)
+                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                      fence_char = fm.group(1)[0]
+                      fence_len = len(fm.group(1))
+                      continue
+                  if any_heading_re.match(vrest):
+                      break
+              plain_lines.add(visible)
 
           expected_tag_line = f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`"
           expected_commit_line = f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`"

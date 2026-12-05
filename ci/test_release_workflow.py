@@ -492,6 +492,39 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             out3,
         )
 
+        # 4. Fence starting on list-marker line stays literal; Setext heading ends paragraph before indented code.
+        out4 = run_rewriter(
+            "- ```text\n"
+            "  [inside-marker-fence](../release-signing.md)\n"
+            "  ```\n"
+            "\n"
+            "Setext Title\n"
+            "===\n"
+            "    [after-setext-indented](../release-signing.md)\n"
+        )
+        self.assertIn("  [inside-marker-fence](../release-signing.md)\n", out4)
+        self.assertIn("    [after-setext-indented](../release-signing.md)\n", out4)
+
+        # 5. Wrapped link destination across a newline is still rewritten; unclosed HTML comment is closed.
+        out5 = run_rewriter(
+            "See [wrapped](\n"
+            "  ../release-signing.md\n"
+            ") and [wrapped-angle](\n"
+            "  <../versioning.md#top>\n"
+            ").\n"
+            "\n"
+            "<!-- unclosed comment with [ignored](../release-signing.md)\n"
+        )
+        self.assertIn(
+            f"See [wrapped](\n  {blob_prefix}/docs/release-signing.md\n)",
+            out5,
+        )
+        self.assertIn(
+            f"[wrapped-angle](\n  <{blob_prefix}/docs/versioning.md#top>\n)",
+            out5,
+        )
+        self.assertIn("<!-- unclosed comment with [ignored](../release-signing.md)\n-->\n", out5)
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.
@@ -717,22 +750,36 @@ class ReleasePublishStepTests(unittest.TestCase):
         return payload_path
 
     def test_skips_when_existing_release_has_verified_evidence(self) -> None:
-        payload = self._write_release_json(self.verified_body)
-        self._install_fake_gh(
-            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
-            f'  cat "{payload}"\n'
-            '  exit 0\n'
-            'fi\n'
-            'echo "unexpected call: $*" >&2\n'
-            'exit 99\n'
+        list_fence_body = (
+            "- item with unclosed list fence\n"
+            "  ```text\n"
+            "  sample output\n\n"
+            "Inline `<!-- literal comment marker` stays visible.\n\n"
+            + self.verified_body
         )
-        res = self._run_create()
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("already exists with verified evidence", res.stdout)
-        log = self.log_file.read_text(encoding="utf-8")
-        self.assertIn(f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}", log)
-        self.assertNotIn("release create", log)
+        for label, body in (
+            ("standard", self.verified_body),
+            ("after_unclosed_list_fence", list_fence_body),
+        ):
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                payload = self._write_release_json(body)
+                self._install_fake_gh(
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" ]]; then\n'
+                    f'  cat "{payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'echo "unexpected call: $*" >&2\n'
+                    'exit 99\n'
+                )
+                res = self._run_create()
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("already exists with verified evidence", res.stdout)
+                log = self.log_file.read_text(encoding="utf-8")
+                self.assertIn(f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}", log)
+                self.assertNotIn("release create", log)
 
     def test_fails_when_existing_release_lacks_or_mismatches_evidence(self) -> None:
         unrelated_sig = self.verified_body.replace(
@@ -773,6 +820,23 @@ class ReleasePublishStepTests(unittest.TestCase):
             f"{WORKFLOW_FIXTURE_SIG_LINE}\n"
             "```\n"
         )
+        html_commented_evidence = (
+            "# Release\n\n"
+            "<!--\n"
+            "## Release verification evidence\n\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
+            "-->\n"
+        )
+        html_commented_fields = (
+            "## Release verification evidence\n\n"
+            "<!--\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            "-->\n"
+            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
+        )
         cases = (
             ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
             ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
@@ -782,6 +846,8 @@ class ReleasePublishStepTests(unittest.TestCase):
             ("fenced_example", fenced_example, WORKFLOW_FIXTURE_TAG, False),
             ("under_tab_heading", under_tab_heading, WORKFLOW_FIXTURE_TAG, False),
             ("sha_in_fence_only", sha_in_fence_only, WORKFLOW_FIXTURE_TAG, False),
+            ("html_commented_evidence", html_commented_evidence, WORKFLOW_FIXTURE_TAG, False),
+            ("html_commented_fields", html_commented_fields, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
@@ -837,26 +903,38 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
-        state_file = self.root / "api_calls"
-        payload = self._write_release_json(self.verified_body)
-        self._install_fake_gh(
-            f'STATE="{state_file}"\n'
-            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
-            '  if [[ ! -f "$STATE" ]]; then\n'
-            '    touch "$STATE"\n'
-            '    echo "gh: Not Found (HTTP 404)" >&2\n'
-            '    exit 1\n'
-            '  fi\n'
-            f'  cat "{payload}"\n'
-            '  exit 0\n'
-            'fi\n'
-            'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
-            'exit 1\n'
+        list_fence_body = (
+            "- item\n"
+            "  ```text\n"
+            "  unclosed list fence\n\n"
+            + self.verified_body
         )
-        res = self._run_create()
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("already exists with verified evidence", res.stdout)
+        for label, body in (
+            ("standard", self.verified_body),
+            ("after_unclosed_list_fence", list_fence_body),
+        ):
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                state_file = self.root / f"api_calls_ok_{label}"
+                payload = self._write_release_json(body)
+                self._install_fake_gh(
+                    f'STATE="{state_file}"\n'
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" ]]; then\n'
+                    '  if [[ ! -f "$STATE" ]]; then\n'
+                    '    touch "$STATE"\n'
+                    '    echo "gh: Not Found (HTTP 404)" >&2\n'
+                    '    exit 1\n'
+                    '  fi\n'
+                    f'  cat "{payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
+                    'exit 1\n'
+                )
+                res = self._run_create()
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("already exists with verified evidence", res.stdout)
 
     def test_fails_on_concurrent_creation_race_with_invalid_existing_release(self) -> None:
         sig_extra_char = self.verified_body.replace(
