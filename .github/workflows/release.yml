@@ -375,6 +375,7 @@ jobs:
             TAG_COMMIT="$TAG_COMMIT" \
             python3 -I - <<'PY'
           from __future__ import annotations
+          import ipaddress
           import os
           import posixpath
           import re
@@ -404,15 +405,44 @@ jobs:
           COL0_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ ]|$)")
           INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
           ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
-          SETEXT_OR_HR_RE = re.compile(
-              r"^[ ]*(?:=+|-+|(?:\*[ ]*){3,}|(?:-[ ]*){3,}|(?:_[ ]*){3,})[ ]*$"
-          )
-          TABLE_DELIM_RE = re.compile(
-              r"^[ ]*\|?[ ]*:?-{1,}:?[ ]*(?:\|[ ]*:?-{1,}:?[ ]*)*\|?[ ]*$"
-          )
+          HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
           ASCII_PUNCT = set(string.punctuation)
           notes_rel_path = os.environ["NOTES_REL_PATH"]
+
+
+          def is_setext_or_hr(s: str) -> bool:
+              stripped = s.strip(" ")
+              if not stripped:
+                  return False
+              if all(c == "=" for c in stripped) or all(c == "-" for c in stripped):
+                  return True
+              no_spaces = stripped.replace(" ", "")
+              return len(no_spaces) >= 3 and len(set(no_spaces)) == 1 and no_spaces[0] in "*-_"
+
+
+          def is_table_delim(s: str) -> bool:
+              stripped = s.strip(" ")
+              if not stripped or ("|" not in stripped and ":" not in stripped):
+                  return False
+              if stripped.startswith("|"):
+                  stripped = stripped[1:]
+              if stripped.endswith("|"):
+                  stripped = stripped[:-1]
+              cells = stripped.split("|")
+              if not cells:
+                  return False
+              for cell in cells:
+                  c = cell.strip(" ")
+                  if not c:
+                      return False
+                  if c.startswith(":"):
+                      c = c[1:]
+                  if c.endswith(":"):
+                      c = c[:-1]
+                  if not c or not all(ch == "-" for ch in c):
+                      return False
+              return True
 
 
           def fail(lineno: int, reason: str) -> None:
@@ -445,8 +475,16 @@ jobs:
                   _ = parsed.port
               except ValueError:
                   fail(lineno, f"invalid URL authority or port: {url!r}")
-              if not parsed.hostname:
+              host = parsed.hostname
+              if not host:
                   fail(lineno, f"URL requires a non-empty hostname: {url!r}")
+              if ":" in host:
+                  try:
+                      ipaddress.IPv6Address(host)
+                  except ValueError:
+                      fail(lineno, f"invalid IPv6 hostname in URL: {url!r}")
+              elif not HOST_RE.fullmatch(host) or ".." in host:
+                  fail(lineno, f"invalid hostname in URL: {url!r}")
 
 
           def rewrite_target(target: str, lineno: int) -> str:
@@ -465,6 +503,8 @@ jobs:
                               lineno,
                               f"scheme {scheme!r} requires an explicit '://host' authority: {target!r}",
                           )
+                      validate_authority_url(target, lineno)
+                  elif rest.startswith("//"):
                       validate_authority_url(target, lineno)
                   return target
               before_frag, frag_sep, frag = target.partition("#")
@@ -603,6 +643,8 @@ jobs:
           MAX_SOURCE_CHARS = 250_000
           if os.path.islink(source_path) or not os.path.isfile(source_path):
               fail(1, "release record must be a regular non-symlink file")
+          if os.stat(source_path).st_mode & 0o111:
+              fail(1, "release record must not be executable (expected mode 100644)")
           with open(source_path, encoding="utf-8", newline="") as handle:
               raw_text = handle.read(MAX_SOURCE_CHARS + 1)
           if len(raw_text) > MAX_SOURCE_CHARS:
@@ -612,7 +654,7 @@ jobs:
               )
           if raw_text.startswith("\ufeff"):
               fail(1, "UTF-8 BOM is not supported in release records")
-          if not raw_text.strip(" \t\r\n"):
+          if not raw_text.strip():
               fail(1, "release record must not be empty")
           if "\r" in raw_text.replace("\r\n", "\n"):
               fail(1, "bare CR line endings are not supported")
@@ -663,9 +705,9 @@ jobs:
                   fail(lineno, "indented code blocks are not supported; use column-0 fenced code blocks")
               if line.lstrip(" ").startswith(">"):
                   fail(lineno, "blockquotes are not supported in release records")
-              if SETEXT_OR_HR_RE.match(line):
+              if is_setext_or_hr(line):
                   fail(lineno, "Setext heading underlines and thematic breaks are not supported; use ATX headings")
-              if ("|" in line or ":" in line) and TABLE_DELIM_RE.match(line):
+              if is_table_delim(line):
                   fail(lineno, "GFM tables are not supported in release records")
 
               # Strip any nested list markers to enforce block refusals inside list items too.
@@ -689,9 +731,9 @@ jobs:
                       fail(lineno, "blockquotes inside list items are not supported")
                   if ATX_HEADING_RE.match(cur):
                       fail(lineno, "headings inside list items are not supported")
-                  if SETEXT_OR_HR_RE.match(cur):
+                  if is_setext_or_hr(cur):
                       fail(lineno, "Setext heading underlines and thematic breaks inside list items are not supported")
-                  if ("|" in cur or ":" in cur) and TABLE_DELIM_RE.match(cur):
+                  if is_table_delim(cur):
                       fail(lineno, "GFM tables inside list items are not supported")
 
               rendered_lines.append(rewrite_line(line, lineno))

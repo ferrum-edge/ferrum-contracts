@@ -10,6 +10,7 @@ access, key generation, private keys, or SSH agent are used.
 from __future__ import annotations
 
 import importlib.util
+import ipaddress
 import json
 import os
 import re
@@ -506,30 +507,38 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     continue
                 plain.append(line[i])
                 i += 1
+            host_re = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
+            def assert_valid_authority(url: str) -> None:
+                parsed = urllib.parse.urlsplit(url)
+                _ = parsed.port
+                host = parsed.hostname
+                self.assertTrue(bool(host), f"Empty-host link in {label}: {url}")
+                assert host is not None
+                if ":" in host:
+                    ipaddress.IPv6Address(host)
+                else:
+                    self.assertTrue(
+                        bool(host_re.fullmatch(host)) and ".." not in host,
+                        f"Invalid hostname in {label}: {url}",
+                    )
+
             for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
                 if target.startswith("//"):
-                    parsed = urllib.parse.urlsplit(target)
-                    _ = parsed.port
-                    self.assertTrue(
-                        bool(parsed.hostname),
-                        f"Empty-host protocol-relative link in {label}: {target}",
-                    )
+                    assert_valid_authority(target)
                     continue
                 sm = scheme_re.match(target)
                 self.assertIsNotNone(sm, f"Relative or fragment-only link remained in {label}: {target}")
                 assert sm is not None
+                rest = target[sm.end() :]
                 if sm.group(1).lower() in authority_schemes:
-                    rest = target[sm.end() :]
                     self.assertTrue(
                         rest.startswith("//"),
                         f"Authority-less scheme link remained in {label}: {target}",
                     )
-                    parsed = urllib.parse.urlsplit(target)
-                    _ = parsed.port
-                    self.assertTrue(
-                        bool(parsed.hostname),
-                        f"Empty-host scheme link remained in {label}: {target}",
-                    )
+                    assert_valid_authority(target)
+                elif rest.startswith("//"):
+                    assert_valid_authority(target)
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
@@ -538,7 +547,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             with self.subTest(record=record.name):
                 self.assertFalse(record.is_symlink(), f"{record.name} must not be a symlink")
                 self.assertTrue(record.is_file(), f"{record.name} must be a regular file")
-                self.assertGreater(record.stat().st_size, 0, f"{record.name} must not be empty")
+                st = record.stat()
+                self.assertGreater(st.st_size, 0, f"{record.name} must not be empty")
+                self.assertEqual(
+                    st.st_mode & 0o111,
+                    0,
+                    f"{record.name} must not be executable (expected Git mode 100644)",
+                )
                 res = self._run_rewriter(
                     source_path=record,
                     cwd=ROOT,
@@ -719,12 +734,16 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_empty_host_userinfo_https", "See [docs](https://user@/docs).\n"),
             ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
             ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
+            ("scheme_percent_encoded_host_https", "See [docs](https://example%20invalid/docs).\n"),
+            ("custom_scheme_empty_host_port", "See [repo](git+ssh://:2222/repo).\n"),
+            ("custom_scheme_invalid_port", "See [repo](git+ssh://example.invalid:bad/repo).\n"),
             ("scheme_without_authority_ftp", "See [notes](ftp:release.md).\n"),
             ("proto_rel_empty_host", "See [bad](///docs/release-signing.md).\n"),
             ("proto_rel_empty_host_port", "See [bad](//:443/docs).\n"),
             ("proto_rel_empty_host_userinfo", "See [bad](//user@/docs).\n"),
             ("empty_release_record", ""),
             ("whitespace_only_release_record", "   \n"),
+            ("unicode_whitespace_only_release_record", "\u00a0\n"),
             ("expanded_body_exceeds_github_limit", "- [a](b.md)\n" * 1300),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
@@ -735,7 +754,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly passed:\n{res.stdout}")
                 self.assertIn("::error::", res.stderr)
 
-        # Symlinked release records must also be refused by the rewriter.
+        # Symlinked and executable release records must also be refused by the rewriter.
         real_doc = self.root / "real-record.md"
         real_doc.write_text("# Valid record\n", encoding="utf-8")
         sym_doc = self.root / "symlink-record.md"
@@ -743,6 +762,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         sym_res = self._run_rewriter(source_path=sym_doc)
         self.assertNotEqual(sym_res.returncode, 0)
         self.assertIn("regular non-symlink", sym_res.stdout + sym_res.stderr)
+
+        exec_doc = self.root / "exec-record.md"
+        exec_doc.write_text("# Valid record\n", encoding="utf-8")
+        exec_doc.chmod(0o755)
+        exec_res = self._run_rewriter(source_path=exec_doc)
+        self.assertNotEqual(exec_res.returncode, 0)
+        self.assertIn("must not be executable", exec_res.stdout + exec_res.stderr)
 
     def test_release_body_size_limits_at_exact_boundaries(self) -> None:
         # 1. Rewriter budget boundary: 120,000 passes; 120,001 fails (including link expansion).
@@ -800,9 +826,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         finally:
             self.base_env["GITHUB_RUN_ID"] = orig_run_id
 
-        # 3. Linear-time scan sanity check on a long uninterrupted word (no quadratic backtracking).
+        # 3. Linear-time scan sanity checks (no quadratic backtracking on long words or table-like prose).
         long_word_res = self._run_rewriter(("a" * 40_000) + "\n")
         self.assertEqual(long_word_res.returncode, 0, long_word_res.stdout + long_word_res.stderr)
+
+        table_prose_res = self._run_rewriter(
+            "intro\n" + (" " * 2000) + ":-" + (" " * 2000) + "x:\n"
+        )
+        self.assertEqual(table_prose_res.returncode, 0, table_prose_res.stdout + table_prose_res.stderr)
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         self.git("checkout", "-q", "main")
