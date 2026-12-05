@@ -1,0 +1,12 @@
+object 44c8633226223eb9a27b55996aa18f90132c60d6
+type commit
+tag contracts-edge-0.0.1
+tagger Fixture Signer <fixture@example.invalid> 1767323045 +0000
+
+Fixture contracts-edge-0.0.1
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqnbR7DC5DcJByc5rK294oubZg9
+6wpoN+RJyFHnCmoLoAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+AAAAQENGW4zQhvolDnWTB1qhO2GyTX+sy9phNi45P/pU9WeqcLTD6uexe8LzOhxl6ubkik
+OVoaFQksuKN/pIuUuYuA8=
+-----END SSH SIGNATURE-----

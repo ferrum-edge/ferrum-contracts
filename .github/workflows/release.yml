@@ -3,7 +3,14 @@ name: Publish release
 # Verifies an SSH-signed contracts-edge-* annotated tag against origin/main's
 # docs/allowed_signers and docs/revoked_signers, runs the full contracts
 # validation suite, and idempotently publishes the GitHub Release from
-# docs/releases/<tag>.md. See docs/release-signing.md and docs/release-process.md.
+# docs/releases/<tag>.md with commit-pinned links and verification evidence.
+#
+# Trust boundary: GitHub loads `push: tags` workflows from the tagged commit.
+# This repository is solo-maintained (AGENTS.md) and sets default GITHUB_TOKEN
+# permissions to read; if non-maintainer write access is ever granted, tag
+# creation on contracts-* must be restricted in ruleset 24237804. GitHub
+# releases are unsigned metadata and never replace independent consumer tag
+# verification. See docs/release-signing.md and docs/release-process.md.
 
 on:
   push:
@@ -265,10 +272,193 @@ jobs:
           RELEASE_NOTES="${RUNNER_TEMP}/release-notes-${TAG_NAME}.md"
           umask 077
           {
-            cat "$NOTES_FILE"
-            if [[ -n "$(tail -c 1 "$NOTES_FILE")" ]]; then
-              printf '\n'
-            fi
+            NOTES_SOURCE="$NOTES_FILE" \
+            BASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            TAG_COMMIT="$TAG_COMMIT" \
+            python3 -I - <<'PY'
+          import os
+          import posixpath
+          import re
+          import sys
+
+          source_path = os.environ["NOTES_SOURCE"]
+          base_url = os.environ["BASE_URL"].rstrip("/")
+          tag_commit = os.environ["TAG_COMMIT"]
+          source_dir = posixpath.dirname(source_path)
+
+          SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+          FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+          REF_DEF_RE = re.compile(
+              r"^([ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
+          )
+
+
+          def rewrite_target(raw_target: str) -> str:
+              wrapped = raw_target.startswith("<") and raw_target.endswith(">")
+              target = raw_target[1:-1] if wrapped else raw_target
+              if not target or target.startswith(("#", "/")) or SCHEME_RE.match(target):
+                  return raw_target
+              path_part, sep, frag = target.partition("#")
+              if not path_part:
+                  return raw_target
+              resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
+              if resolved in ("", ".", "..") or resolved.startswith(("../", "/")):
+                  return raw_target
+              kind = "tree" if os.path.isdir(resolved) else "blob"
+              rewritten = f"{base_url}/{kind}/{tag_commit}/{resolved}{sep}{frag}"
+              return f"<{rewritten}>" if wrapped else rewritten
+
+
+          def skip_code_span(text: str, pos: int) -> int:
+              n = len(text)
+              ticks = 0
+              while pos + ticks < n and text[pos + ticks] == "`":
+                  ticks += 1
+              close = text.find("`" * ticks, pos + ticks)
+              if close == -1:
+                  return pos + ticks
+              return close + ticks
+
+
+          def rewrite_inline_links(chunk: str) -> str:
+              out: list[str] = []
+              i = 0
+              n = len(chunk)
+              while i < n:
+                  ch = chunk[i]
+                  if ch == "\\" and i + 1 < n:
+                      out.append(chunk[i : i + 2])
+                      i += 2
+                      continue
+                  if ch == "`":
+                      end = skip_code_span(chunk, i)
+                      out.append(chunk[i:end])
+                      i = end
+                      continue
+                  if ch == "[":
+                      j = i + 1
+                      depth = 1
+                      while j < n and depth > 0:
+                          if chunk[j] == "\\" and j + 1 < n:
+                              j += 2
+                              continue
+                          if chunk[j] == "`":
+                              j = skip_code_span(chunk, j)
+                              continue
+                          if chunk[j] == "[":
+                              depth += 1
+                          elif chunk[j] == "]":
+                              depth -= 1
+                          j += 1
+                      if depth == 0 and j < n and chunk[j] == "(":
+                          k = j + 1
+                          while k < n and chunk[k] in " \t":
+                              k += 1
+                          if k < n and chunk[k] == "<":
+                              end_t = chunk.find(">", k + 1)
+                              if end_t != -1:
+                                  raw_target = chunk[k : end_t + 1]
+                                  rest = end_t + 1
+                                  while rest < n and chunk[rest] != ")":
+                                      if chunk[rest] == "\\" and rest + 1 < n:
+                                          rest += 2
+                                          continue
+                                      rest += 1
+                                  if rest < n and chunk[rest] == ")":
+                                      out.append(chunk[i:k])
+                                      out.append(rewrite_target(raw_target))
+                                      out.append(chunk[end_t + 1 : rest + 1])
+                                      i = rest + 1
+                                      continue
+                          else:
+                              t_start = k
+                              p_depth = 0
+                              while k < n:
+                                  c = chunk[k]
+                                  if c == "\\" and k + 1 < n:
+                                      k += 2
+                                      continue
+                                  if c in " \t\r\n":
+                                      break
+                                  if c == "(":
+                                      p_depth += 1
+                                  elif c == ")":
+                                      if p_depth == 0:
+                                          break
+                                      p_depth -= 1
+                                  k += 1
+                              raw_target = chunk[t_start:k]
+                              rest = k
+                              while rest < n and chunk[rest] != ")":
+                                  if chunk[rest] == "\\" and rest + 1 < n:
+                                      rest += 2
+                                      continue
+                                  if chunk[rest] == "\n":
+                                      rest = n
+                                      break
+                                  rest += 1
+                              if raw_target and rest < n and chunk[rest] == ")":
+                                  out.append(chunk[i:t_start])
+                                  out.append(rewrite_target(raw_target))
+                                  out.append(chunk[k : rest + 1])
+                                  i = rest + 1
+                                  continue
+                  out.append(ch)
+                  i += 1
+              return "".join(out)
+
+
+          with open(source_path, encoding="utf-8") as handle:
+              lines = handle.readlines()
+
+          result: list[str] = []
+          plain_buf: list[str] = []
+          fence_char = ""
+          fence_len = 0
+
+
+          def flush_plain() -> None:
+              if not plain_buf:
+                  return
+              rewritten_lines: list[str] = []
+              for line in plain_buf:
+                  stripped = line.rstrip("\r\n")
+                  ending = line[len(stripped) :]
+                  m = REF_DEF_RE.match(stripped)
+                  if m:
+                      prefix, target, suffix = m.group(1), m.group(2), m.group(3) or ""
+                      rewritten_lines.append(
+                          prefix + rewrite_target(target) + suffix + ending
+                      )
+                  else:
+                      rewritten_lines.append(line)
+              result.append(rewrite_inline_links("".join(rewritten_lines)))
+              plain_buf.clear()
+
+
+          for line in lines:
+              m = FENCE_RE.match(line)
+              if fence_char:
+                  result.append(line)
+                  if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len:
+                      if line[m.end() :].strip() == "":
+                          fence_char = ""
+                          fence_len = 0
+                  continue
+              if m:
+                  flush_plain()
+                  fence_char = m.group(1)[0]
+                  fence_len = len(m.group(1))
+                  result.append(line)
+              else:
+                  plain_buf.append(line)
+
+          flush_plain()
+          rendered = "".join(result)
+          if not rendered.endswith("\n"):
+              rendered += "\n"
+          sys.stdout.write(rendered)
+          PY
             printf '\n## Release verification evidence\n\n'
             printf -- '- Release URL: %s/%s/releases/tag/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG_NAME"
             printf -- '- Tag object SHA: `%s`\n' "$TAG_OBJECT"
@@ -283,6 +473,8 @@ jobs:
 
           {
             printf 'tag_name=%s\n' "$TAG_NAME"
+            printf 'tag_object=%s\n' "$TAG_OBJECT"
+            printf 'tag_commit=%s\n' "$TAG_COMMIT"
             printf 'notes_file=%s\n' "$RELEASE_NOTES"
           } >> "$GITHUB_OUTPUT"
 
@@ -291,12 +483,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ steps.verify.outputs.tag_name }}
+          TAG_OBJECT: ${{ steps.verify.outputs.tag_object }}
+          TAG_COMMIT: ${{ steps.verify.outputs.tag_commit }}
           RELEASE_NOTES: ${{ steps.verify.outputs.notes_file }}
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?Missing GH_TOKEN}"
           : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
           : "${TAG_NAME:?Missing TAG_NAME}"
+          : "${TAG_OBJECT:?Missing TAG_OBJECT}"
+          : "${TAG_COMMIT:?Missing TAG_COMMIT}"
           : "${RELEASE_NOTES:?Missing RELEASE_NOTES}"
           : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
 
@@ -308,13 +504,72 @@ jobs:
           WORK_DIR="$(mktemp -d "${RUNNER_TEMP}/release-publish.XXXXXX")"
           trap 'rm -rf "$WORK_DIR" "$RELEASE_NOTES"' EXIT
 
+          EXISTING_URL=""
+          check_existing_release() {
+            local out_file="$1"
+            local err_file="$2"
+            if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
+              if grep -Eq 'HTTP 404|404 Not Found' "$err_file"; then
+                return 10
+              fi
+              cat "$err_file" >&2
+              return 1
+            fi
+            if ! EXISTING_URL="$(
+              RELEASE_JSON_FILE="$out_file" \
+              EXPECTED_TAG="$TAG_NAME" \
+              EXPECTED_TAG_OBJECT="$TAG_OBJECT" \
+              EXPECTED_TAG_COMMIT="$TAG_COMMIT" \
+              python3 -I - <<'PY'
+          import json
+          import os
+          import sys
+
+          with open(os.environ["RELEASE_JSON_FILE"], encoding="utf-8") as handle:
+              data = json.load(handle)
+
+          if data.get("draft") is not False:
+              sys.stderr.write("Existing release is a draft.\n")
+              sys.exit(1)
+          if data.get("tag_name") != os.environ["EXPECTED_TAG"]:
+              sys.stderr.write("Existing release tag_name does not match expected tag.\n")
+              sys.exit(1)
+
+          body = data.get("body") or ""
+          required = (
+              "## Release verification evidence",
+              f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
+              f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
+              'Good "git" signature for ',
+          )
+          missing = [item for item in required if item not in body]
+          if missing:
+              sys.stderr.write(
+                  "Existing release is missing verification evidence: "
+                  + ", ".join(missing)
+                  + "\n"
+              )
+              sys.exit(1)
+
+          print(data.get("html_url") or "")
+          PY
+            )"; then
+              return 2
+            fi
+            return 0
+          }
+
+          CHECK_OUT="${WORK_DIR}/release-check.json"
           CHECK_ERR="${WORK_DIR}/release-check.err"
-          if EXISTING_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.html_url' 2>"$CHECK_ERR")"; then
-            echo "GitHub Release for '${TAG_NAME}' already exists (${EXISTING_URL}); skipping creation."
+          CHECK_RC=0
+          check_existing_release "$CHECK_OUT" "$CHECK_ERR" || CHECK_RC=$?
+          if [[ "$CHECK_RC" -eq 0 ]]; then
+            echo "GitHub Release for '${TAG_NAME}' already exists with verified evidence (${EXISTING_URL}); skipping creation."
             exit 0
-          fi
-          if ! grep -Eq 'HTTP 404|404 Not Found' "$CHECK_ERR"; then
-            cat "$CHECK_ERR" >&2
+          elif [[ "$CHECK_RC" -eq 2 ]]; then
+            echo "::error::Existing GitHub Release for '${TAG_NAME}' lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+            exit 1
+          elif [[ "$CHECK_RC" -ne 10 ]]; then
             echo "::error::Failed to query existing GitHub Release for '${TAG_NAME}'."
             exit 1
           fi
@@ -325,11 +580,19 @@ jobs:
             --verify-tag \
             --title "$TAG_NAME" \
             --notes-file "$RELEASE_NOTES" 2>"$CREATE_ERR"; then
-            if EXISTING_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.html_url' 2>/dev/null)"; then
-              echo "GitHub Release for '${TAG_NAME}' already exists (${EXISTING_URL}); skipping creation."
+            RECHECK_OUT="${WORK_DIR}/release-recheck.json"
+            RECHECK_ERR="${WORK_DIR}/release-recheck.err"
+            RECHECK_RC=0
+            check_existing_release "$RECHECK_OUT" "$RECHECK_ERR" || RECHECK_RC=$?
+            if [[ "$RECHECK_RC" -eq 0 ]]; then
+              echo "GitHub Release for '${TAG_NAME}' already exists with verified evidence (${EXISTING_URL}); skipping creation."
               exit 0
             fi
             cat "$CREATE_ERR" >&2
-            echo "::error::Failed to create GitHub Release for '${TAG_NAME}'."
+            if [[ "$RECHECK_RC" -eq 2 ]]; then
+              echo "::error::Existing GitHub Release for '${TAG_NAME}' lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+            else
+              echo "::error::Failed to create GitHub Release for '${TAG_NAME}'."
+            fi
             exit 1
           fi

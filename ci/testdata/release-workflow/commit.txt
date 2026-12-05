@@ -1,0 +1,5 @@
+tree 4e0e42885b45e6556521d7dbe46a996a0199ead9
+author Fixture Signer <fixture@example.invalid> 1767323045 +0000
+committer Fixture Signer <fixture@example.invalid> 1767323045 +0000
+
+Fixture contracts-edge-0.0.1 release record

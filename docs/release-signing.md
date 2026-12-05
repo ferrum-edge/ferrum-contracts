@@ -216,15 +216,24 @@ When a signed `contracts-edge-*` tag is pushed, `.github/workflows/release.yml`
 (`Publish release`) verifies the tag fail-closed against `origin/main`'s
 `docs/allowed_signers` and `docs/revoked_signers`, runs the repository
 validation suite, and idempotently publishes the GitHub Release from
-`docs/releases/<tag>.md` with a `Release verification evidence` section
-appended. Each signed release therefore records, in its GitHub release notes:
-the release URL, tag object SHA, target commit SHA, trust-policy and
-revocation-policy commits on `origin/main`, the `git verify-tag` output
-(identifying the signer principal and fingerprint) and exit status `0`, and the
-validation/publication workflow run URL. Consumers can also verify any remote
-tag independently from a clean clone using the
-[documented test](#verify-a-downloaded-tag). A documentation change or test
-fixture is not proof of a signed Ferrum release.
+`docs/releases/<tag>.md` (rewriting repository-relative Markdown links to
+commit-pinned URLs) with a `Release verification evidence` section appended.
+Each signed release therefore records: the release id and publication timestamp
+as GitHub release metadata, and in its GitHub release notes the release URL,
+tag object SHA, target commit SHA, trust-policy and revocation-policy commits
+on `origin/main`, the `git verify-tag` output (identifying the signer principal
+and fingerprint) and exit status `0`, and the validation/publication workflow
+run URL.
+
+Because GitHub loads a `push: tags` workflow from the tagged commit, `Publish
+release` is fail-closed publication automation and an accidental-publish
+guardrail for authorized taggers, not a substitute for restricting `contracts-*`
+tag creation in ruleset `24237804` (`Immutable release tags`) if non-maintainer
+write access is ever granted (the repository is solo-maintained per `AGENTS.md`
+and sets default `GITHUB_TOKEN` permissions to `read`). GitHub releases remain
+unsigned metadata; consumers verify any remote tag independently from a clean
+clone using the [documented test](#verify-a-downloaded-tag). A documentation
+change or test fixture is not proof of a signed Ferrum release.
 
 References: [Git signing configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgsshallowedSignersFile),
 [OpenSSH allowed signers](https://man.openbsd.org/ssh-keygen#ALLOWED_SIGNERS),

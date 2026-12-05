@@ -171,8 +171,11 @@ Publication status lives outside the tagged content:
 
 - the PR body records review, hosted-validation and merge state;
 - the tracking issue records consumer adoption and follow-up work; and
-- the GitHub release notes record facts that only exist after the tag (tag SHA,
-  release id, publish timestamp, CI run ids).
+- the GitHub release records facts that only exist after the tag: release id
+  and publication timestamp as GitHub release metadata, and the release URL,
+  tag object SHA, target commit SHA, trust/revocation policy commits,
+  `git verify-tag` output, and validation/publication workflow run URL in the
+  release notes.
 
 Do not open a cleanup PR after each release to rewrite a release record or
 changelog section. If a record is wrong, correct it in the next release PR, or
@@ -236,15 +239,24 @@ signed `contracts-edge-*` tag automatically triggers
    the tagged commit and runs the full validation suite
    (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
    `python -I ci/validate.py --fetch-openapi`).
-3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md` with
+3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md`
+   (rewriting repository-relative Markdown links to commit-pinned URLs) with
    the post-tag `Release verification evidence` section appended (release URL,
    tag object SHA, target commit SHA, trust-policy and revocation-policy
    commits, `git verify-tag` output and exit status `0`, and workflow run URL),
-   requiring no manual `gh release create` step.
+   requiring no manual `gh release create` step. If a release for the tag
+   already exists, the workflow succeeds idempotently only when that release
+   is published and already records the verified tag object SHA, target commit
+   SHA, and signature verification evidence.
 
 Verify that the `Publish release` workflow run succeeds; consumers can also
 independently verify the remote tag from a clean clone using the
-[documented test](release-signing.md#verify-a-downloaded-tag).
+[documented test](release-signing.md#verify-a-downloaded-tag). Because GitHub
+loads `push: tags` workflows from the tagged commit, `Publish release` is
+fail-closed publication automation rather than a substitute for tag-creation
+access control (if non-maintainer write access is ever added beyond the solo
+maintainer in `AGENTS.md`, restrict `contracts-*` tag creation in ruleset
+`24237804`) or for independent consumer signature verification.
 
 Existing tags through `contracts-edge-0.9.19` are lightweight and unsigned.
 Preserve them; never describe them as signed or replace them to add a signature.

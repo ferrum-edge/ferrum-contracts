@@ -1,14 +1,16 @@
 """Offline tests for .github/workflows/release.yml.
 
-Validates workflow pinning, least-privilege permissions, fail-closed tag
-verification logic, and idempotent GitHub Release creation using only the
-Python standard library, git, bash, and inert fixtures. No network access,
+Validates workflow pinning, least-privilege permissions, fail-closed and
+happy-path tag verification, commit-pinned Markdown link rewriting, release
+notes assembly, and idempotent GitHub Release creation using only the Python
+standard library, git, bash, and inert public fixtures. No network access,
 key generation, private keys, or SSH agent are used.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import stat
@@ -20,7 +22,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 VALIDATE_WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
-FIXTURE = ROOT / "ci" / "testdata" / "release-signing"
+SIGNING_FIXTURE = ROOT / "ci" / "testdata" / "release-signing"
+WORKFLOW_FIXTURE = ROOT / "ci" / "testdata" / "release-workflow"
+WORKFLOW_FIXTURE_TAG = "contracts-edge-0.0.1"
+WORKFLOW_FIXTURE_TREE = "4e0e42885b45e6556521d7dbe46a996a0199ead9"
+WORKFLOW_FIXTURE_COMMIT = "44c8633226223eb9a27b55996aa18f90132c60d6"
+WORKFLOW_FIXTURE_TAG_OBJECT = "6e941ca8e4d0b6461edc51a2bcb8d8c6df075b02"
 _SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
 
 
@@ -49,6 +56,63 @@ def _find_step(job: dict, name: str) -> dict:
         if step.get("name") == name:
             return step
     raise AssertionError(f"Step {name!r} not found")
+
+
+def _populate_signed_fixture_repo(
+    repo: Path, env: dict[str, str]
+) -> tuple[str, str]:
+    """Reconstruct the inert signed contracts-edge-0.0.1 fixture repo."""
+
+    def git(*args: str, data: bytes | None = None) -> str:
+        res = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            env=env,
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+        return res.stdout.decode().strip()
+
+    git("init", "-q", "--object-format=sha1", "-b", "main")
+    (repo / "docs" / "releases").mkdir(parents=True)
+    (repo / "docs" / "allowed_signers").write_bytes(
+        (WORKFLOW_FIXTURE / "allowed_signers").read_bytes()
+    )
+    (repo / "docs" / "revoked_signers").write_bytes(
+        (WORKFLOW_FIXTURE / "revoked_signers").read_bytes()
+    )
+    (repo / "docs" / "releases" / f"{WORKFLOW_FIXTURE_TAG}.md").write_bytes(
+        (WORKFLOW_FIXTURE / "release_record.md").read_bytes()
+    )
+    git("add", ".")
+    tree_sha = git("write-tree")
+    if tree_sha != WORKFLOW_FIXTURE_TREE:
+        raise AssertionError(
+            f"Fixture tree mismatch: {tree_sha} != {WORKFLOW_FIXTURE_TREE}"
+        )
+    commit_sha = git(
+        "hash-object", "-w", "-t", "commit", "--stdin",
+        data=(WORKFLOW_FIXTURE / "commit.txt").read_bytes(),
+    )
+    if commit_sha != WORKFLOW_FIXTURE_COMMIT:
+        raise AssertionError(
+            f"Fixture commit mismatch: {commit_sha} != {WORKFLOW_FIXTURE_COMMIT}"
+        )
+    tag_sha = git(
+        "hash-object", "-w", "-t", "tag", "--stdin",
+        data=(WORKFLOW_FIXTURE / "tag.txt").read_bytes(),
+    )
+    if tag_sha != WORKFLOW_FIXTURE_TAG_OBJECT:
+        raise AssertionError(
+            f"Fixture tag mismatch: {tag_sha} != {WORKFLOW_FIXTURE_TAG_OBJECT}"
+        )
+    git("update-ref", "refs/heads/main", commit_sha)
+    git("update-ref", "refs/remotes/origin/main", commit_sha)
+    git("update-ref", f"refs/tags/{WORKFLOW_FIXTURE_TAG}", tag_sha)
+    git("checkout", "-q", "--detach", commit_sha)
+    return commit_sha, tag_sha
 
 
 class ReleaseWorkflowPolicyTests(unittest.TestCase):
@@ -147,6 +211,17 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn("gh release create", create_step["run"])
         self.assertIn("--verify-tag", create_step["run"])
         self.assertIn("--notes-file", create_step["run"])
+        self.assertEqual(
+            create_step["env"].get("TAG_OBJECT"), "${{ steps.verify.outputs.tag_object }}"
+        )
+        self.assertEqual(
+            create_step["env"].get("TAG_COMMIT"), "${{ steps.verify.outputs.tag_commit }}"
+        )
+
+    def test_ferrum_policy_does_not_trust_workflow_fixture_key(self) -> None:
+        fixture_key = (WORKFLOW_FIXTURE / "signer.pub").read_text(encoding="utf-8").split()[1]
+        repo_policy = (ROOT / "docs" / "allowed_signers").read_text(encoding="utf-8")
+        self.assertNotIn(fixture_key, repo_policy)
 
 
 class ReleaseVerificationStepTests(unittest.TestCase):
@@ -190,21 +265,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             "GITHUB_OUTPUT": str(self.github_output),
         }
 
-        self.git("init", "-q", "-b", "main")
-        (self.repo / "docs" / "releases").mkdir(parents=True)
-        (self.repo / "docs" / "allowed_signers").write_bytes(
-            (ROOT / "docs" / "allowed_signers").read_bytes()
+        self.main_commit, self.tag_object = _populate_signed_fixture_repo(
+            self.repo, self.base_env
         )
-        (self.repo / "docs" / "revoked_signers").write_bytes(
-            (ROOT / "docs" / "revoked_signers").read_bytes()
-        )
-        (self.repo / "docs" / "releases" / "contracts-edge-1.0.2.md").write_text(
-            "# contracts-edge-1.0.2 release record\n", encoding="utf-8"
-        )
-        self.git("add", ".")
-        self.git("commit", "-q", "-m", "Initial commit")
-        self.main_commit = self.git("rev-parse", "HEAD")
-        self.git("update-ref", "refs/remotes/origin/main", self.main_commit)
 
     def git(self, *args: str, data: bytes | None = None) -> str:
         result = subprocess.run(
@@ -221,12 +284,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def run_verify(
         self,
         *,
-        tag: str = "contracts-edge-1.0.2",
+        tag: str = WORKFLOW_FIXTURE_TAG,
         ref_type: str = "tag",
         ref: str | None = None,
         sha: str | None = None,
         script: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        self.github_output.write_text("", encoding="utf-8")
         env = dict(self.base_env)
         env["GITHUB_REF_TYPE"] = ref_type
         env["GITHUB_REF_NAME"] = tag
@@ -240,6 +304,110 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             text=True,
         )
+
+    def test_valid_signed_tag_passes_both_steps_and_assembles_notes(self) -> None:
+        res1 = self.run_verify(script=self.verify_script)
+        self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
+        self.assertIn('Good "git" signature for fixture@example.invalid', res1.stdout)
+
+        res2 = self.run_verify(script=self.publish_verify_script)
+        self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+        self.assertIn('Good "git" signature for fixture@example.invalid', res2.stdout)
+
+        outputs = dict(
+            line.split("=", 1)
+            for line in self.github_output.read_text(encoding="utf-8").splitlines()
+            if line
+        )
+        self.assertEqual(outputs["tag_name"], WORKFLOW_FIXTURE_TAG)
+        self.assertEqual(outputs["tag_object"], WORKFLOW_FIXTURE_TAG_OBJECT)
+        self.assertEqual(outputs["tag_commit"], WORKFLOW_FIXTURE_COMMIT)
+
+        notes_path = Path(outputs["notes_file"])
+        self.assertTrue(notes_path.is_file())
+        notes = notes_path.read_text(encoding="utf-8")
+        blob_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+        # Relative links rewritten to commit-pinned URLs.
+        self.assertIn(f"[release-signing.md]({blob_prefix}/docs/release-signing.md)", notes)
+        self.assertIn(
+            f"[stability]({blob_prefix}/docs/versioning.md#stability-promise-for-contracts-edge-1)",
+            notes,
+        )
+        self.assertIn(
+            f"[previous]({blob_prefix}/docs/releases/contracts-edge-0.0.0.md)",
+            notes,
+        )
+        self.assertIn(
+            f"[ref-doc]: {blob_prefix}/docs/release-process.md#tagging",
+            notes,
+        )
+        # External links, in-page anchors, inline code, and fenced code untouched.
+        self.assertIn("[external](https://example.invalid/docs)", notes)
+        self.assertIn("[anchor](#details)", notes)
+        self.assertIn("`[ignored](../release-signing.md)`", notes)
+        self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
+        # Appended verification evidence.
+        self.assertIn("## Release verification evidence", notes)
+        self.assertIn(
+            f"- Release URL: https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}",
+            notes,
+        )
+        self.assertIn(f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`", notes)
+        self.assertIn(f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`", notes)
+        self.assertIn(
+            f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+            notes,
+        )
+        self.assertIn(
+            f"- Revocation-policy commit (`docs/revoked_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+            notes,
+        )
+        self.assertIn(
+            f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+            notes,
+        )
+        self.assertIn(
+            "- Validation and publication workflow run: https://github.com/ferrum-edge/ferrum-contracts/actions/runs/12345",
+            notes,
+        )
+        self.assertIn('Good "git" signature for fixture@example.invalid', notes)
+
+    def test_revoked_key_on_origin_main_fails_both_steps(self) -> None:
+        # Advance origin/main with a revocation commit while keeping the tagged
+        # commit (whose own revoked_signers is empty) checked out as an ancestor.
+        self.git("checkout", "-q", "main")
+        signer_pub = (WORKFLOW_FIXTURE / "signer.pub").read_text(encoding="utf-8")
+        (self.repo / "docs" / "revoked_signers").write_text(signer_pub, encoding="utf-8")
+        self.git("add", "docs/revoked_signers")
+        self.git("commit", "-q", "-m", "Revoke fixture signing key")
+        revoked_main = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/main", revoked_main)
+        self.git("checkout", "-q", "--detach", self.main_commit)
+
+        for script in (self.verify_script, self.publish_verify_script):
+            res = self.run_verify(script=script)
+            self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_missing_empty_or_symlink_working_tree_release_record_fails(self) -> None:
+        record = self.repo / "docs" / "releases" / f"{WORKFLOW_FIXTURE_TAG}.md"
+        original = record.read_bytes()
+        for mode in ("missing", "empty", "symlink"):
+            with self.subTest(mode=mode):
+                if record.exists() or record.is_symlink():
+                    record.unlink()
+                if mode == "empty":
+                    record.write_bytes(b"")
+                elif mode == "symlink":
+                    record.symlink_to("../release-signing.md")
+                for script in (self.verify_script, self.publish_verify_script):
+                    res = self.run_verify(script=script)
+                    self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertIn("missing, empty, or a symlink", res.stdout + res.stderr)
+                if record.exists() or record.is_symlink():
+                    record.unlink()
+                record.write_bytes(original)
 
     def test_rejects_non_tag_ref_and_ref_mismatch(self) -> None:
         res = self.run_verify(ref_type="branch", ref="refs/heads/main")
@@ -268,23 +436,23 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def test_rejects_lightweight_tag(self) -> None:
         self.git("tag", "contracts-edge-1.0.2", self.main_commit)
         for script in (self.verify_script, self.publish_verify_script):
-            res = self.run_verify(script=script)
+            res = self.run_verify(tag="contracts-edge-1.0.2", script=script)
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("not an annotated tag", res.stdout + res.stderr)
 
     def test_rejects_unsigned_annotated_tag(self) -> None:
         self.git("tag", "-a", "contracts-edge-1.0.2", self.main_commit, "-m", "Unsigned")
         for script in (self.verify_script, self.publish_verify_script):
-            res = self.run_verify(script=script)
+            res = self.run_verify(tag="contracts-edge-1.0.2", script=script)
             self.assertNotEqual(res.returncode, 0)
 
     def test_rejects_transplanted_signed_tag_under_wrong_name(self) -> None:
         tag_oid = self.git(
             "hash-object", "-w", "-t", "tag", "--stdin",
-            data=(FIXTURE / "tag.txt").read_bytes(),
+            data=(SIGNING_FIXTURE / "tag.txt").read_bytes(),
         )
         self.git("update-ref", "refs/tags/contracts-edge-1.0.2", tag_oid)
-        res = self.run_verify()
+        res = self.run_verify(tag="contracts-edge-1.0.2")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("Signed tag object names 'v4.4.1'", res.stdout + res.stderr)
 
@@ -303,6 +471,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertIn("not reachable from origin/main", res.stdout + res.stderr)
 
     def test_rejects_empty_allowed_signers_on_origin_main(self) -> None:
+        self.git("checkout", "-q", "main")
         (self.repo / "docs" / "allowed_signers").write_text(
             "# comments only\n\n", encoding="utf-8"
         )
@@ -310,13 +479,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "Empty signers")
         new_main = self.git("rev-parse", "HEAD")
         self.git("update-ref", "refs/remotes/origin/main", new_main)
-        self.git("tag", "-a", "contracts-edge-1.0.2", new_main, "-m", "Tagged")
+        self.git("checkout", "-q", "--detach", self.main_commit)
 
-        res = self.run_verify(sha=new_main)
+        res = self.run_verify()
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("contains no authorized signers", res.stdout + res.stderr)
 
     def test_rejects_symlink_trust_policy_on_origin_main(self) -> None:
+        self.git("checkout", "-q", "main")
         allowed = self.repo / "docs" / "allowed_signers"
         allowed.unlink()
         allowed.symlink_to("revoked_signers")
@@ -324,9 +494,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "Symlink allowed_signers")
         new_main = self.git("rev-parse", "HEAD")
         self.git("update-ref", "refs/remotes/origin/main", new_main)
-        self.git("tag", "-a", "contracts-edge-1.0.2", new_main, "-m", "Tagged")
+        self.git("checkout", "-q", "--detach", self.main_commit)
 
-        res = self.run_verify(sha=new_main)
+        res = self.run_verify()
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("must be a regular file", res.stdout + res.stderr)
 
@@ -335,6 +505,10 @@ class ReleasePublishStepTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         release = _load_workflow(RELEASE_WORKFLOW)
+        cls.publish_verify_script = _find_step(
+            release["jobs"]["publish-release"],
+            "Verify signed tag and assemble release notes",
+        )["run"]
         cls.create_script = _find_step(
             release["jobs"]["publish-release"], "Create GitHub Release"
         )["run"]
@@ -347,8 +521,15 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.bin_dir.mkdir()
         self.runner_temp = self.root / "runner_temp"
         self.runner_temp.mkdir()
-        self.notes_file = self.runner_temp / "release-notes-contracts-edge-1.0.2.md"
-        self.notes_file.write_text("# contracts-edge-1.0.2\n", encoding="utf-8")
+        self.notes_file = self.runner_temp / f"release-notes-{WORKFLOW_FIXTURE_TAG}.md"
+        self.verified_body = (
+            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
+            "## Release verification evidence\n\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            '```text\nGood "git" signature for fixture@example.invalid with ED25519 key SHA256:test\n```\n'
+        )
+        self.notes_file.write_text(self.verified_body, encoding="utf-8")
         self.log_file = self.root / "gh.log"
 
     def _install_fake_gh(self, body: str) -> None:
@@ -356,13 +537,22 @@ class ReleasePublishStepTests(unittest.TestCase):
         gh_path.write_text("#!/usr/bin/env bash\nset -euo pipefail\n" + body, encoding="utf-8")
         gh_path.chmod(gh_path.stat().st_mode | stat.S_IXUSR)
 
-    def _run_create(self, *, notes_file: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def _run_create(
+        self,
+        *,
+        tag: str = WORKFLOW_FIXTURE_TAG,
+        tag_object: str = WORKFLOW_FIXTURE_TAG_OBJECT,
+        tag_commit: str = WORKFLOW_FIXTURE_COMMIT,
+        notes_file: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": str(self.bin_dir) + os.pathsep + os.defpath + os.pathsep + os.environ.get("PATH", ""),
             "LANG": "C",
             "GH_TOKEN": "test-token",
             "GITHUB_REPOSITORY": "ferrum-edge/ferrum-contracts",
-            "TAG_NAME": "contracts-edge-1.0.2",
+            "TAG_NAME": tag,
+            "TAG_OBJECT": tag_object,
+            "TAG_COMMIT": tag_commit,
             "RELEASE_NOTES": str(self.notes_file if notes_file is None else notes_file),
             "RUNNER_TEMP": str(self.runner_temp),
             "GH_LOG": str(self.log_file),
@@ -376,11 +566,27 @@ class ReleasePublishStepTests(unittest.TestCase):
             text=True,
         )
 
-    def test_skips_when_release_already_exists(self) -> None:
+    def _write_release_json(self, body: str, *, draft: bool = False) -> Path:
+        payload_path = self.root / "existing_release.json"
+        payload_path.write_text(
+            json.dumps(
+                {
+                    "tag_name": WORKFLOW_FIXTURE_TAG,
+                    "draft": draft,
+                    "html_url": f"https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}",
+                    "body": body,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return payload_path
+
+    def test_skips_when_existing_release_has_verified_evidence(self) -> None:
+        payload = self._write_release_json(self.verified_body)
         self._install_fake_gh(
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
             'if [[ "$1" == "api" ]]; then\n'
-            '  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-1.0.2"\n'
+            f'  cat "{payload}"\n'
             '  exit 0\n'
             'fi\n'
             'echo "unexpected call: $*" >&2\n'
@@ -388,10 +594,40 @@ class ReleasePublishStepTests(unittest.TestCase):
         )
         res = self._run_create()
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("already exists", res.stdout)
+        self.assertIn("already exists with verified evidence", res.stdout)
         log = self.log_file.read_text(encoding="utf-8")
-        self.assertIn("api repos/ferrum-edge/ferrum-contracts/releases/tags/contracts-edge-1.0.2", log)
+        self.assertIn(f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}", log)
         self.assertNotIn("release create", log)
+
+    def test_fails_when_existing_release_lacks_verification_evidence(self) -> None:
+        payload = self._write_release_json("# Unverified manual release notes\n")
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" ]]; then\n'
+            f'  cat "{payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        res = self._run_create()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+        self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
+    def test_fails_when_existing_release_has_wrong_tag_object_sha(self) -> None:
+        wrong_body = self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40)
+        payload = self._write_release_json(wrong_body)
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" ]]; then\n'
+            f'  cat "{payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        res = self._run_create()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
 
     def test_creates_release_when_api_returns_404(self) -> None:
         self._install_fake_gh(
@@ -401,7 +637,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             '  exit 1\n'
             'fi\n'
             'if [[ "$1" == "release" && "$2" == "create" ]]; then\n'
-            '  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-1.0.2"\n'
+            f'  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}"\n'
             '  exit 0\n'
             'fi\n'
             'exit 99\n'
@@ -410,8 +646,8 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         log = self.log_file.read_text(encoding="utf-8")
         self.assertIn(
-            f"release create contracts-edge-1.0.2 --repo ferrum-edge/ferrum-contracts "
-            f"--verify-tag --title contracts-edge-1.0.2 --notes-file {self.notes_file}",
+            f"release create {WORKFLOW_FIXTURE_TAG} --repo ferrum-edge/ferrum-contracts "
+            f"--verify-tag --title {WORKFLOW_FIXTURE_TAG} --notes-file {self.notes_file}",
             log,
         )
 
@@ -426,8 +662,9 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertIn("Failed to query existing GitHub Release", res.stdout + res.stderr)
         self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
-    def test_handles_concurrent_creation_race_idempotently(self) -> None:
+    def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
         state_file = self.root / "api_calls"
+        payload = self._write_release_json(self.verified_body)
         self._install_fake_gh(
             f'STATE="{state_file}"\n'
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
@@ -437,7 +674,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             '    echo "gh: Not Found (HTTP 404)" >&2\n'
             '    exit 1\n'
             '  fi\n'
-            '  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-1.0.2"\n'
+            f'  cat "{payload}"\n'
             '  exit 0\n'
             'fi\n'
             'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
@@ -445,7 +682,29 @@ class ReleasePublishStepTests(unittest.TestCase):
         )
         res = self._run_create()
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("already exists", res.stdout)
+        self.assertIn("already exists with verified evidence", res.stdout)
+
+    def test_fails_on_concurrent_creation_race_without_verified_evidence(self) -> None:
+        state_file = self.root / "api_calls"
+        payload = self._write_release_json("# Unverified race release\n")
+        self._install_fake_gh(
+            f'STATE="{state_file}"\n'
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" ]]; then\n'
+            '  if [[ ! -f "$STATE" ]]; then\n'
+            '    touch "$STATE"\n'
+            '    echo "gh: Not Found (HTTP 404)" >&2\n'
+            '    exit 1\n'
+            '  fi\n'
+            f'  cat "{payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
+            'exit 1\n'
+        )
+        res = self._run_create()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
 
     def test_fails_when_release_create_fails_and_release_does_not_exist(self) -> None:
         self._install_fake_gh(
@@ -466,6 +725,96 @@ class ReleasePublishStepTests(unittest.TestCase):
         res = self._run_create(notes_file=missing)
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("missing or empty", res.stdout + res.stderr)
+
+    def test_assembled_notes_flow_end_to_end_through_create_and_idempotent_rerun(self) -> None:
+        repo = self.root / "e2e-repo"
+        repo.mkdir()
+        gh_output = self.root / "e2e_github_output"
+        gh_output.write_text("", encoding="utf-8")
+        verify_env = {
+            "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+            "LANG": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+            "RUNNER_TEMP": str(self.runner_temp),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_REPOSITORY": "ferrum-edge/ferrum-contracts",
+            "GITHUB_RUN_ID": "54321",
+            "GITHUB_OUTPUT": str(gh_output),
+            "GITHUB_REF_TYPE": "tag",
+            "GITHUB_REF_NAME": WORKFLOW_FIXTURE_TAG,
+            "GITHUB_REF": f"refs/tags/{WORKFLOW_FIXTURE_TAG}",
+            "GITHUB_SHA": WORKFLOW_FIXTURE_COMMIT,
+        }
+        _populate_signed_fixture_repo(repo, verify_env)
+
+        verify_res = subprocess.run(
+            ["bash", "-c", self.publish_verify_script],
+            cwd=repo,
+            env=verify_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.assertEqual(verify_res.returncode, 0, verify_res.stdout + verify_res.stderr)
+        outputs = dict(
+            line.split("=", 1)
+            for line in gh_output.read_text(encoding="utf-8").splitlines()
+            if line
+        )
+        published_notes = Path(outputs["notes_file"]).read_text(encoding="utf-8")
+        captured_json = self.root / "captured_release.json"
+
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" ]]; then\n'
+            f'  if [[ -f "{captured_json}" ]]; then\n'
+            f'    cat "{captured_json}"\n'
+            '    exit 0\n'
+            '  fi\n'
+            '  echo "gh: Not Found (HTTP 404)" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'if [[ "$1" == "release" && "$2" == "create" ]]; then\n'
+            '  notes_arg=""\n'
+            '  while [[ $# -gt 0 ]]; do\n'
+            '    if [[ "$1" == "--notes-file" ]]; then notes_arg="$2"; shift 2; continue; fi\n'
+            '    shift\n'
+            '  done\n'
+            f'  NOTES_ARG="$notes_arg" OUT_JSON="{captured_json}" python3 -I - <<\'PY\'\n'
+            'import json, os\n'
+            'body = open(os.environ["NOTES_ARG"], encoding="utf-8").read()\n'
+            'json.dump({"tag_name": "contracts-edge-0.0.1", "draft": False, "html_url": "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-0.0.1", "body": body}, open(os.environ["OUT_JSON"], "w", encoding="utf-8"))\n'
+            'PY\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+
+        # First run creates the release from the assembled notes.
+        create_res = self._run_create(
+            tag=outputs["tag_name"],
+            tag_object=outputs["tag_object"],
+            tag_commit=outputs["tag_commit"],
+            notes_file=Path(outputs["notes_file"]),
+        )
+        self.assertEqual(create_res.returncode, 0, create_res.stdout + create_res.stderr)
+        self.assertEqual(
+            json.loads(captured_json.read_text(encoding="utf-8"))["body"],
+            published_notes,
+        )
+
+        # Re-assemble notes and re-run create: must skip idempotently with verified evidence.
+        Path(outputs["notes_file"]).write_text(published_notes, encoding="utf-8")
+        rerun_res = self._run_create(
+            tag=outputs["tag_name"],
+            tag_object=outputs["tag_object"],
+            tag_commit=outputs["tag_commit"],
+            notes_file=Path(outputs["notes_file"]),
+        )
+        self.assertEqual(rerun_res.returncode, 0, rerun_res.stdout + rerun_res.stderr)
+        self.assertIn("already exists with verified evidence", rerun_res.stdout)
 
 
 if __name__ == "__main__":
