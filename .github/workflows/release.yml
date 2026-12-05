@@ -177,6 +177,7 @@ jobs:
     concurrency:
       group: publish-contracts-release
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:
@@ -320,6 +321,7 @@ jobs:
           import os
           import posixpath
           import re
+          import string
           import sys
 
           # Strict, fail-closed release-record link rewriter (mirrors
@@ -350,6 +352,7 @@ jobs:
               r"^[ ]*\|?[ ]*:?-{1,}:?[ ]*(?:\|[ ]*:?-{1,}:?[ ]*)*\|?[ ]*$"
           )
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
+          ASCII_PUNCT = set(string.punctuation)
           notes_rel_path = os.environ["NOTES_REL_PATH"]
 
 
@@ -409,7 +412,7 @@ jobs:
               n = len(line)
               while i < n:
                   ch = line[i]
-                  if ch == "\\" and i + 1 < n:
+                  if ch == "\\" and i + 1 < n and line[i + 1] in ASCII_PUNCT:
                       out.append(line[i : i + 2])
                       i += 2
                       continue
@@ -440,7 +443,7 @@ jobs:
                   if ch == "[":
                       j = i + 1
                       while j < n and line[j] != "]":
-                          if line[j] == "\\" and j + 1 < n:
+                          if line[j] == "\\" and j + 1 < n and line[j + 1] in ASCII_PUNCT:
                               j += 2
                               continue
                           if line[j] == "`":

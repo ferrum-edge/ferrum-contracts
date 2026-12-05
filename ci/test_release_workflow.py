@@ -14,6 +14,7 @@ import json
 import os
 import re
 import stat
+import string
 import subprocess
 import tempfile
 import unittest
@@ -161,6 +162,7 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             {
                 "group": "publish-contracts-release",
                 "cancel-in-progress": False,
+                "queue": "max",
             },
         )
         self.assertNotIn("env", verify_job)
@@ -471,7 +473,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     plain: list[str] = []
                     i = 0
                     while i < len(line):
-                        if line[i] == "\\" and i + 1 < len(line):
+                        if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
                             plain.append(line[i : i + 2])
                             i += 2
                             continue
@@ -597,6 +599,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("bare_url_with_link_syntax", "Visit https://example.invalid/[guide](../release-signing.md)\n"),
             ("bare_url_after_colon_with_link_syntax", "URL:https://example.invalid/[guide](../release-signing.md)\n"),
             ("bare_url_with_nbsp_and_link_syntax", "Visit https://example.invalid/\u00a0[guide](../release-signing.md)\n"),
+            ("backslash_prefixed_bare_url_with_link_syntax", "\\https://example.invalid/[guide](../release-process.md)\n"),
+            ("backslash_prefixed_www_with_link_syntax", "\\www.example.invalid/[guide](../release-process.md)\n"),
             ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
@@ -1095,7 +1099,21 @@ class ReleasePublishStepTests(unittest.TestCase):
 
     def test_out_of_order_publication_does_not_move_latest_backwards(self) -> None:
         state_file = self.root / "published_releases.json"
-        state_file.write_text(json.dumps([[]]), encoding="utf-8")
+        # Seed page 1 with higher-version draft and prerelease entries, which must be
+        # excluded from Latest comparisons, and append newly created stable releases onto
+        # page 2 so multi-page pagination is exercised.
+        state_file.write_text(
+            json.dumps(
+                [
+                    [
+                        {"tag_name": "contracts-edge-9.9.9", "draft": True, "prerelease": False},
+                        {"tag_name": "contracts-edge-9.9.8", "draft": False, "prerelease": True},
+                    ],
+                    [],
+                ]
+            ),
+            encoding="utf-8",
+        )
         self._install_fake_gh(
             f'STATE="{state_file}"\n'
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
@@ -1112,7 +1130,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             '  STATE="$STATE" TAG="$tag" python3 -I - <<\'PY\'\n'
             'import json, os\n'
             'pages = json.load(open(os.environ["STATE"], encoding="utf-8"))\n'
-            'pages[0].append({"tag_name": os.environ["TAG"], "draft": False, "prerelease": False})\n'
+            'pages[1].append({"tag_name": os.environ["TAG"], "draft": False, "prerelease": False})\n'
             'json.dump(pages, open(os.environ["STATE"], "w", encoding="utf-8"))\n'
             'PY\n'
             '  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/${tag}"\n'
@@ -1120,14 +1138,18 @@ class ReleasePublishStepTests(unittest.TestCase):
             'fi\n'
             'exit 99\n'
         )
-        # Publish 1.0.2 first -> becomes Latest (--latest).
-        # Publish 1.0.1 and 1.0.1-r2 after 1.0.2 -> must pass --latest=false.
-        # Publish 1.0.2-r2 after 1.0.2 -> higher revision, becomes Latest (--latest).
+        # 1.0.2 published first -> ignores higher draft/prerelease -> --latest.
+        # 1.0.1 and 1.0.1-r2 published after 1.0.2 (on page 2) -> --latest=false.
+        # 1.0.2-r9 published after 1.0.2 -> higher revision -> --latest.
+        # 1.0.2-r10 published after 1.0.2-r9 -> numeric 10 > 9 -> --latest.
+        # 1.0.2-r8 published after 1.0.2-r10 -> numeric 8 < 10 -> --latest=false.
         sequence = (
             ("contracts-edge-1.0.2", "--latest"),
             ("contracts-edge-1.0.1", "--latest=false"),
             ("contracts-edge-1.0.1-r2", "--latest=false"),
-            ("contracts-edge-1.0.2-r2", "--latest"),
+            ("contracts-edge-1.0.2-r9", "--latest"),
+            ("contracts-edge-1.0.2-r10", "--latest"),
+            ("contracts-edge-1.0.2-r8", "--latest=false"),
         )
         for tag, expected_flag in sequence:
             with self.subTest(tag=tag):
