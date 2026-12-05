@@ -519,7 +519,10 @@ jobs:
 
 
           def rewrite_target(target: str, lineno: int) -> str:
-              if not target or any(ch in target for ch in " \t\r\n\"'<>()\\`"):
+              if not target or any(
+                  ch in " \t\r\n\"'<>()\\`" or ord(ch) < 0x20 or ord(ch) == 0x7F
+                  for ch in target
+              ):
                   fail(lineno, f"unsupported inline link target syntax: {target!r}")
               if target.startswith("//"):
                   validate_authority_url(target, lineno)
@@ -693,6 +696,8 @@ jobs:
               )
           if raw_text.startswith("\ufeff"):
               fail(1, "UTF-8 BOM is not supported in release records")
+          if any((ord(ch) < 0x20 and ch not in "\n\r\t") or ord(ch) == 0x7F for ch in raw_text):
+              fail(1, "ASCII control characters (including NUL) are not supported in release records")
           if not raw_text.strip():
               fail(1, "release record must not be empty")
           if "\r" in raw_text.replace("\r\n", "\n"):

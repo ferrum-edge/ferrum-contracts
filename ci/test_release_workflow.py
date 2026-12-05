@@ -575,7 +575,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
         fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
-        list_open_re = re.compile(r"^([ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]+)")
+        list_open_re = re.compile(r"^([ ]{0,3})([-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
         heading_re = re.compile(
             r"^[ ]{0,3}##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
         )
@@ -621,9 +621,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             effective = line
             lm = list_open_re.match(line)
             if lm and list_content_indent == 0:
-                list_content_indent = len(lm.group(1))
+                lead, marker, ws = lm.group(1), lm.group(2), lm.group(3) or ""
+                after = line[lm.end() :]
+                # Per CommonMark §5.2, an empty list item or 5+ spaces after the marker
+                # sets continuation indent to W + 1.
+                pad = 1 if (after.strip(" \t") == "" or len(ws) >= 5) else len(ws)
+                list_content_indent = len(lead) + len(marker) + pad
                 container_indent = list_content_indent
-                effective = line[lm.end() :]
+                effective = line[list_content_indent:] if len(line) >= list_content_indent else ""
             elif list_content_indent > 0 and lead_spaces >= list_content_indent:
                 container_indent = list_content_indent
                 effective = line[list_content_indent:]
@@ -687,6 +692,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "- Example\n"
                 "  ## [contracts-edge-9.9.3]\n"
                 "- ## [contracts-edge-9.9.2]\n"
+                "-\n"
+                "  ## [contracts-edge-9.9.1]\n"
+                "-     indented code start\n"
+                "  ## [contracts-edge-9.9.0]\n"
                 "## [contracts-edge-1.0.8]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
@@ -1076,6 +1085,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("backslash_prefixed_www_with_link_syntax", "\\www.example.invalid/[guide](../release-process.md)\n"),
             ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
+            ("nul_in_link_target", "See [guide](../release-signing.md\x00).\n"),
+            ("bel_control_in_link_target", "See [guide](../release-signing.md\x07).\n"),
+            ("del_control_in_link_target", "See [guide](../release-signing.md\x7f).\n"),
             ("utf8_bom_before_fence", "\ufeff~~~text\n[fenced](../release-signing.md)\n"),
             ("scheme_without_authority_https", "See [notes](https:release.md).\n"),
             ("scheme_single_slash_https", "See [docs](https:/docs/release-signing.md).\n"),
