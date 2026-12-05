@@ -639,6 +639,44 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertIn("    [indented](../release-signing.md)\n", out15)
         self.assertIn(f"[after-hr]: {blob_prefix}/docs/release-signing.md\n", out15)
 
+        # 16. Sibling ordered-list items stay separate and 01. starts an ordered list.
+        out16 = run_rewriter(
+            "1. Item with unmatched ` backtick\n"
+            "2. See [sibling](../release-signing.md) and `code`\n"
+            "\n"
+            "Paragraph with unmatched ` backtick\n"
+            "01. See [zero-one](../release-signing.md) and `code`\n"
+        )
+        self.assertIn(
+            f"2. See [sibling]({blob_prefix}/docs/release-signing.md) and `code`\n",
+            out16,
+        )
+        self.assertIn(
+            f"01. See [zero-one]({blob_prefix}/docs/release-signing.md) and `code`\n",
+            out16,
+        )
+
+        # 17. Five spaces after a list marker starts an indented code block (CommonMark 5.2 rule 2).
+        out17 = run_rewriter("-     [literal](../release-signing.md)\n")
+        self.assertEqual(out17, "-     [literal](../release-signing.md)\n")
+
+        # 18. Wrapped reference destination indented four spaces is pinned (CommonMark example 193).
+        out18 = run_rewriter("[guide]:\n    ../release-signing.md\n")
+        self.assertEqual(
+            out18,
+            f"[guide]:\n    {blob_prefix}/docs/release-signing.md\n",
+        )
+
+        # 19. Linked image pins both inner image src (raw) and outer link href (blob).
+        raw_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/raw/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+        out19 = run_rewriter("[![Diagram](../diagram.png)](../release-signing.md)\n")
+        self.assertEqual(
+            out19,
+            f"[![Diagram]({raw_prefix}/docs/diagram.png)]({blob_prefix}/docs/release-signing.md)\n",
+        )
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.

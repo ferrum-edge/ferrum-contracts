@@ -373,7 +373,7 @@ jobs:
 
 
           def match_containers(
-              stripped: str, containers: list[tuple[str, int]]
+              stripped: str, containers: list[tuple[str, int, str]]
           ) -> tuple[int, int, str]:
               """Match active containers outermost-to-innermost.
 
@@ -382,7 +382,7 @@ jobs:
               cur_col = 0
               rest = stripped
               matched = 0
-              for kind, req in containers:
+              for kind, req, _ in containers:
                   if kind == "list":
                       if rest.strip() == "":
                           matched += 1
@@ -406,11 +406,16 @@ jobs:
 
 
           def parse_new_containers(
-              rest: str, cur_col: int, *, interrupting_paragraph: bool
-          ) -> tuple[list[tuple[str, int]], int, str]:
+              rest: str,
+              cur_col: int,
+              *,
+              interrupting_paragraph: bool,
+              sibling_list_delim: str | None = None,
+          ) -> tuple[list[tuple[str, int, str]], int, str]:
               """Consume any new nested quote/list markers starting a block."""
-              added: list[tuple[str, int]] = []
+              added: list[tuple[str, int, str]] = []
               in_para = interrupting_paragraph
+              sib_delim = sibling_list_delim
               while True:
                   sp, idx = leading_columns(rest, cur_col)
                   if sp > 3:
@@ -420,35 +425,53 @@ jobs:
                       break
                   qm = QUOTE_MARKER_RE.match(after_sp)
                   if qm:
-                      added.append(("quote", 0))
+                      added.append(("quote", 0, ">"))
                       cur_col = cur_col + sp + len(qm.group(0))
                       rest = after_sp[len(qm.group(0)) :]
                       in_para = False
+                      sib_delim = None
                       continue
                   lm = LIST_MARKER_RE.match(after_sp)
                   if lm:
+                      delim = lm.group(1) or lm.group(3)
+                      ord_digits = lm.group(2)
+                      ws_part = lm.group(4) or ""
+                      marker_tok = lm.group(1) or (ord_digits + lm.group(3))
                       after_marker = after_sp[len(lm.group(0)) :]
-                      if in_para:
-                          # CommonMark 5.2: empty list items and ordered lists not
-                          # starting at 1 cannot interrupt a paragraph.
+                      is_sibling = sib_delim is not None and delim == sib_delim
+                      if in_para and not is_sibling:
+                          # CommonMark 5.2: empty list items and new ordered lists
+                          # whose start number != 1 cannot interrupt a paragraph.
                           if after_marker.strip() == "":
                               break
-                          ord_digits = lm.group(2)
-                          if ord_digits is not None and ord_digits != "1":
+                          if ord_digits is not None and int(ord_digits) != 1:
                               break
-                      marker_w = len(lm.group(0).expandtabs(4))
-                      if not lm.group(4):
-                          marker_w += 1
-                      added.append(("list", sp + marker_w))
+                      ws_cols, _ = leading_columns(ws_part, cur_col + sp + len(marker_tok))
+                      if after_marker.strip() == "":
+                          # Empty list item: 1 column padding after marker.
+                          marker_w = len(marker_tok) + 1
+                          rest = after_marker
+                      elif ws_cols >= 5:
+                          # CommonMark 5.2 rule 2: 5+ spaces after marker means
+                          # 1 column padding and indented code starting the item.
+                          marker_w = len(marker_tok) + 1
+                          _, _, rem_ws = consume_columns(
+                              ws_part, 1, cur_col + sp + len(marker_tok)
+                          )
+                          rest = rem_ws + after_marker
+                      else:
+                          marker_w = len(marker_tok) + ws_cols
+                          rest = after_marker
+                      added.append(("list", sp + marker_w, delim))
                       cur_col = cur_col + sp + marker_w
-                      rest = after_marker
                       in_para = False
+                      sib_delim = None
                       continue
                   break
               return added, cur_col, rest
 
 
-          def rewrite_target(raw_target: str) -> str:
+          def rewrite_target(raw_target: str, *, is_image: bool = False) -> str:
               wrapped = raw_target.startswith("<") and raw_target.endswith(">")
               target = raw_target[1:-1] if wrapped else raw_target
               if (
@@ -474,6 +497,8 @@ jobs:
                   return raw_target
               if resolved in ("", "."):
                   rewritten = f"{base_url}/tree/{tag_commit}{suffix}"
+              elif is_image and not os.path.isdir(resolved):
+                  rewritten = f"{base_url}/raw/{tag_commit}/{resolved}{suffix}"
               else:
                   kind = "tree" if os.path.isdir(resolved) else "blob"
                   rewritten = f"{base_url}/{kind}/{tag_commit}/{resolved}{suffix}"
@@ -557,8 +582,11 @@ jobs:
                                               break
                                       rest += 1
                                   if rest < n and chunk[rest] == ")":
-                                      out.append(chunk[i:k])
-                                      out.append(rewrite_target(raw_target))
+                                      is_img = bool(out and out[-1] == "!")
+                                      out.append("[")
+                                      out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
+                                      out.append(chunk[j - 1 : k])
+                                      out.append(rewrite_target(raw_target, is_image=is_img))
                                       out.append(chunk[end_t + 1 : rest + 1])
                                       i = rest + 1
                                       continue
@@ -593,8 +621,11 @@ jobs:
                                           break
                                   rest += 1
                               if raw_target and rest < n and chunk[rest] == ")":
-                                  out.append(chunk[i:t_start])
-                                  out.append(rewrite_target(raw_target))
+                                  is_img = bool(out and out[-1] == "!")
+                                  out.append("[")
+                                  out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
+                                  out.append(chunk[j - 1 : t_start])
+                                  out.append(rewrite_target(raw_target, is_image=is_img))
                                   out.append(chunk[k : rest + 1])
                                   i = rest + 1
                                   continue
@@ -608,13 +639,13 @@ jobs:
 
           result: list[str] = []
           plain_buf: list[tuple[str, str]] = []
-          containers: list[tuple[str, int]] = []
+          containers: list[tuple[str, int, str]] = []
           fence_char = ""
           fence_len = 0
-          fence_containers: list[tuple[str, int]] = []
+          fence_containers: list[tuple[str, int, str]] = []
           in_paragraph = False
           in_html_comment = False
-          comment_containers: list[tuple[str, int]] = []
+          comment_containers: list[tuple[str, int, str]] = []
 
 
           def flush_plain() -> None:
@@ -657,7 +688,7 @@ jobs:
           def try_rewrite_wrapped_ref_def(
               line: str,
               next_line: str,
-              active_containers: list[tuple[str, int]],
+              active_containers: list[tuple[str, int, str]],
           ) -> list[str] | None:
               next_stripped = next_line.rstrip("\r\n")
               next_ending = next_line[len(next_stripped) :]
@@ -665,20 +696,19 @@ jobs:
               if n_matched != len(active_containers) or n_rest.strip() == "":
                   return None
               n_sp, n_idx = leading_columns(n_rest, n_col)
-              if n_sp >= 4:
-                  return None
               n_inner = n_rest[n_idx:]
-              fm = FENCE_RE.match(n_inner)
-              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                  return None
-              if (
-                  ATX_HEADING_RE.match(n_inner)
-                  or THEMATIC_BREAK_RE.match(n_inner)
-                  or QUOTE_MARKER_RE.match(n_inner)
-                  or LIST_MARKER_RE.match(n_inner)
-                  or n_inner.startswith("<!--")
-              ):
-                  return None
+              if n_sp <= 3:
+                  fm = FENCE_RE.match(n_inner)
+                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                      return None
+                  if (
+                      ATX_HEADING_RE.match(n_inner)
+                      or THEMATIC_BREAK_RE.match(n_inner)
+                      or QUOTE_MARKER_RE.match(n_inner)
+                      or LIST_MARKER_RE.match(n_inner)
+                      or n_inner.startswith("<!--")
+                  ):
+                      return None
               cm = REF_DEF_CONT_RE.match(n_rest)
               if not cm:
                   return None
@@ -793,8 +823,16 @@ jobs:
                   continue
 
               # Probe container-closing / block-interrupting constructs on matched prefix.
+              sibling_delim = (
+                  containers[matched][2]
+                  if matched < len(containers) and containers[matched][0] == "list"
+                  else None
+              )
               added, after_col, after_rest = parse_new_containers(
-                  rest, cur_col, interrupting_paragraph=in_paragraph
+                  rest,
+                  cur_col,
+                  interrupting_paragraph=in_paragraph,
+                  sibling_list_delim=sibling_delim,
               )
               if added:
                   flush_plain()
