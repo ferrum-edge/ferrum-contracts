@@ -373,7 +373,7 @@ jobs:
 
 
           def rewrite_target(target: str, lineno: int) -> str:
-              if not target or any(ch in target for ch in " \t\r\n\"'<>()"):
+              if not target or any(ch in target for ch in " \t\r\n\"'<>()\\"):
                   fail(lineno, f"unsupported inline link target syntax: {target!r}")
               if target.startswith(("#", "//")) or SCHEME_RE.match(target):
                   return target
@@ -383,8 +383,8 @@ jobs:
               if not path_part:
                   # Query-only destination (e.g. ?plain=1) resolves against the tagged record.
                   return f"{base_url}/blob/{tag_commit}/{notes_rel_path}{suffix}"
-              if "\\" in path_part or "&" in path_part or "%" in path_part:
-                  fail(lineno, f"unsupported escape, entity, or percent-encoding in relative link target: {target!r}")
+              if "&" in path_part or "%" in path_part:
+                  fail(lineno, f"unsupported entity or percent-encoding in relative link target: {target!r}")
               if path_part.startswith("/"):
                   stripped = path_part.lstrip("/")
                   resolved = "." if not stripped else posixpath.normpath(stripped)
@@ -458,7 +458,8 @@ jobs:
               return "".join(out)
 
 
-          raw_text = open(source_path, encoding="utf-8").read()
+          with open(source_path, encoding="utf-8", newline="") as handle:
+              raw_text = handle.read()
           if "\r" in raw_text.replace("\r\n", "\n"):
               fail(1, "bare CR line endings are not supported")
           raw_lines = raw_text.replace("\r\n", "\n").split("\n")
@@ -592,6 +593,56 @@ jobs:
             local err_file="$2"
             if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
               if grep -Eq 'HTTP 404|404 Not Found' "$err_file"; then
+                # /releases/tags/{tag} returns 404 for draft releases; check the full releases list
+                # before creating so an existing draft cannot lead to a duplicate release.
+                local list_out="${out_file}.list.json"
+                local list_err="${err_file}.list"
+                if ! gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" >"$list_out" 2>"$list_err"; then
+                  cat "$list_err" >&2
+                  return 1
+                fi
+                local list_rc=0
+                RELEASE_LIST_FILE="$list_out" EXPECTED_TAG="$TAG_NAME" python3 -I - <<'PY' || list_rc=$?
+          import json
+          import os
+          import sys
+
+          with open(os.environ["RELEASE_LIST_FILE"], encoding="utf-8") as handle:
+              pages = json.load(handle)
+
+          if not isinstance(pages, list):
+              sys.stderr.write("Unexpected response from releases list endpoint.\n")
+              sys.exit(1)
+
+          items = []
+          for entry in pages:
+              if isinstance(entry, list):
+                  items.extend(entry)
+              elif isinstance(entry, dict):
+                  items.append(entry)
+              else:
+                  sys.stderr.write("Unexpected entry in releases list endpoint.\n")
+                  sys.exit(1)
+
+          expected_tag = os.environ["EXPECTED_TAG"]
+          matches = [
+              r for r in items if isinstance(r, dict) and r.get("tag_name") == expected_tag
+          ]
+          if matches:
+              states = ", ".join(
+                  f"id={r.get('id')} draft={r.get('draft')} prerelease={r.get('prerelease')}"
+                  for r in matches
+              )
+              sys.stderr.write(
+                  f"Existing draft or unlisted release(s) found for tag {expected_tag!r}: {states}\n"
+              )
+              sys.exit(2)
+          PY
+                if [[ "$list_rc" -eq 2 ]]; then
+                  return 2
+                elif [[ "$list_rc" -ne 0 ]]; then
+                  return 1
+                fi
                 return 10
               fi
               cat "$err_file" >&2
@@ -615,6 +666,9 @@ jobs:
 
           if data.get("draft") is not False:
               sys.stderr.write("Existing release is a draft.\n")
+              sys.exit(1)
+          if data.get("prerelease") is not False:
+              sys.stderr.write("Existing release is marked as a prerelease.\n")
               sys.exit(1)
           if data.get("tag_name") != os.environ["EXPECTED_TAG"]:
               sys.stderr.write("Existing release tag_name does not match expected tag.\n")
@@ -721,7 +775,7 @@ jobs:
             echo "GitHub Release for '${TAG_NAME}' already exists with verified evidence (${EXISTING_URL}); skipping creation."
             exit 0
           elif [[ "$CHECK_RC" -eq 2 ]]; then
-            echo "::error::Existing GitHub Release for '${TAG_NAME}' lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+            echo "::error::Existing GitHub Release for '${TAG_NAME}' is a draft, prerelease, or lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
             exit 1
           elif [[ "$CHECK_RC" -ne 10 ]]; then
             echo "::error::Failed to query existing GitHub Release for '${TAG_NAME}'."
@@ -744,7 +798,7 @@ jobs:
             fi
             cat "$CREATE_ERR" >&2
             if [[ "$RECHECK_RC" -eq 2 ]]; then
-              echo "::error::Existing GitHub Release for '${TAG_NAME}' lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
+              echo "::error::Existing GitHub Release for '${TAG_NAME}' is a draft, prerelease, or lacks verified evidence for tag '${TAG_OBJECT}' / commit '${TAG_COMMIT}'."
             else
               echo "::error::Failed to create GitHub Release for '${TAG_NAME}'."
             fi

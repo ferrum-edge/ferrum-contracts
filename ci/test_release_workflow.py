@@ -329,7 +329,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         rel_path: str = "docs/releases/contracts-edge-0.0.1.md",
     ) -> subprocess.CompletedProcess[str]:
         sample = self.root / "sample.md"
-        sample.write_text(content, encoding="utf-8")
+        sample.write_bytes(content.encode("utf-8"))
         env = dict(self.base_env)
         env["NOTES_SOURCE"] = str(sample)
         env["NOTES_REL_PATH"] = rel_path
@@ -429,6 +429,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
         self.assertGreater(len(records), 0)
         fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
+        close_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
         for record in records:
             with self.subTest(record=record.name):
                 res = self._run_rewriter(
@@ -440,17 +441,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 fence_char = ""
                 fence_len = 0
                 for line in res.stdout.split("\n"):
-                    fm = fence_re.match(line)
                     if fence_char:
+                        cfm = close_fence_re.match(line)
                         if (
-                            fm
-                            and fm.group(1)[0] == fence_char
-                            and len(fm.group(1)) >= fence_len
-                            and fm.group(2).strip(" \t") == ""
+                            cfm
+                            and cfm.group(1)[0] == fence_char
+                            and len(cfm.group(1)) >= fence_len
                         ):
                             fence_char = ""
                             fence_len = 0
                         continue
+                    fm = fence_re.match(line)
                     if fm:
                         fence_char = fm.group(1)[0]
                         fence_len = len(fm.group(1))
@@ -573,6 +574,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("nested_bracket_in_label", "See [[Guide]](../release-signing.md).\n"),
             ("escaping_relative_path", "See [escape](../../../etc/passwd).\n"),
             ("percent_encoded_dot_segment", "See [enc](%2e%2e/%2e%2e/%2e%2e/etc/passwd).\n"),
+            ("escaped_paren_in_query_link", "See [Search](?q=foo\\)[term](bar)).\n"),
+            ("escaped_paren_in_abs_link", "See [Search](https://example.invalid/?q=foo\\)[term](bar)).\n"),
+            ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
         )
@@ -803,6 +807,7 @@ class ReleasePublishStepTests(unittest.TestCase):
         *,
         tag_name: str = WORKFLOW_FIXTURE_TAG,
         draft: bool = False,
+        prerelease: bool = False,
     ) -> Path:
         payload_path = self.root / "existing_release.json"
         payload_path.write_text(
@@ -810,6 +815,7 @@ class ReleasePublishStepTests(unittest.TestCase):
                 {
                     "tag_name": tag_name,
                     "draft": draft,
+                    "prerelease": prerelease,
                     "html_url": f"https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{tag_name}",
                     "body": body,
                 }
@@ -881,23 +887,26 @@ class ReleasePublishStepTests(unittest.TestCase):
             "<!-- comment\n--> ## Release verification evidence",
         )
         cases = (
-            ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
-            ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
-            ("wrong_signer_fingerprint", unrelated_sig, WORKFLOW_FIXTURE_TAG, False),
-            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False),
-            ("tampered_record", tampered_record, WORKFLOW_FIXTURE_TAG, False),
-            ("literal_sha_placeholder", literal_sha_placeholder, WORKFLOW_FIXTURE_TAG, False),
-            ("literal_run_placeholder", literal_run_placeholder, WORKFLOW_FIXTURE_TAG, False),
-            ("unicode_line_sep", unicode_line_sep, WORKFLOW_FIXTURE_TAG, False),
-            ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False),
-            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
-            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
+            ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False, False),
+            ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False, False),
+            ("wrong_signer_fingerprint", unrelated_sig, WORKFLOW_FIXTURE_TAG, False, False),
+            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False, False),
+            ("tampered_record", tampered_record, WORKFLOW_FIXTURE_TAG, False, False),
+            ("literal_sha_placeholder", literal_sha_placeholder, WORKFLOW_FIXTURE_TAG, False, False),
+            ("literal_run_placeholder", literal_run_placeholder, WORKFLOW_FIXTURE_TAG, False, False),
+            ("unicode_line_sep", unicode_line_sep, WORKFLOW_FIXTURE_TAG, False, False),
+            ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False, False),
+            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True, False),
+            ("prerelease_release", self.verified_body, WORKFLOW_FIXTURE_TAG, False, True),
+            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False, False),
         )
-        for label, body, tag_name, draft in cases:
+        for label, body, tag_name, draft, prerelease in cases:
             with self.subTest(case=label):
                 self.notes_file.write_text(self.verified_body, encoding="utf-8")
                 self.log_file.write_text("", encoding="utf-8")
-                payload = self._write_release_json(body, tag_name=tag_name, draft=draft)
+                payload = self._write_release_json(
+                    body, tag_name=tag_name, draft=draft, prerelease=prerelease
+                )
                 self._install_fake_gh(
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
                     'if [[ "$1" == "api" ]]; then\n'
@@ -911,12 +920,62 @@ class ReleasePublishStepTests(unittest.TestCase):
                 self.assertIn("lacks verified evidence", res.stdout + res.stderr)
                 self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
+    def test_fails_when_tag_endpoint_404s_but_draft_exists_in_releases_list(self) -> None:
+        list_payload = self.root / "releases_list_with_draft.json"
+        list_payload.write_text(
+            json.dumps(
+                [
+                    [{"id": 1, "tag_name": "contracts-edge-1.0.0", "draft": False, "prerelease": False}],
+                    [{"id": 42, "tag_name": WORKFLOW_FIXTURE_TAG, "draft": True, "prerelease": False}],
+                ]
+            ),
+            encoding="utf-8",
+        )
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+            '  echo "gh: Not Found (HTTP 404)" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"--paginate --slurp"* && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            f'  cat "{list_payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        res = self._run_create()
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("Existing draft or unlisted release(s)", res.stdout + res.stderr)
+        self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
+    def test_fails_closed_when_draft_list_query_errors_after_404(self) -> None:
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+            '  echo "gh: Not Found (HTTP 404)" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            '  echo "gh: Internal Server Error (HTTP 500)" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        res = self._run_create()
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("Failed to query existing GitHub Release", res.stdout + res.stderr)
+        self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
     def test_creates_release_when_api_returns_404(self) -> None:
         self._install_fake_gh(
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
             '  echo "gh: Not Found (HTTP 404)" >&2\n'
             '  exit 1\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"--paginate --slurp"* && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            '  echo "[[]]"\n'
+            '  exit 0\n'
             'fi\n'
             'if [[ "$1" == "release" && "$2" == "create" ]]; then\n'
             f'  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}"\n'
@@ -957,6 +1016,10 @@ class ReleasePublishStepTests(unittest.TestCase):
                 self._install_fake_gh(
                     f'STATE="{state_file}"\n'
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+                    '  echo "[[]]"\n'
+                    '  exit 0\n'
+                    'fi\n'
                     'if [[ "$1" == "api" ]]; then\n'
                     '  if [[ ! -f "$STATE" ]]; then\n'
                     '    touch "$STATE"\n'
@@ -979,19 +1042,26 @@ class ReleasePublishStepTests(unittest.TestCase):
             WORKFLOW_FIXTURE_SIG_LINE + "A",
         )
         cases = (
-            ("missing_evidence", "# Unverified race release\n", WORKFLOW_FIXTURE_TAG, False),
-            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False),
-            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
-            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
+            ("missing_evidence", "# Unverified race release\n", WORKFLOW_FIXTURE_TAG, False, False),
+            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False, False),
+            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True, False),
+            ("prerelease_release", self.verified_body, WORKFLOW_FIXTURE_TAG, False, True),
+            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False, False),
         )
-        for label, body, tag_name, draft in cases:
+        for label, body, tag_name, draft, prerelease in cases:
             with self.subTest(case=label):
                 self.notes_file.write_text(self.verified_body, encoding="utf-8")
                 state_file = self.root / f"api_calls_{label}"
-                payload = self._write_release_json(body, tag_name=tag_name, draft=draft)
+                payload = self._write_release_json(
+                    body, tag_name=tag_name, draft=draft, prerelease=prerelease
+                )
                 self._install_fake_gh(
                     f'STATE="{state_file}"\n'
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+                    '  echo "[[]]"\n'
+                    '  exit 0\n'
+                    'fi\n'
                     'if [[ "$1" == "api" ]]; then\n'
                     '  if [[ ! -f "$STATE" ]]; then\n'
                     '    touch "$STATE"\n'
@@ -1011,6 +1081,10 @@ class ReleasePublishStepTests(unittest.TestCase):
     def test_fails_when_release_create_fails_and_release_does_not_exist(self) -> None:
         self._install_fake_gh(
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            '  echo "[[]]"\n'
+            '  exit 0\n'
+            'fi\n'
             'if [[ "$1" == "api" ]]; then\n'
             '  echo "gh: Not Found (HTTP 404)" >&2\n'
             '  exit 1\n'
@@ -1070,6 +1144,10 @@ class ReleasePublishStepTests(unittest.TestCase):
 
         self._install_fake_gh(
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            '  echo "[[]]"\n'
+            '  exit 0\n'
+            'fi\n'
             'if [[ "$1" == "api" ]]; then\n'
             f'  if [[ -f "{captured_json}" ]]; then\n'
             f'    cat "{captured_json}"\n'
@@ -1087,7 +1165,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             f'  NOTES_ARG="$notes_arg" OUT_JSON="{captured_json}" python3 -I - <<\'PY\'\n'
             'import json, os\n'
             'body = open(os.environ["NOTES_ARG"], encoding="utf-8").read()\n'
-            'json.dump({"tag_name": "contracts-edge-0.0.1", "draft": False, "html_url": "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-0.0.1", "body": body}, open(os.environ["OUT_JSON"], "w", encoding="utf-8"))\n'
+            'json.dump({"tag_name": "contracts-edge-0.0.1", "draft": False, "prerelease": False, "html_url": "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-0.0.1", "body": body}, open(os.environ["OUT_JSON"], "w", encoding="utf-8"))\n'
             'PY\n'
             '  exit 0\n'
             'fi\n'
