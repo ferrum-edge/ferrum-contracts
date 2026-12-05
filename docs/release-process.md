@@ -215,13 +215,49 @@ test -r "$TRUSTED_REVOKED_KEYS"
 git fetch origin
 test "$(git config --get gpg.format)" = ssh
 git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
-EXPECTED_EDGE_RELEASE="$(printf '%s\n' "$RELEASE_TAG" | sed -nE 's/^contracts-edge-((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(-r([2-9]|[1-9][0-9]+))?$/v\1/p')"
-test -n "$EXPECTED_EDGE_RELEASE"
-test "$(git ls-tree "$RELEASE_COMMIT" -- "docs/releases/${RELEASE_TAG}.md" | awk '{print $1}')" = 100644
-test -n "$(git show "${RELEASE_COMMIT}:docs/releases/${RELEASE_TAG}.md" | tr -d '[:space:]')"
-for vocab in $(git ls-tree -r --name-only "$RELEASE_COMMIT" vocabularies | grep '\.json$'); do
-  git show "${RELEASE_COMMIT}:${vocab}" | grep -Fq "\"edge_release\": \"${EXPECTED_EDGE_RELEASE}\""
-done
+RELEASE_TAG="$RELEASE_TAG" RELEASE_COMMIT="$RELEASE_COMMIT" python3 -I - <<'PY'
+import json, os, re, subprocess, sys
+
+tag = os.environ["RELEASE_TAG"]
+commit = os.environ["RELEASE_COMMIT"]
+m = re.fullmatch(
+    r"contracts-edge-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-r(?:[2-9]|[1-9][0-9]+))?",
+    tag,
+)
+if not m:
+    sys.exit(f"Invalid tag format: {tag!r}")
+expected = f"v{m.group(1)}"
+record_path = f"docs/releases/{tag}.md"
+rec_tree = subprocess.check_output(
+    ["git", "ls-tree", commit, "--", record_path], text=True
+).splitlines()
+if len(rec_tree) != 1 or rec_tree[0].split()[0] != "100644":
+    sys.exit(f"Missing or non-100644 release record {record_path} at {commit}")
+rec_body = subprocess.check_output(
+    ["git", "show", f"{commit}:{record_path}"], text=True
+)
+if not rec_body.strip():
+    sys.exit(f"Release record {record_path} is empty at {commit}")
+vocab_entries = [
+    line.split("\t", 1)
+    for line in subprocess.check_output(
+        ["git", "ls-tree", commit, "vocabularies/"], text=True
+    ).splitlines()
+    if line.split("\t", 1)[1].endswith(".json")
+]
+if not vocab_entries:
+    sys.exit(f"No vocabulary JSON files found under vocabularies/ at {commit}")
+for meta, path in vocab_entries:
+    if meta.split()[0] != "100644":
+        sys.exit(f"Vocabulary {path} is not mode 100644 at {commit}")
+    data = json.loads(
+        subprocess.check_output(["git", "show", f"{commit}:{path}"], text=True)
+    )
+    if not isinstance(data, dict) or data.get("edge_release") != expected:
+        sys.exit(
+            f"Vocabulary {path} edge_release={data.get('edge_release')!r} != {expected!r}"
+        )
+PY
 git tag -s "$RELEASE_TAG" "$RELEASE_COMMIT" -m "Ferrum Contracts $RELEASE_TAG"
 git -c gpg.ssh.allowedSignersFile="$TRUSTED_SIGNERS" \
     -c gpg.ssh.revocationFile="$TRUSTED_REVOKED_KEYS" \

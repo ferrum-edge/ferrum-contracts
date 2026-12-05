@@ -523,6 +523,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 self.assertTrue(bool(host), f"Empty-host link in {label}: {url}")
                 assert host is not None
                 if ":" in host:
+                    self.assertNotIn("%", host, f"Scoped IPv6 host in {label}: {url}")
                     ipaddress.IPv6Address(host)
                     return
                 dns_host = host[:-1] if host.endswith(".") else host
@@ -550,27 +551,30 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 self.assertIsNotNone(sm, f"Relative or fragment-only link remained in {label}: {target}")
                 assert sm is not None
                 rest = target[sm.end() :]
+                unescaped_rest = html.unescape(rest)
                 if sm.group(1).lower() in authority_schemes:
                     self.assertTrue(
                         rest.startswith("//"),
                         f"Authority-less scheme link remained in {label}: {target}",
                     )
                     assert_valid_authority(target)
-                elif rest.startswith("//"):
+                elif rest.startswith("//") or unescaped_rest.startswith("//"):
+                    self.assertTrue(
+                        rest.startswith("//"),
+                        f"Entity-encoded authority delimiter in {label}: {target}",
+                    )
                     assert_valid_authority(target)
 
-    def test_all_committed_release_records_pass_rewriter(self) -> None:
-        tag_ver_re = re.compile(
-            r"^contracts-edge-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-r(?:[2-9]|[1-9][0-9]+))?$"
-        )
+    @staticmethod
+    def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
         fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
-        heading_re = re.compile(r"^## \[(contracts-edge-[^\]]+)\][ ]*$")
+        heading_re = re.compile(r"^[ ]{0,3}##[ ]+\[(contracts-edge-[^\]]+)\](?:[ ]+#+)?[ ]*$")
 
-        changelog_tags: list[str] = []
+        tags: list[str] = []
         fence_char = ""
         fence_len = 0
-        for line in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+        for line in changelog_text.splitlines():
             if fence_char:
                 cfm = fence_close_re.match(line)
                 if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
@@ -578,13 +582,36 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     fence_len = 0
                 continue
             ofm = fence_open_re.match(line)
-            if ofm:
+            if ofm and not (ofm.group(1)[0] == "`" and "`" in ofm.group(2)):
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
                 continue
             hm = heading_re.match(line)
             if hm:
-                changelog_tags.append(hm.group(1))
+                tags.append(hm.group(1))
+        return tags
+
+    def test_all_committed_release_records_pass_rewriter(self) -> None:
+        tag_ver_re = re.compile(
+            r"^contracts-edge-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-r(?:[2-9]|[1-9][0-9]+))?$"
+        )
+        changelog_tags = self._extract_changelog_release_tags(
+            (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        )
+        # Verify the heading extractor catches optional closing hashes and invalid backtick
+        # info strings while still ignoring real fenced code blocks.
+        self.assertEqual(
+            self._extract_changelog_release_tags(
+                "## [contracts-edge-1.0.1]\n"
+                "## [contracts-edge-1.0.1] ##\n"
+                "```a`b\n"
+                "## [contracts-edge-1.0.2]\n"
+                "```markdown\n"
+                "## [contracts-edge-9.9.9]\n"
+                "```\n"
+            ),
+            ["contracts-edge-1.0.1", "contracts-edge-1.0.1", "contracts-edge-1.0.2"],
+        )
 
         self.assertGreater(len(changelog_tags), 0, "CHANGELOG.md must list at least one release tag")
         self.assertEqual(
@@ -627,18 +654,103 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 )
 
         # Escaped bracket text, escaped punctuation or inline code between ']' and '(',
-        # and non-HTTP URI schemes accepted by the rewriter must pass without false positives.
+        # unscoped IPv6 hosts, and non-HTTP URI schemes accepted by the rewriter must pass.
         res_special = self._run_rewriter(
             "Literal \\[name\\](example.md), [Note]\\!(example.md), "
-            "[Note]`code`(example.md), and [archive](ftp://example.invalid/file).\n"
+            "[Note]`code`(example.md), [ipv6](https://[::1]:443/docs), "
+            "and [archive](ftp://example.invalid/file).\n"
         )
         self.assertEqual(res_special.returncode, 0, res_special.stdout + res_special.stderr)
         self.assertIn("\\[name\\](example.md)", res_special.stdout)
         self.assertIn("[Note]\\!(example.md)", res_special.stdout)
         self.assertIn("[Note]`code`(example.md)", res_special.stdout)
+        self.assertIn("[ipv6](https://[::1]:443/docs)", res_special.stdout)
         self.assertIn("[archive](ftp://example.invalid/file)", res_special.stdout)
         self._assert_rewritten_markdown_has_no_relative_links(
             res_special.stdout, "escaped-and-ftp"
+        )
+
+    def test_documented_presign_check_matches_release_workflow(self) -> None:
+        doc_text = (ROOT / "docs" / "release-process.md").read_text(encoding="utf-8")
+        m = re.search(
+            r"RELEASE_TAG=\"\$RELEASE_TAG\" RELEASE_COMMIT=\"\$RELEASE_COMMIT\" python3 -I - <<'PY'\n(.*?)\nPY",
+            doc_text,
+            re.S,
+        )
+        self.assertIsNotNone(m, "Pre-sign python check block missing from docs/release-process.md")
+        assert m is not None
+        presign_py = m.group(1)
+
+        current_edge_release = json.loads(
+            (ROOT / "vocabularies" / "gateway-headers.json").read_text(encoding="utf-8")
+        )["edge_release"]
+        current_ver = current_edge_release.removeprefix("v")
+        head_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+
+        def run_presign(tag: str, commit: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+            env = {
+                "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+                "LANG": "C",
+                "RELEASE_TAG": tag,
+                "RELEASE_COMMIT": commit,
+            }
+            return subprocess.run(
+                ["python3", "-I", "-c", presign_py],
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+
+        ok_res = run_presign(f"contracts-edge-{current_ver}", head_commit, ROOT)
+        self.assertEqual(ok_res.returncode, 0, ok_res.stdout + ok_res.stderr)
+
+        # Mismatched revision tag without a matching record on the commit must fail before signing.
+        missing_rev = run_presign(f"contracts-edge-{current_ver}-r2", head_commit, ROOT)
+        self.assertNotEqual(missing_rev.returncode, 0)
+
+        # Empty vocabularies directory and nested-field spoofing must both fail before signing.
+        scratch_repo = self.root / "presign-repo"
+        scratch_repo.mkdir()
+        git_env = {
+            "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+            "LANG": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        }
+        subprocess.run(["git", "init", "-q"], cwd=scratch_repo, env=git_env, check=True)
+        (scratch_repo / "docs" / "releases").mkdir(parents=True)
+        (scratch_repo / "docs" / "releases" / "contracts-edge-1.0.2.md").write_text(
+            "# Release 1.0.2\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "No vocabs"], cwd=scratch_repo, env=git_env, check=True)
+        no_vocabs_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        self.assertNotEqual(
+            run_presign("contracts-edge-1.0.2", no_vocabs_commit, scratch_repo).returncode, 0
+        )
+
+        (scratch_repo / "vocabularies").mkdir()
+        (scratch_repo / "vocabularies" / "gateway-headers.json").write_text(
+            json.dumps({"edge_release": "v1.0.1", "nested": {"edge_release": "v1.0.2"}}),
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Nested mismatch"], cwd=scratch_repo, env=git_env, check=True)
+        nested_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        self.assertNotEqual(
+            run_presign("contracts-edge-1.0.2", nested_commit, scratch_repo).returncode, 0
         )
 
     def test_tag_version_matches_vocabularies_step(self) -> None:
@@ -795,9 +907,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_empty_host_port_https", "See [docs](https://:443/docs).\n"),
             ("scheme_empty_host_userinfo_https", "See [docs](https://user@/docs).\n"),
             ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
+            ("scoped_ipv6_host_https", "See [docs](https://[fe80::1%25en0]/docs).\n"),
             ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
             ("scheme_percent_encoded_host_https", "See [docs](https://example%20invalid/docs).\n"),
             ("entity_in_url_authority", "See [Guide](https://user&sol;@example.invalid/docs).\n"),
+            ("custom_scheme_entity_authority", "See [repo](git+ssh:&sol;&sol;:2222/docs).\n"),
             ("scheme_invalid_ipv4_host_https", "See [docs](https://999.999.999.999/docs).\n"),
             ("bare_invalid_ipv4_url", "Visit https://999.999.999.999/docs\n"),
             ("bare_invalid_www_url", "Visit www.example.123/docs\n"),

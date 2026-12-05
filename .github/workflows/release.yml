@@ -484,6 +484,8 @@ jobs:
               if not host:
                   fail(lineno, f"URL requires a non-empty hostname: {url!r}")
               if ":" in host:
+                  if "%" in host:
+                      fail(lineno, f"scoped IPv6 hostname is not supported in URL: {url!r}")
                   try:
                       ipaddress.IPv6Address(host)
                   except ValueError:
@@ -517,6 +519,7 @@ jobs:
               if sm:
                   scheme = sm.group(1).lower()
                   rest = target[sm.end() :]
+                  unescaped_rest = html.unescape(rest)
                   if scheme in AUTHORITY_SCHEMES:
                       if not rest.startswith("//"):
                           fail(
@@ -524,7 +527,12 @@ jobs:
                               f"scheme {scheme!r} requires an explicit '://host' authority: {target!r}",
                           )
                       validate_authority_url(target, lineno)
-                  elif rest.startswith("//"):
+                  elif rest.startswith("//") or unescaped_rest.startswith("//"):
+                      if not rest.startswith("//"):
+                          fail(
+                              lineno,
+                              f"HTML entity reference is not supported in URL scheme or authority: {target!r}",
+                          )
                       validate_authority_url(target, lineno)
                   return target
               before_frag, frag_sep, frag = target.partition("#")
