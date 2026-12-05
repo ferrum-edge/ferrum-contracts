@@ -1142,7 +1142,7 @@ jobs:
           )
           first_parent_main = set(
               subprocess.check_output(
-                  ["git", "rev-list", "--first-parent", "origin/main"],
+                  ["git", "rev-list", "--first-parent", "refs/remotes/origin/main^{commit}"],
                   text=True,
               ).splitlines()
           )

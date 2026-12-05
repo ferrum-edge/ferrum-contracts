@@ -1778,6 +1778,14 @@ class ReleasePublishStepTests(unittest.TestCase):
         side_branch_commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
         ).strip()
+        # Shadow short ref name "origin/main" with a tag pointing to the side branch;
+        # rerun checks must resolve refs/remotes/origin/main rather than refs/tags/origin/main.
+        subprocess.run(
+            ["git", "update-ref", "refs/tags/origin/main", side_branch_commit],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
         subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, env=self.git_env, check=True)
         subprocess.run(
             ["git", "merge", "-q", "--no-ff", "merged-side-branch", "-m", "Merge side branch"],
@@ -1802,6 +1810,33 @@ class ReleasePublishStepTests(unittest.TestCase):
         )
 
         valid_run = self._write_run_json(12345, filename="valid_run.json")
+        # Positive check with shadowing refs/tags/origin/main present: a first-parent commit on
+        # refs/remotes/origin/main (not on the shadowing tag) must still pass.
+        shadowed_ok_body = self.verified_body.replace(
+            f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+            f"- Policy evaluated at `origin/main`: `{self.newer_main_commit}`",
+        )
+        self.notes_file.write_text(self.verified_body, encoding="utf-8")
+        self.log_file.write_text("", encoding="utf-8")
+        shadowed_ok_payload = self._write_release_json(shadowed_ok_body)
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/12345" ]]; then\n'
+            f'  cat "{valid_run}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+            f'  cat "{shadowed_ok_payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        shadowed_ok_res = self._run_create()
+        self.assertEqual(
+            shadowed_ok_res.returncode, 0, shadowed_ok_res.stdout + shadowed_ok_res.stderr
+        )
+        self.assertIn("already exists with verified evidence", shadowed_ok_res.stdout)
+
         cases: list[tuple[str, str, Path | None, int]] = [
             (
                 "annotated_tag_sha_as_origin_main",
