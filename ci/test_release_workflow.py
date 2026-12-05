@@ -583,17 +583,26 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         tags: list[str] = []
         fence_char = ""
         fence_len = 0
+        fence_min_indent = 0
         in_html_comment = False
         comment_min_indent = 0
         list_content_indent = 0
         for line in changelog_text.splitlines():
             lead_spaces = len(line) - len(line.lstrip(" "))
             if fence_char:
-                cfm = fence_close_re.match(line)
-                if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
+                if fence_min_indent > 0 and line.strip(" \t") != "" and lead_spaces < fence_min_indent:
                     fence_char = ""
                     fence_len = 0
-                continue
+                    fence_min_indent = 0
+                    list_content_indent = 0
+                else:
+                    inner = line[fence_min_indent:] if fence_min_indent > 0 else line
+                    cfm = fence_close_re.match(inner)
+                    if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
+                        fence_char = ""
+                        fence_len = 0
+                        fence_min_indent = 0
+                    continue
             if in_html_comment:
                 if comment_min_indent > 0 and line.strip(" \t") != "" and lead_spaces < comment_min_indent:
                     in_html_comment = False
@@ -606,22 +615,29 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     continue
             if list_content_indent > 0 and line.strip(" \t") != "" and lead_spaces < list_content_indent:
                 list_content_indent = 0
+
+            # Strip an opening list marker if present so same-line comments/fences are seen.
+            container_indent = 0
+            effective = line
             lm = list_open_re.match(line)
             if lm and list_content_indent == 0:
                 list_content_indent = len(lm.group(1))
-            ofm = fence_open_re.match(line)
+                container_indent = list_content_indent
+                effective = line[lm.end() :]
+            elif list_content_indent > 0 and lead_spaces >= list_content_indent:
+                container_indent = list_content_indent
+                effective = line[list_content_indent:]
+
+            ofm = fence_open_re.match(effective)
             if ofm and not (ofm.group(1)[0] == "`" and "`" in ofm.group(2)):
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
+                fence_min_indent = container_indent
                 continue
-            if re.match(r"^[ ]{0,3}<!--", line):
-                if "-->" not in line[line.index("<!--") + 4 :]:
+            if re.match(r"^[ ]{0,3}<!--", effective):
+                if "-->" not in effective[effective.index("<!--") + 4 :]:
                     in_html_comment = True
-                    comment_min_indent = (
-                        list_content_indent
-                        if list_content_indent > 0 and lead_spaces >= list_content_indent
-                        else 0
-                    )
+                    comment_min_indent = container_indent
                 continue
             hm = heading_re.match(line)
             if hm:
@@ -637,8 +653,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         )
         # Verify the heading extractor catches optional closing hashes (with spaces or tabs),
         # invalid backtick info strings, headings after 4-space indented code examples, single-line
-        # comments, and list-contained comments terminated by column-0 headings, while ignoring
-        # real fenced blocks and HTML comment blocks.
+        # comments, and list-contained comments/fences terminated by column-0 headings, while
+        # ignoring real fenced blocks and HTML comment blocks (including same-line list comments).
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
@@ -656,6 +672,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "  <!-- comment inside list item\n"
                 "  ## [contracts-edge-9.9.7]\n"
                 "## [contracts-edge-1.0.5]\n"
+                "- <!-- same-line list comment\n"
+                "  ## [contracts-edge-9.9.6]\n"
+                "  -->\n"
+                "- list with unclosed fence\n"
+                "\n"
+                "  ```text\n"
+                "  ## [contracts-edge-9.9.5]\n"
+                "## [contracts-edge-1.0.6]\n"
+                "- ```text\n"
+                "  ## [contracts-edge-9.9.4]\n"
+                "## [contracts-edge-1.0.7]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
                 "-->\n"
@@ -670,6 +697,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "contracts-edge-1.0.3",
                 "contracts-edge-1.0.4",
                 "contracts-edge-1.0.5",
+                "contracts-edge-1.0.6",
+                "contracts-edge-1.0.7",
             ],
         )
 
@@ -943,11 +972,15 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         blob_prefix = (
             f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
         )
-        res_query = self._run_rewriter("See [raw record](?plain=1#L1) and https://example.invalid/docs.\n")
+        res_query = self._run_rewriter(
+            "See [raw record](?plain=1#L1), _https://example.invalid_, "
+            "~www.example.invalid~, and https://example.invalid/docs.\n"
+        )
         self.assertEqual(res_query.returncode, 0, res_query.stdout + res_query.stderr)
         self.assertEqual(
             res_query.stdout,
-            f"See [raw record]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md?plain=1#L1) and https://example.invalid/docs.\n",
+            f"See [raw record]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md?plain=1#L1), "
+            "_https://example.invalid_, ~www.example.invalid~, and https://example.invalid/docs.\n",
         )
 
         # A closing fence followed by NBSP (\u00a0) does NOT close the fence in GFM;

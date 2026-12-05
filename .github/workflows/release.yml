@@ -610,7 +610,7 @@ jobs:
                               lineno,
                               f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
                           )
-                      validate_authority_url(token.rstrip(".,:;!?'\"*)"), lineno)
+                      validate_authority_url(token.rstrip(".,:;!?'\"*_~)"), lineno)
                       out.append(token)
                       i = end
                       continue
@@ -629,7 +629,7 @@ jobs:
                                   lineno,
                                   f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
                               )
-                          validate_authority_url("http://" + token.rstrip(".,:;!?'\"*)"), lineno)
+                          validate_authority_url("http://" + token.rstrip(".,:;!?'\"*_~)"), lineno)
                           out.append(token)
                           i = end
                           continue

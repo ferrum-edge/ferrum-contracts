@@ -121,13 +121,16 @@ First establish a trust root independently of the release being checked:
 2. Export `docs/allowed_signers` from `TRUST_POLICY_COMMIT` and export
    `docs/revoked_signers` from the current independently reviewed
    revocation-policy commit on `main` (`REVOCATION_POLICY_COMMIT`) into files
-   outside the consumer checkout. Confirm the fingerprint of each entry's
-   public-key fields (`ssh-ed25519 BASE64`), saved in a separate `.pub` file,
-   with `ssh-keygen -lf KEY.pub -E sha256` against the fingerprint from step 1.
-   Set `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to those files' absolute
-   paths. Always use the current revocation policy from `main`; a cached old
-   policy or an older `TRUST_POLICY_COMMIT` can miss a later revocation of a
-   compromised key.
+   outside the consumer checkout. Confirm that the key entry authorizing the
+   release matches its independently confirmed fingerprint from step 1 by saving
+   its public-key fields (`ssh-ed25519 BASE64`) in a separate `.pub` file and
+   checking `ssh-keygen -lf KEY.pub -E sha256` (after a routine key rotation,
+   `docs/allowed_signers` keeps both the retired historical key with
+   `valid-before` and the active replacement key, so match the key for the
+   release being verified). Set `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to
+   those files' absolute paths. Always use the current revocation policy from
+   `main`; a cached old policy or an older `TRUST_POLICY_COMMIT` can miss a
+   later revocation of a compromised key.
 3. Obtain the actual authorized release tag, tag object SHA and full commit SHA
    from the maintainer's release evidence. Set `RELEASE_TAG`,
    `RELEASE_TAG_OBJECT` and `RELEASE_COMMIT` to those exact values. The two
