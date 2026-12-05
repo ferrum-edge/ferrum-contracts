@@ -200,6 +200,7 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(seen_checkouts, 2)
 
     def test_no_expression_injection_and_scoped_token(self) -> None:
+        gh_token_steps: list[tuple[str, str | None, object]] = []
         for job_name, job in self.release["jobs"].items():
             for step in job["steps"]:
                 run_script = step.get("run")
@@ -208,8 +209,11 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
                         self.assertNotIn("${{", run_script)
                 env = step.get("env", {})
                 if "GH_TOKEN" in env:
-                    self.assertEqual(job_name, "publish-release")
-                    self.assertEqual(step.get("name"), "Create GitHub Release")
+                    gh_token_steps.append((job_name, step.get("name"), env["GH_TOKEN"]))
+        self.assertEqual(
+            gh_token_steps,
+            [("publish-release", "Create GitHub Release", "${{ github.token }}")],
+        )
 
     def test_validation_and_publish_commands(self) -> None:
         verify_steps = self.release["jobs"]["verify-and-validate"]["steps"]
@@ -573,103 +577,68 @@ class ReleaseVerificationStepTests(unittest.TestCase):
 
     @staticmethod
     def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
-        fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+        """Extract column-0 release headings from CHANGELOG.md, failing closed on ambiguous blocks."""
+        col0_fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
-        list_open_re = re.compile(r"^([ ]{0,3})([-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
+        indented_fence_re = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
+        indented_heading_re = re.compile(r"^[ ]+#{1,6}(?:[ \t]|$)")
+        raw_html_block_re = re.compile(r"^[ ]{0,3}<(?:!--|\?|!|/?[A-Za-z])")
+        list_marker_re = re.compile(r"[ ]*(?:[-+*]|[0-9]{1,9}[.)])[ ]+")
         heading_re = re.compile(
-            r"^[ ]{0,3}##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
+            r"^##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
         )
-
-        def is_thematic_break(s: str) -> bool:
-            if len(s) - len(s.lstrip(" ")) > 3:
-                return False
-            no_ws = s.replace(" ", "").replace("\t", "")
-            return len(no_ws) >= 3 and len(set(no_ws)) == 1 and no_ws[0] in "*-_"
 
         tags: list[str] = []
         fence_char = ""
         fence_len = 0
-        fence_min_indent = 0
-        in_html_comment = False
-        comment_min_indent = 0
-        list_content_indent = 0
-        list_started_empty = False
-        for line in changelog_text.splitlines():
-            lead_spaces = len(line) - len(line.lstrip(" "))
-            is_blank = line.strip(" \t") == ""
+        for lineno, line in enumerate(changelog_text.splitlines(), 1):
             if fence_char:
-                if fence_min_indent > 0 and not is_blank and lead_spaces < fence_min_indent:
+                cfm = fence_close_re.match(line)
+                if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
                     fence_char = ""
                     fence_len = 0
-                    fence_min_indent = 0
-                    list_content_indent = 0
-                    list_started_empty = False
-                else:
-                    inner = line[fence_min_indent:] if fence_min_indent > 0 else line
-                    cfm = fence_close_re.match(inner)
-                    if cfm and cfm.group(1)[0] == fence_char and len(cfm.group(1)) >= fence_len:
-                        fence_char = ""
-                        fence_len = 0
-                        fence_min_indent = 0
-                    continue
-            if in_html_comment:
-                if comment_min_indent > 0 and not is_blank and lead_spaces < comment_min_indent:
-                    in_html_comment = False
-                    comment_min_indent = 0
-                    list_content_indent = 0
-                    list_started_empty = False
-                else:
-                    if "-->" in line:
-                        in_html_comment = False
-                        comment_min_indent = 0
-                    continue
-            if is_blank:
-                # CommonMark §5.2: an empty list item cannot continue across a blank line.
-                if list_started_empty:
-                    list_content_indent = 0
-                    list_started_empty = False
                 continue
-            if list_content_indent > 0 and lead_spaces < list_content_indent:
-                list_content_indent = 0
-                list_started_empty = False
-            if list_content_indent == 0 and is_thematic_break(line):
-                continue
-
-            # Strip an opening list marker if present so same-line comments/fences are seen.
-            container_indent = 0
-            effective = line
-            lm = list_open_re.match(line)
-            if lm and list_content_indent == 0:
-                lead, marker, ws = lm.group(1), lm.group(2), lm.group(3) or ""
-                after = line[lm.end() :]
-                # Per CommonMark §5.2, an empty list item or 5+ spaces after the marker
-                # sets continuation indent to W + 1.
-                is_empty_item = after.strip(" \t") == ""
-                pad = 1 if (is_empty_item or len(ws) >= 5) else len(ws)
-                list_content_indent = len(lead) + len(marker) + pad
-                list_started_empty = is_empty_item
-                container_indent = list_content_indent
-                effective = line[list_content_indent:] if len(line) >= list_content_indent else ""
-            elif list_content_indent > 0 and lead_spaces >= list_content_indent:
-                list_started_empty = False
-                container_indent = list_content_indent
-                effective = line[list_content_indent:]
-
-            ofm = fence_open_re.match(effective)
-            if ofm and not (ofm.group(1)[0] == "`" and "`" in ofm.group(2)):
+            ofm = col0_fence_re.match(line)
+            if ofm:
+                if ofm.group(1)[0] == "`" and "`" in ofm.group(2):
+                    raise ValueError(f"Line {lineno}: invalid backtick fence info string")
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
-                fence_min_indent = container_indent
                 continue
-            if re.match(r"^[ ]{0,3}<!--", effective):
-                if "-->" not in effective[effective.index("<!--") + 4 :]:
-                    in_html_comment = True
-                    comment_min_indent = container_indent
-                continue
-            if container_indent == 0:
-                hm = heading_re.match(line)
-                if hm:
-                    tags.append(hm.group(1))
+            if indented_fence_re.match(line):
+                raise ValueError(f"Line {lineno}: indented fenced code block in CHANGELOG.md")
+            if indented_heading_re.match(line):
+                raise ValueError(f"Line {lineno}: indented ATX heading in CHANGELOG.md")
+            if raw_html_block_re.match(line):
+                raise ValueError(f"Line {lineno}: raw HTML or comment block in CHANGELOG.md")
+            if line.lstrip(" ").startswith(">"):
+                raise ValueError(f"Line {lineno}: blockquote in CHANGELOG.md")
+            stripped = line.strip(" ")
+            if stripped and (all(c == "=" for c in stripped) or all(c == "-" for c in stripped)):
+                raise ValueError(f"Line {lineno}: Setext underline or thematic break in CHANGELOG.md")
+            pos = 0
+            in_list = False
+            while True:
+                lm = list_marker_re.match(line, pos)
+                if not lm:
+                    break
+                in_list = True
+                pos = lm.end()
+            if in_list:
+                rest = line[pos:].lstrip(" ")
+                if (
+                    col0_fence_re.match(rest)
+                    or re.match(r"^#{1,6}(?:[ \t]|$)", rest)
+                    or raw_html_block_re.match(rest)
+                ):
+                    raise ValueError(
+                        f"Line {lineno}: block construct inside list item in CHANGELOG.md"
+                    )
+            hm = heading_re.match(line)
+            if hm:
+                tags.append(hm.group(1))
+        if fence_char:
+            raise ValueError("Unclosed fenced code block in CHANGELOG.md")
         return tags
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
@@ -679,72 +648,33 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         changelog_tags = self._extract_changelog_release_tags(
             (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         )
-        # Verify the heading extractor catches optional closing hashes (with spaces or tabs),
-        # invalid backtick info strings, headings after 4-space indented code examples, single-line
-        # comments, and list-contained comments/fences terminated by column-0 headings, while
-        # ignoring real fenced blocks and HTML comment blocks (including same-line list comments).
+        # Verify column-0 release headings (including optional closing hashes with spaces/tabs)
+        # are extracted while column-0 fenced code blocks are ignored and ambiguous structures fail closed.
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
                 "## [contracts-edge-1.0.1]\t##\n"
-                "```a`b\n"
-                "## [contracts-edge-1.0.2]\n"
-                "\n"
-                "    <!-- indented code example, not an HTML comment\n"
-                "\n"
-                "## [contracts-edge-1.0.3]\n"
-                "<!-- single-line comment -->\n"
-                "## [contracts-edge-1.0.4]\n"
-                "- list item\n"
-                "\n"
-                "  <!-- comment inside list item\n"
-                "  ## [contracts-edge-9.9.7]\n"
-                "## [contracts-edge-1.0.5]\n"
-                "- <!-- same-line list comment\n"
-                "  ## [contracts-edge-9.9.6]\n"
-                "  -->\n"
-                "- list with unclosed fence\n"
-                "\n"
-                "  ```text\n"
-                "  ## [contracts-edge-9.9.5]\n"
-                "## [contracts-edge-1.0.6]\n"
-                "- ```text\n"
-                "  ## [contracts-edge-9.9.4]\n"
-                "## [contracts-edge-1.0.7]\n"
-                "- Example\n"
-                "  ## [contracts-edge-9.9.3]\n"
-                "- ## [contracts-edge-9.9.2]\n"
-                "-\n"
-                "  ## [contracts-edge-9.9.1]\n"
-                "-     indented code start\n"
-                "  ## [contracts-edge-9.9.0]\n"
-                "## [contracts-edge-1.0.8]\n"
-                "-\n"
-                "\n"
-                "  ## [contracts-edge-1.0.9]\n"
-                "- - -\n"
-                "  ## [contracts-edge-1.0.10]\n"
-                "<!--\n"
-                "## [contracts-edge-9.9.8]\n"
-                "-->\n"
                 "```markdown\n"
                 "## [contracts-edge-9.9.9]\n"
                 "```\n"
+                "## [contracts-edge-1.0.2]\n"
             ),
-            [
-                "contracts-edge-1.0.1",
-                "contracts-edge-1.0.1",
-                "contracts-edge-1.0.2",
-                "contracts-edge-1.0.3",
-                "contracts-edge-1.0.4",
-                "contracts-edge-1.0.5",
-                "contracts-edge-1.0.6",
-                "contracts-edge-1.0.7",
-                "contracts-edge-1.0.8",
-                "contracts-edge-1.0.9",
-                "contracts-edge-1.0.10",
-            ],
+            ["contracts-edge-1.0.1", "contracts-edge-1.0.1", "contracts-edge-1.0.2"],
         )
+        for bad_label, bad_changelog in (
+            ("indented_heading_after_para_list", "Intro.\n2. Example\n   ## [contracts-edge-1.0.2]\n"),
+            ("html_details_block", "<details>\n## [contracts-edge-1.0.2]\n</details>\n"),
+            ("html_comment_block", "<!--\n## [contracts-edge-9.9.9]\n-->\n"),
+            ("list_nested_heading", "- Example\n  ## [contracts-edge-9.9.9]\n"),
+            ("list_marker_heading", "- ## [contracts-edge-9.9.9]\n"),
+            ("list_marker_fence", "- ```text\n  ## [contracts-edge-9.9.9]\n"),
+            ("indented_fence", "- item\n  ```text\n  ## [contracts-edge-9.9.9]\n"),
+            ("invalid_backtick_info", "```a`b\n## [contracts-edge-1.0.2]\n"),
+            ("unclosed_fence", "```markdown\n## [contracts-edge-9.9.9]\n"),
+        ):
+            with self.subTest(ambiguous_changelog=bad_label):
+                with self.assertRaises(ValueError):
+                    self._extract_changelog_release_tags(bad_changelog)
 
         self.assertGreater(len(changelog_tags), 0, "CHANGELOG.md must list at least one release tag")
         self.assertEqual(
