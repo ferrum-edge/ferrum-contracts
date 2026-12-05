@@ -569,11 +569,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def _extract_changelog_release_tags(changelog_text: str) -> list[str]:
         fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
         fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
-        heading_re = re.compile(r"^[ ]{0,3}##[ ]+\[(contracts-edge-[^\]]+)\](?:[ ]+#+)?[ ]*$")
+        heading_re = re.compile(
+            r"^[ ]{0,3}##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
+        )
 
         tags: list[str] = []
         fence_char = ""
         fence_len = 0
+        in_html_comment = False
         for line in changelog_text.splitlines():
             if fence_char:
                 cfm = fence_close_re.match(line)
@@ -581,10 +584,18 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     fence_char = ""
                     fence_len = 0
                 continue
+            if in_html_comment:
+                if "-->" in line:
+                    in_html_comment = False
+                continue
             ofm = fence_open_re.match(line)
             if ofm and not (ofm.group(1)[0] == "`" and "`" in ofm.group(2)):
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
+                continue
+            if line.lstrip(" ").startswith("<!--"):
+                if "-->" not in line[line.index("<!--") + 4 :]:
+                    in_html_comment = True
                 continue
             hm = heading_re.match(line)
             if hm:
@@ -598,14 +609,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         changelog_tags = self._extract_changelog_release_tags(
             (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         )
-        # Verify the heading extractor catches optional closing hashes and invalid backtick
-        # info strings while still ignoring real fenced code blocks.
+        # Verify the heading extractor catches optional closing hashes (with spaces or tabs)
+        # and invalid backtick info strings while ignoring real fenced code blocks and HTML comments.
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
-                "## [contracts-edge-1.0.1] ##\n"
+                "## [contracts-edge-1.0.1]\t##\n"
                 "```a`b\n"
                 "## [contracts-edge-1.0.2]\n"
+                "<!--\n"
+                "## [contracts-edge-9.9.8]\n"
+                "-->\n"
                 "```markdown\n"
                 "## [contracts-edge-9.9.9]\n"
                 "```\n"
@@ -708,11 +722,29 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         ok_res = run_presign(f"contracts-edge-{current_ver}", head_commit, ROOT)
         self.assertEqual(ok_res.returncode, 0, ok_res.stdout + ok_res.stderr)
 
-        # Mismatched revision tag without a matching record on the commit must fail before signing.
-        missing_rev = run_presign(f"contracts-edge-{current_ver}-r2", head_commit, ROOT)
-        self.assertNotEqual(missing_rev.returncode, 0)
+        # Controlled fixture commits test valid -r2 revisions, missing records, empty
+        # vocabularies, nested-field spoofing, and executable vocabulary mode parity.
+        workflow = _load_workflow(RELEASE_WORKFLOW)
+        vocab_script = _find_step(
+            workflow["jobs"]["verify-and-validate"],
+            "Verify tag version matches vocabularies",
+        )["run"]
 
-        # Empty vocabularies directory and nested-field spoofing must both fail before signing.
+        def run_workflow_vocab_check(tag: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+            env = {
+                "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+                "LANG": "C",
+                "TAG_NAME": tag,
+            }
+            return subprocess.run(
+                ["bash", "-c", vocab_script],
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+
         scratch_repo = self.root / "presign-repo"
         scratch_repo.mkdir()
         git_env = {
@@ -740,7 +772,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         )
 
         (scratch_repo / "vocabularies").mkdir()
-        (scratch_repo / "vocabularies" / "gateway-headers.json").write_text(
+        vocab_file = scratch_repo / "vocabularies" / "gateway-headers.json"
+        vocab_file.write_text(
             json.dumps({"edge_release": "v1.0.1", "nested": {"edge_release": "v1.0.2"}}),
             encoding="utf-8",
         )
@@ -752,6 +785,38 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertNotEqual(
             run_presign("contracts-edge-1.0.2", nested_commit, scratch_repo).returncode, 0
         )
+
+        # Valid 1.0.2 and 1.0.2-r2 records with matching 100644 vocabulary must both pass,
+        # while a missing -r3 record against that same fixed commit must fail.
+        vocab_file.write_text(json.dumps({"edge_release": "v1.0.2"}), encoding="utf-8")
+        (scratch_repo / "docs" / "releases" / "contracts-edge-1.0.2-r2.md").write_text(
+            "# Release 1.0.2-r2\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Valid 1.0.2 and r2"], cwd=scratch_repo, env=git_env, check=True)
+        valid_rev_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        for ok_tag in ("contracts-edge-1.0.2", "contracts-edge-1.0.2-r2"):
+            with self.subTest(presign_tag=ok_tag):
+                res = run_presign(ok_tag, valid_rev_commit, scratch_repo)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        missing_rev = run_presign("contracts-edge-1.0.2-r3", valid_rev_commit, scratch_repo)
+        self.assertNotEqual(missing_rev.returncode, 0)
+
+        # Executable (100755) vocabulary JSON must fail BOTH the runbook check and the workflow step.
+        vocab_file.chmod(0o755)
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Exec vocab"], cwd=scratch_repo, env=git_env, check=True)
+        exec_vocab_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        self.assertNotEqual(
+            run_presign("contracts-edge-1.0.2", exec_vocab_commit, scratch_repo).returncode, 0
+        )
+        exec_wf = run_workflow_vocab_check("contracts-edge-1.0.2", scratch_repo)
+        self.assertNotEqual(exec_wf.returncode, 0)
+        self.assertIn("executable file mode", exec_wf.stdout + exec_wf.stderr)
 
     def test_tag_version_matches_vocabularies_step(self) -> None:
         workflow = _load_workflow(RELEASE_WORKFLOW)
