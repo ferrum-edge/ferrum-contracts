@@ -401,11 +401,11 @@ jobs:
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
           INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
-          LIST_MARKER_RE = re.compile(r"^[ ]*(?:[-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
+          LIST_MARKER_RE = re.compile(r"[ ]*(?:[-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
           COL0_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ ]|$)")
           INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
           ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
-          HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
+          HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
           ASCII_PUNCT = set(string.punctuation)
           notes_rel_path = os.environ["NOTES_REL_PATH"]
@@ -483,8 +483,23 @@ jobs:
                       ipaddress.IPv6Address(host)
                   except ValueError:
                       fail(lineno, f"invalid IPv6 hostname in URL: {url!r}")
-              elif not HOST_RE.fullmatch(host) or ".." in host:
+                  return
+              # Validate DNS labels and WHATWG numeric-ending IPv4 rules.
+              dns_host = host[:-1] if host.endswith(".") else host
+              if not dns_host or len(dns_host) > 253:
                   fail(lineno, f"invalid hostname in URL: {url!r}")
+              labels = dns_host.split(".")
+              if any(not HOST_LABEL_RE.fullmatch(label) for label in labels):
+                  fail(lineno, f"invalid hostname label in URL: {url!r}")
+              last_label = labels[-1]
+              if last_label.isdigit() or (
+                  last_label.lower().startswith("0x")
+                  and all(c in "0123456789abcdefABCDEF" for c in last_label[2:])
+              ):
+                  try:
+                      ipaddress.IPv4Address(host)
+                  except ValueError:
+                      fail(lineno, f"invalid numeric/IPv4 hostname in URL: {url!r}")
 
 
           def rewrite_target(target: str, lineno: int) -> str:
@@ -594,7 +609,7 @@ jobs:
                           out.append(token)
                           i = end
                           continue
-                  if ch == "<" and RAW_HTML_RE.match(line[i:]):
+                  if ch == "<" and RAW_HTML_RE.match(line, i):
                       fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
                   if ch == "!" and i + 1 < n and line[i + 1] == "[":
                       fail(lineno, "inline images are not supported in release records")
@@ -609,7 +624,7 @@ jobs:
                           if line[j] == "`":
                               j = skip_code_span(line, j, lineno)
                               continue
-                          if line[j] == "<" and RAW_HTML_RE.match(line[j:]):
+                          if line[j] == "<" and RAW_HTML_RE.match(line, j):
                               fail(lineno, "raw HTML is not supported inside link labels")
                           if line[j] == "[":
                               fail(lineno, "nested '[' inside link label is not supported")
@@ -710,21 +725,23 @@ jobs:
               if is_table_delim(line):
                   fail(lineno, "GFM tables are not supported in release records")
 
-              # Strip any nested list markers to enforce block refusals inside list items too.
-              cur = line
+              # Strip any nested list markers in linear time to enforce block refusals inside list items too.
+              pos = 0
+              rstrip_end = len(line.rstrip(" "))
               in_list_marker = False
               while True:
-                  lm = LIST_MARKER_RE.match(cur)
+                  lm = LIST_MARKER_RE.match(line, pos)
                   if not lm:
                       break
                   in_list_marker = True
                   ws = lm.group(1) or ""
-                  cur = cur[lm.end() :]
-                  if cur.strip(" ") == "":
+                  pos = lm.end()
+                  if pos >= rstrip_end:
                       fail(lineno, "empty list items are not supported in release records")
                   if len(ws) >= 5:
                       fail(lineno, "indented code blocks inside list items are not supported")
               if in_list_marker:
+                  cur = line[pos:]
                   if COL0_FENCE_RE.match(cur.lstrip(" ")):
                       fail(lineno, "fenced code blocks must start at column 0")
                   if cur.lstrip(" ").startswith(">"):

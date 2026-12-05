@@ -507,7 +507,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     continue
                 plain.append(line[i])
                 i += 1
-            host_re = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
+            host_label_re = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
             def assert_valid_authority(url: str) -> None:
                 parsed = urllib.parse.urlsplit(url)
@@ -517,11 +517,23 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 assert host is not None
                 if ":" in host:
                     ipaddress.IPv6Address(host)
-                else:
-                    self.assertTrue(
-                        bool(host_re.fullmatch(host)) and ".." not in host,
-                        f"Invalid hostname in {label}: {url}",
-                    )
+                    return
+                dns_host = host[:-1] if host.endswith(".") else host
+                self.assertTrue(
+                    bool(dns_host) and len(dns_host) <= 253,
+                    f"Invalid hostname in {label}: {url}",
+                )
+                labels = dns_host.split(".")
+                self.assertTrue(
+                    all(host_label_re.fullmatch(part) for part in labels),
+                    f"Invalid hostname label in {label}: {url}",
+                )
+                last_label = labels[-1]
+                if last_label.isdigit() or (
+                    last_label.lower().startswith("0x")
+                    and all(c in "0123456789abcdefABCDEF" for c in last_label[2:])
+                ):
+                    ipaddress.IPv4Address(host)
 
             for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
                 if target.startswith("//"):
@@ -541,8 +553,25 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     assert_valid_authority(target)
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
+        tag_ver_re = re.compile(
+            r"^contracts-edge-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-r(?:[2-9]|[1-9][0-9]+))?$"
+        )
+        changelog_text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        changelog_tags = re.findall(r"^## \[(contracts-edge-[^\]]+)\][ ]*$", changelog_text, re.M)
+        self.assertGreater(len(changelog_tags), 0, "CHANGELOG.md must list at least one release tag")
+        for tag in changelog_tags:
+            self.assertRegex(tag, tag_ver_re, f"Invalid release tag heading in CHANGELOG.md: {tag}")
+
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
         self.assertGreater(len(records), 0)
+        record_tags = [record.stem for record in records]
+        for tag in record_tags:
+            self.assertRegex(tag, tag_ver_re, f"Invalid release record filename: {tag}.md")
+        self.assertEqual(
+            set(record_tags),
+            set(changelog_tags),
+            "docs/releases/contracts-edge-*.md must match the release sections in CHANGELOG.md",
+        )
         for record in records:
             with self.subTest(record=record.name):
                 self.assertFalse(record.is_symlink(), f"{record.name} must not be a symlink")
@@ -735,6 +764,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
             ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
             ("scheme_percent_encoded_host_https", "See [docs](https://example%20invalid/docs).\n"),
+            ("scheme_invalid_ipv4_host_https", "See [docs](https://999.999.999.999/docs).\n"),
+            ("scheme_invalid_ipv4_octet_https", "See [docs](https://127.0.0.256/docs).\n"),
+            ("scheme_numeric_tld_host_https", "See [docs](https://example.123/docs).\n"),
+            ("scheme_bare_number_host_https", "See [docs](https://12345/docs).\n"),
             ("custom_scheme_empty_host_port", "See [repo](git+ssh://:2222/repo).\n"),
             ("custom_scheme_invalid_port", "See [repo](git+ssh://example.invalid:bad/repo).\n"),
             ("scheme_without_authority_ftp", "See [notes](ftp:release.md).\n"),
@@ -834,6 +867,20 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             "intro\n" + (" " * 2000) + ":-" + (" " * 2000) + "x:\n"
         )
         self.assertEqual(table_prose_res.returncode, 0, table_prose_res.stdout + table_prose_res.stderr)
+
+        comparison_prose_res = self._run_rewriter(("1 < 2 " * 6000) + "\n")
+        self.assertEqual(
+            comparison_prose_res.returncode,
+            0,
+            comparison_prose_res.stdout + comparison_prose_res.stderr,
+        )
+
+        nested_list_res = self._run_rewriter(("- " * 5000) + "item\n")
+        self.assertEqual(
+            nested_list_res.returncode,
+            0,
+            nested_list_res.stdout + nested_list_res.stderr,
+        )
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         self.git("checkout", "-q", "main")
