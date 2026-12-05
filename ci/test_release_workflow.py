@@ -323,15 +323,19 @@ class ReleaseVerificationStepTests(unittest.TestCase):
 
     def _run_rewriter(
         self,
-        content: str,
+        content: str | None = None,
         *,
+        source_path: Path | None = None,
         cwd: Path | None = None,
         rel_path: str = "docs/releases/contracts-edge-0.0.1.md",
     ) -> subprocess.CompletedProcess[str]:
-        sample = self.root / "sample.md"
-        sample.write_bytes(content.encode("utf-8"))
+        if source_path is None:
+            assert content is not None
+            sample = self.root / "sample.md"
+            sample.write_bytes(content.encode("utf-8"))
+            source_path = sample
         env = dict(self.base_env)
-        env["NOTES_SOURCE"] = str(sample)
+        env["NOTES_SOURCE"] = str(source_path)
         env["NOTES_REL_PATH"] = rel_path
         env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
         env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
@@ -433,7 +437,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         for record in records:
             with self.subTest(record=record.name):
                 res = self._run_rewriter(
-                    record.read_text(encoding="utf-8"),
+                    source_path=record,
                     cwd=ROOT,
                     rel_path=f"docs/releases/{record.name}",
                 )
@@ -469,6 +473,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                             while i + ticks < len(line) and line[i + ticks] == "`":
                                 ticks += 1
                             j = i + ticks
+                            closed = False
                             while j < len(line):
                                 if line[j] == "`":
                                     run = 0
@@ -476,10 +481,15 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                                         run += 1
                                     if run == ticks:
                                         i = j + run
+                                        closed = True
                                         break
                                     j += run
                                 else:
                                     j += 1
+                            if not closed:
+                                self.fail(
+                                    f"Unclosed backtick in rewritten record {record.name}: {line!r}"
+                                )
                             continue
                         plain.append(line[i])
                         i += 1
@@ -493,11 +503,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         blob_prefix = (
             f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
         )
-        res_query = self._run_rewriter("See [raw record](?plain=1#L1).\n")
+        res_query = self._run_rewriter("See [raw record](?plain=1#L1) and https://example.invalid/docs.\n")
         self.assertEqual(res_query.returncode, 0, res_query.stdout + res_query.stderr)
         self.assertEqual(
             res_query.stdout,
-            f"See [raw record]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md?plain=1#L1).\n",
+            f"See [raw record]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md?plain=1#L1) and https://example.invalid/docs.\n",
         )
 
         # A closing fence followed by NBSP (\u00a0) does NOT close the fence in GFM;
@@ -576,6 +586,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("percent_encoded_dot_segment", "See [enc](%2e%2e/%2e%2e/%2e%2e/etc/passwd).\n"),
             ("escaped_paren_in_query_link", "See [Search](?q=foo\\)[term](bar)).\n"),
             ("escaped_paren_in_abs_link", "See [Search](https://example.invalid/?q=foo\\)[term](bar)).\n"),
+            ("backtick_in_link_target", "See [guide](weird`path).\n"),
+            ("bare_url_with_link_syntax", "Visit https://example.invalid/[guide](../release-signing.md)\n"),
+            ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
@@ -945,8 +958,85 @@ class ReleasePublishStepTests(unittest.TestCase):
         )
         res = self._run_create()
         self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("Existing draft or unlisted release(s)", res.stdout + res.stderr)
+        self.assertIn("Existing draft, prerelease, or duplicate release(s)", res.stdout + res.stderr)
         self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
+    def test_retries_by_tag_when_published_release_appears_during_404_list_check(self) -> None:
+        list_payload = self.root / "releases_list_with_published.json"
+        list_payload.write_text(
+            json.dumps(
+                [
+                    [{"id": 9, "tag_name": None, "draft": True, "prerelease": False}],
+                    [{"id": 43, "tag_name": WORKFLOW_FIXTURE_TAG, "draft": False, "prerelease": False}],
+                ]
+            ),
+            encoding="utf-8",
+        )
+        for label, body, expect_ok in (
+            ("valid_evidence", self.verified_body, True),
+            ("invalid_evidence", "# Unverified published race\n", False),
+        ):
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                state_file = self.root / f"tag_race_state_{label}"
+                tag_payload = self._write_release_json(body)
+                self._install_fake_gh(
+                    f'STATE="{state_file}"\n'
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+                    '  if [[ ! -f "$STATE" ]]; then\n'
+                    '    touch "$STATE"\n'
+                    '    echo "gh: Not Found (HTTP 404)" >&2\n'
+                    '    exit 1\n'
+                    '  fi\n'
+                    f'  cat "{tag_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'if [[ "$1" == "api" && "$*" == *"--paginate --slurp"* && "$*" == *"/releases?per_page=100"* ]]; then\n'
+                    f'  cat "{list_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'exit 99\n'
+                )
+                res = self._run_create()
+                if expect_ok:
+                    self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertIn("already exists with verified evidence", res.stdout)
+                else:
+                    self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+                self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
+    def test_fails_closed_on_malformed_releases_list_after_404(self) -> None:
+        malformed_cases = (
+            ("null_and_unexpected_object", [[None, {"unexpected": True}]]),
+            ("unwrapped_object_page", [{"tag_name": "contracts-edge-1.0.0", "draft": False, "prerelease": False}]),
+            ("published_empty_tag_name", [[{"tag_name": "", "draft": False, "prerelease": False}]]),
+            ("non_bool_draft", [[{"tag_name": "contracts-edge-1.0.0", "draft": "false", "prerelease": False}]]),
+        )
+        for label, payload_obj in malformed_cases:
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                list_payload = self.root / f"malformed_list_{label}.json"
+                list_payload.write_text(json.dumps(payload_obj), encoding="utf-8")
+                self._install_fake_gh(
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+                    '  echo "gh: Not Found (HTTP 404)" >&2\n'
+                    '  exit 1\n'
+                    'fi\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
+                    f'  cat "{list_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'exit 99\n'
+                )
+                res = self._run_create()
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("Failed to query existing GitHub Release", res.stdout + res.stderr)
+                self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_fails_closed_when_draft_list_query_errors_after_404(self) -> None:
         self._install_fake_gh(

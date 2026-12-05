@@ -331,6 +331,7 @@ jobs:
           tag_commit = os.environ["TAG_COMMIT"]
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+          BARE_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
           INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
@@ -373,7 +374,7 @@ jobs:
 
 
           def rewrite_target(target: str, lineno: int) -> str:
-              if not target or any(ch in target for ch in " \t\r\n\"'<>()\\"):
+              if not target or any(ch in target for ch in " \t\r\n\"'<>()\\`"):
                   fail(lineno, f"unsupported inline link target syntax: {target!r}")
               if target.startswith(("#", "//")) or SCHEME_RE.match(target):
                   return target
@@ -413,6 +414,18 @@ jobs:
                       out.append(line[i:end])
                       i = end
                       continue
+                  if i == 0 or line[i - 1] in " (*_~":
+                      um = BARE_URL_RE.match(line, i)
+                      if um:
+                          token = um.group(0)
+                          if any(bad in token for bad in "[]<`"):
+                              fail(
+                                  lineno,
+                                  f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
+                              )
+                          out.append(token)
+                          i = um.end()
+                          continue
                   if ch == "<" and RAW_HTML_RE.match(line[i:]):
                       fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
                   if ch == "!" and i + 1 < n and line[i + 1] == "[":
@@ -615,38 +628,66 @@ jobs:
               sys.exit(1)
 
           items = []
-          for entry in pages:
-              if isinstance(entry, list):
-                  items.extend(entry)
-              elif isinstance(entry, dict):
-                  items.append(entry)
-              else:
-                  sys.stderr.write("Unexpected entry in releases list endpoint.\n")
+          for page in pages:
+              if not isinstance(page, list):
+                  sys.stderr.write("Unexpected page in releases list endpoint.\n")
                   sys.exit(1)
+              for entry in page:
+                  if not isinstance(entry, dict):
+                      sys.stderr.write("Unexpected entry in releases list endpoint.\n")
+                      sys.exit(1)
+                  if (
+                      "tag_name" not in entry
+                      or not isinstance(entry.get("draft"), bool)
+                      or not isinstance(entry.get("prerelease"), bool)
+                  ):
+                      sys.stderr.write("Malformed release entry in releases list endpoint.\n")
+                      sys.exit(1)
+                  tag_val = entry["tag_name"]
+                  if entry["draft"]:
+                      if tag_val is not None and not isinstance(tag_val, str):
+                          sys.stderr.write("Malformed draft tag_name in releases list endpoint.\n")
+                          sys.exit(1)
+                  elif not isinstance(tag_val, str) or not tag_val:
+                      sys.stderr.write("Malformed published tag_name in releases list endpoint.\n")
+                      sys.exit(1)
+                  items.append(entry)
 
           expected_tag = os.environ["EXPECTED_TAG"]
-          matches = [
-              r for r in items if isinstance(r, dict) and r.get("tag_name") == expected_tag
-          ]
+          matches = [r for r in items if r["tag_name"] == expected_tag]
           if matches:
+              if (
+                  len(matches) == 1
+                  and matches[0]["draft"] is False
+                  and matches[0]["prerelease"] is False
+              ):
+                  # Published release appeared between the by-tag 404 and the list query; retry by-tag.
+                  sys.exit(3)
               states = ", ".join(
                   f"id={r.get('id')} draft={r.get('draft')} prerelease={r.get('prerelease')}"
                   for r in matches
               )
               sys.stderr.write(
-                  f"Existing draft or unlisted release(s) found for tag {expected_tag!r}: {states}\n"
+                  f"Existing draft, prerelease, or duplicate release(s) found for tag {expected_tag!r}: {states}\n"
               )
               sys.exit(2)
           PY
-                if [[ "$list_rc" -eq 2 ]]; then
+                if [[ "$list_rc" -eq 3 ]]; then
+                  if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
+                    cat "$err_file" >&2
+                    return 1
+                  fi
+                elif [[ "$list_rc" -eq 2 ]]; then
                   return 2
                 elif [[ "$list_rc" -ne 0 ]]; then
                   return 1
+                else
+                  return 10
                 fi
-                return 10
+              else
+                cat "$err_file" >&2
+                return 1
               fi
-              cat "$err_file" >&2
-              return 1
             fi
             local url_file="${out_file}.url"
             if ! RELEASE_JSON_FILE="$out_file" \
