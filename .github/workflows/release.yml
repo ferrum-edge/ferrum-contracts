@@ -302,6 +302,7 @@ jobs:
             BASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             TAG_COMMIT="$TAG_COMMIT" \
             python3 -I - <<'PY'
+          from __future__ import annotations
           import os
           import posixpath
           import re
@@ -317,32 +318,18 @@ jobs:
           ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
           SETEXT_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
           LIST_MARKER_RE = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
-          QUOTE_PREFIX_RE = re.compile(r"^[ ]{0,3}>[ ]?")
+          QUOTE_MARKER_RE = re.compile(r"^>[ ]?")
           REF_DEF_RE = re.compile(
-              r"^((?:[ ]{0,3}>[ ]?)*[ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
+              r"^(\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
-          REF_DEF_LABEL_RE = re.compile(
-              r"^(?:[ ]{0,3}>[ ]?)*[ ]{0,3}\[[^\]]+\]:[ \t]*$"
-          )
+          REF_DEF_LABEL_RE = re.compile(r"^\[[^\]]+\]:[ \t]*$")
           REF_DEF_CONT_RE = re.compile(
-              r"^((?:[ ]{0,3}>[ ]?)*[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
+              r"^([ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
 
 
-          def strip_blockquotes(line: str) -> tuple[int, str]:
-              depth = 0
-              cur = line
-              while True:
-                  m = QUOTE_PREFIX_RE.match(cur)
-                  if not m:
-                      break
-                  depth += 1
-                  cur = cur[m.end() :]
-              return depth, cur
-
-
-          def leading_columns(line: str) -> tuple[int, int]:
-              cols = 0
+          def leading_columns(line: str, start_col: int = 0) -> tuple[int, int]:
+              cols = start_col
               idx = 0
               while idx < len(line):
                   ch = line[idx]
@@ -353,7 +340,92 @@ jobs:
                   else:
                       break
                   idx += 1
-              return cols, idx
+              return cols - start_col, idx
+
+
+          def consume_columns(text: str, need: int, start_col: int = 0) -> tuple[bool, int, str]:
+              """Consume up to `need` columns of leading spaces/tabs."""
+              cols = start_col
+              idx = 0
+              while idx < len(text) and (cols - start_col) < need:
+                  ch = text[idx]
+                  if ch == " ":
+                      cols += 1
+                      idx += 1
+                  elif ch == "\t":
+                      step = 4 - (cols % 4)
+                      if (cols - start_col) + step > need:
+                          rem = (cols - start_col) + step - need
+                          return True, start_col + need, (" " * rem) + text[idx + 1 :]
+                      cols += step
+                      idx += 1
+                  else:
+                      return False, cols, text[idx:]
+              if (cols - start_col) < need:
+                  return False, cols, text[idx:]
+              return True, cols, text[idx:]
+
+
+          def match_containers(
+              stripped: str, containers: list[tuple[str, int]]
+          ) -> tuple[int, int, str]:
+              """Match active containers outermost-to-innermost.
+
+              Returns (matched_count, current_col, remaining_text).
+              """
+              cur_col = 0
+              rest = stripped
+              matched = 0
+              for kind, req in containers:
+                  if kind == "list":
+                      if rest.strip() == "":
+                          matched += 1
+                          continue
+                      ok, new_col, new_rest = consume_columns(rest, req, cur_col)
+                      if not ok:
+                          break
+                      cur_col, rest = new_col, new_rest
+                      matched += 1
+                  else:  # "quote"
+                      sp, idx = leading_columns(rest, cur_col)
+                      if sp <= 3:
+                          qm = QUOTE_MARKER_RE.match(rest[idx:])
+                          if qm:
+                              cur_col = cur_col + sp + len(qm.group(0))
+                              rest = rest[idx + len(qm.group(0)) :]
+                              matched += 1
+                              continue
+                      break
+              return matched, cur_col, rest
+
+
+          def parse_new_containers(
+              rest: str, cur_col: int
+          ) -> tuple[list[tuple[str, int]], int, str]:
+              """Consume any new nested quote/list markers starting a block."""
+              added: list[tuple[str, int]] = []
+              while True:
+                  sp, idx = leading_columns(rest, cur_col)
+                  if sp > 3:
+                      break
+                  after_sp = rest[idx:]
+                  qm = QUOTE_MARKER_RE.match(after_sp)
+                  if qm:
+                      added.append(("quote", 0))
+                      cur_col = cur_col + sp + len(qm.group(0))
+                      rest = after_sp[len(qm.group(0)) :]
+                      continue
+                  lm = LIST_MARKER_RE.match(after_sp)
+                  if lm:
+                      marker_w = len(lm.group(0).expandtabs(4))
+                      if not lm.group(1):
+                          marker_w += 1
+                      added.append(("list", sp + marker_w))
+                      cur_col = cur_col + sp + marker_w
+                      rest = after_sp[len(lm.group(0)) :]
+                      continue
+                  break
+              return added, cur_col, rest
 
 
           def rewrite_target(raw_target: str) -> str:
@@ -516,235 +588,256 @@ jobs:
 
           result: list[str] = []
           plain_buf: list[str] = []
-          list_indents: list[int] = []
+          containers: list[tuple[str, int]] = []
           fence_char = ""
           fence_len = 0
-          fence_container_indent = 0
-          fence_quote_depth = 0
+          fence_containers: list[tuple[str, int]] = []
           in_paragraph = False
           in_html_comment = False
-          comment_container_indent = 0
-          comment_quote_depth = 0
+          comment_containers: list[tuple[str, int]] = []
 
 
           def flush_plain() -> None:
               if not plain_buf:
                   return
-              rewritten_lines: list[str] = []
-              idx = 0
-              total = len(plain_buf)
-              while idx < total:
-                  line = plain_buf[idx]
-                  stripped = line.rstrip("\r\n")
-                  ending = line[len(stripped) :]
-                  m = REF_DEF_RE.match(stripped)
-                  if m:
-                      prefix, target, suffix = m.group(1), m.group(2), m.group(3) or ""
-                      rewritten_lines.append(
-                          prefix + rewrite_target(target) + suffix + ending
-                      )
-                      idx += 1
-                      continue
-                  if REF_DEF_LABEL_RE.match(stripped) and idx + 1 < total:
-                      next_line = plain_buf[idx + 1]
-                      next_stripped = next_line.rstrip("\r\n")
-                      next_ending = next_line[len(next_stripped) :]
-                      cm = REF_DEF_CONT_RE.match(next_stripped)
-                      if cm:
-                          prefix, target, suffix = cm.group(1), cm.group(2), cm.group(3) or ""
-                          rewritten_lines.append(line)
-                          rewritten_lines.append(
-                              prefix + rewrite_target(target) + suffix + next_ending
-                          )
-                          idx += 2
-                          continue
-                  rewritten_lines.append(line)
-                  idx += 1
-              result.append(rewrite_inline_links("".join(rewritten_lines)))
+              result.append(rewrite_inline_links("".join(plain_buf)))
               plain_buf.clear()
 
 
-          for line in lines:
+          def rewrite_ref_def_in_line(
+              line: str, prefix_len: int, content: str
+          ) -> str | None:
+              ending = line[len(line.rstrip("\r\n")) :]
+              m = REF_DEF_RE.match(content)
+              if not m:
+                  return None
+              prefix = line[:prefix_len] + m.group(1)
+              target = m.group(2)
+              suffix = m.group(3) or ""
+              return prefix + rewrite_target(target) + suffix + ending
+
+
+          i_line = 0
+          n_lines = len(lines)
+          while i_line < n_lines:
+              line = lines[i_line]
               stripped = line.rstrip("\r\n")
-              quote_depth, inner = strip_blockquotes(stripped)
-              is_blank = inner.strip() == ""
-              cols, text_idx = leading_columns(inner)
-              rest = inner[text_idx:]
+              ending = line[len(stripped) :]
 
               if fence_char:
-                  quote_closed = quote_depth < fence_quote_depth
-                  list_closed = (
-                      not is_blank
-                      and fence_container_indent > 0
-                      and cols < fence_container_indent
-                  )
-                  if quote_closed or list_closed:
+                  matched, f_col, f_rest = match_containers(stripped, fence_containers)
+                  if matched < len(fence_containers):
                       fence_char = ""
                       fence_len = 0
-                      fence_container_indent = 0
-                      fence_quote_depth = 0
-                      while list_indents and cols < list_indents[-1]:
-                          list_indents.pop()
+                      fence_containers = []
+                      containers = containers[:matched]
                   else:
                       result.append(line)
-                      if not is_blank and cols - fence_container_indent <= 3:
-                          fm = FENCE_RE.match(rest)
-                          if (
-                              fm
-                              and fm.group(1)[0] == fence_char
-                              and len(fm.group(1)) >= fence_len
-                              and fm.group(2).strip() == ""
-                          ):
-                              fence_char = ""
-                              fence_len = 0
-                              fence_container_indent = 0
-                              fence_quote_depth = 0
+                      if f_rest.strip() != "":
+                          sp, idx = leading_columns(f_rest, f_col)
+                          if sp <= 3:
+                              fm = FENCE_RE.match(f_rest[idx:])
+                              if (
+                                  fm
+                                  and fm.group(1)[0] == fence_char
+                                  and len(fm.group(1)) >= fence_len
+                                  and fm.group(2).strip() == ""
+                              ):
+                                  fence_char = ""
+                                  fence_len = 0
+                                  fence_containers = []
+                      i_line += 1
                       continue
 
               if in_html_comment:
-                  quote_closed = quote_depth < comment_quote_depth
-                  list_closed = (
-                      not is_blank
-                      and comment_container_indent > 0
-                      and cols < comment_container_indent
-                  )
-                  if quote_closed or list_closed:
+                  matched, _, c_rest = match_containers(stripped, comment_containers)
+                  if matched < len(comment_containers):
                       in_html_comment = False
-                      comment_container_indent = 0
-                      comment_quote_depth = 0
-                      while list_indents and cols < list_indents[-1]:
-                          list_indents.pop()
+                      comment_containers = []
+                      containers = containers[:matched]
                   else:
                       result.append(line)
-                      if "-->" in inner:
+                      if "-->" in c_rest:
                           in_html_comment = False
-                          comment_container_indent = 0
-                          comment_quote_depth = 0
+                          comment_containers = []
+                      i_line += 1
                       continue
 
-              if is_blank:
+              matched, cur_col, rest = match_containers(stripped, containers)
+
+              if rest.strip() == "":
                   flush_plain()
+                  containers = containers[:matched]
                   result.append(line)
                   in_paragraph = False
+                  i_line += 1
                   continue
 
               if not in_paragraph:
-                  while list_indents and cols < list_indents[-1]:
-                      list_indents.pop()
-                  container_indent = list_indents[-1] if list_indents else 0
+                  containers = containers[:matched]
+                  sp, idx = leading_columns(rest, cur_col)
                   # Indented code block: >= 4 columns past active container when not in a paragraph.
-                  if cols - container_indent >= 4:
+                  if sp >= 4:
                       flush_plain()
                       result.append(line)
+                      i_line += 1
                       continue
 
-              probe_list = list(list_indents)
-              while probe_list and cols < probe_list[-1]:
-                  probe_list.pop()
-              probe_container = probe_list[-1] if probe_list else 0
-              probe_rel = cols - probe_container
-
-              if 0 <= probe_rel <= 3:
-                  # HTML comment block (CommonMark type 2).
-                  if rest.startswith("<!--"):
-                      flush_plain()
-                      list_indents = probe_list
+              # Probe container-closing / block-interrupting constructs on matched prefix.
+              probe_containers = containers[:matched]
+              added, after_col, after_rest = parse_new_containers(rest, cur_col)
+              if added:
+                  flush_plain()
+                  containers = probe_containers + added
+                  sp, idx = leading_columns(after_rest, after_col)
+                  inner = after_rest[idx:]
+                  prefix_len = len(stripped) - len(inner)
+                  if sp >= 4:
+                      result.append(line)
+                      in_paragraph = False
+                      i_line += 1
+                      continue
+                  if inner.startswith("<!--"):
+                      result.append(line)
+                      in_paragraph = False
+                      if "-->" not in inner[4:]:
+                          in_html_comment = True
+                          comment_containers = list(containers)
+                      i_line += 1
+                      continue
+                  fm = FENCE_RE.match(inner)
+                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                      fence_char = fm.group(1)[0]
+                      fence_len = len(fm.group(1))
+                      fence_containers = list(containers)
                       in_paragraph = False
                       result.append(line)
-                      if "-->" not in rest[4:]:
+                      i_line += 1
+                      continue
+                  if ATX_HEADING_RE.match(inner):
+                      plain_buf.append(line)
+                      flush_plain()
+                      in_paragraph = False
+                      i_line += 1
+                      continue
+                  rewritten_ref = rewrite_ref_def_in_line(line, prefix_len, inner)
+                  if rewritten_ref is not None:
+                      result.append(rewritten_ref)
+                      in_paragraph = False
+                      i_line += 1
+                      continue
+                  if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
+                      next_line = lines[i_line + 1]
+                      next_stripped = next_line.rstrip("\r\n")
+                      next_ending = next_line[len(next_stripped) :]
+                      n_matched, _, n_rest = match_containers(next_stripped, containers)
+                      if n_matched == len(containers) and n_rest.strip() != "":
+                          cm = REF_DEF_CONT_RE.match(n_rest)
+                          if cm:
+                              n_prefix_len = len(next_stripped) - len(n_rest)
+                              result.append(line)
+                              result.append(
+                                  next_line[:n_prefix_len]
+                                  + cm.group(1)
+                                  + rewrite_target(cm.group(2))
+                                  + (cm.group(3) or "")
+                                  + next_ending
+                              )
+                              in_paragraph = False
+                              i_line += 2
+                              continue
+                  plain_buf.append(line)
+                  in_paragraph = inner.strip() != ""
+                  i_line += 1
+                  continue
+
+              sp, idx = leading_columns(rest, cur_col)
+              inner = rest[idx:]
+              prefix_len = len(stripped) - len(inner)
+              if sp <= 3:
+                  # HTML comment block (CommonMark type 2).
+                  if inner.startswith("<!--"):
+                      flush_plain()
+                      containers = probe_containers
+                      in_paragraph = False
+                      result.append(line)
+                      if "-->" not in inner[4:]:
                           in_html_comment = True
-                          comment_container_indent = probe_container
-                          comment_quote_depth = quote_depth
+                          comment_containers = list(containers)
+                      i_line += 1
                       continue
 
                   # Setext heading underline terminates the preceding paragraph.
-                  if in_paragraph and SETEXT_RE.match(rest):
+                  if in_paragraph and matched == len(containers) and SETEXT_RE.match(inner):
                       plain_buf.append(line)
                       flush_plain()
-                      list_indents = probe_list
                       in_paragraph = False
+                      i_line += 1
                       continue
 
-                  # Fenced code block opener (0-3 columns past active container).
-                  fm = FENCE_RE.match(rest)
+                  # Fenced code block opener.
+                  fm = FENCE_RE.match(inner)
                   if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
                       flush_plain()
-                      list_indents = probe_list
+                      containers = probe_containers
                       fence_char = fm.group(1)[0]
                       fence_len = len(fm.group(1))
-                      fence_container_indent = probe_container
-                      fence_quote_depth = quote_depth
+                      fence_containers = list(containers)
                       in_paragraph = False
                       result.append(line)
-                      continue
-
-                  # List item marker (may be followed immediately by nested markers or a fence).
-                  lm = LIST_MARKER_RE.match(rest)
-                  if lm:
-                      flush_plain()
-                      list_indents = probe_list
-                      cur_cols = cols
-                      cur_rest = rest
-                      while True:
-                          marker_end = cur_cols + len(lm.group(0).expandtabs(4))
-                          if not lm.group(1):
-                              marker_end += 1
-                          list_indents.append(marker_end)
-                          cur_rest = cur_rest[len(lm.group(0)) :]
-                          extra_cols, extra_idx = leading_columns(cur_rest)
-                          if extra_cols <= 3:
-                              cur_cols = marker_end + extra_cols
-                              cur_rest = cur_rest[extra_idx:]
-                              next_lm = LIST_MARKER_RE.match(cur_rest)
-                              if next_lm:
-                                  lm = next_lm
-                                  continue
-                          break
-                      fm = FENCE_RE.match(cur_rest)
-                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                          fence_char = fm.group(1)[0]
-                          fence_len = len(fm.group(1))
-                          fence_container_indent = list_indents[-1]
-                          fence_quote_depth = quote_depth
-                          in_paragraph = False
-                          result.append(line)
-                          continue
-                      if cur_rest.startswith("<!--"):
-                          in_paragraph = False
-                          result.append(line)
-                          if "-->" not in cur_rest[4:]:
-                              in_html_comment = True
-                              comment_container_indent = list_indents[-1]
-                              comment_quote_depth = quote_depth
-                          continue
-                      if ATX_HEADING_RE.match(cur_rest):
-                          plain_buf.append(line)
-                          flush_plain()
-                          in_paragraph = False
-                          continue
-                      plain_buf.append(line)
-                      in_paragraph = cur_rest.strip() != ""
+                      i_line += 1
                       continue
 
                   # ATX heading ends/prevents paragraph continuation.
-                  if ATX_HEADING_RE.match(rest):
+                  if ATX_HEADING_RE.match(inner):
                       flush_plain()
-                      list_indents = probe_list
+                      containers = probe_containers
                       plain_buf.append(line)
                       flush_plain()
                       in_paragraph = False
+                      i_line += 1
                       continue
+
+                  # Link reference definitions only occur outside an open paragraph.
+                  if not in_paragraph:
+                      rewritten_ref = rewrite_ref_def_in_line(line, prefix_len, inner)
+                      if rewritten_ref is not None:
+                          result.append(rewritten_ref)
+                          i_line += 1
+                          continue
+                      if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
+                          next_line = lines[i_line + 1]
+                          next_stripped = next_line.rstrip("\r\n")
+                          next_ending = next_line[len(next_stripped) :]
+                          n_matched, _, n_rest = match_containers(
+                              next_stripped, probe_containers
+                          )
+                          if n_matched == len(probe_containers) and n_rest.strip() != "":
+                              cm = REF_DEF_CONT_RE.match(n_rest)
+                              if cm:
+                                  n_prefix_len = len(next_stripped) - len(n_rest)
+                                  result.append(line)
+                                  result.append(
+                                      next_line[:n_prefix_len]
+                                      + cm.group(1)
+                                      + rewrite_target(cm.group(2))
+                                      + (cm.group(3) or "")
+                                      + next_ending
+                                  )
+                                  i_line += 2
+                                  continue
 
               plain_buf.append(line)
               in_paragraph = True
+              i_line += 1
 
           flush_plain()
           rendered = "".join(result)
           if not rendered.endswith("\n"):
               rendered += "\n"
-          if fence_char and fence_container_indent == 0 and fence_quote_depth == 0:
+          if fence_char and not fence_containers:
               rendered += (fence_char * fence_len) + "\n"
-          if in_html_comment and comment_container_indent == 0 and comment_quote_depth == 0:
+          if in_html_comment and not comment_containers:
               rendered += "-->\n"
           sys.stdout.write(rendered)
           PY
@@ -869,35 +962,39 @@ jobs:
           )
 
 
-          def normalize_volatile(evidence: str) -> str:
-              out: list[str] = []
-              for line in evidence.splitlines():
-                  if trust_re.fullmatch(line):
-                      out.append("- Trust-policy commit (`docs/allowed_signers`): <sha>")
-                  elif revoked_re.fullmatch(line):
-                      out.append("- Revocation-policy commit (`docs/revoked_signers`): <sha>")
-                  elif main_re.fullmatch(line):
-                      out.append("- Policy evaluated at `origin/main`: <sha>")
-                  elif run_url_re.fullmatch(line):
-                      out.append("- Validation and publication workflow run: <run>")
-                  else:
-                      out.append(line)
-              return "\n".join(out)
-
-
-          if normalize_volatile(actual_evidence) != normalize_volatile(expected_evidence):
+          actual_lines = actual_evidence.split("\n")
+          expected_lines = expected_evidence.split("\n")
+          if len(actual_lines) != len(expected_lines):
               sys.stderr.write(
-                  "Existing release verification evidence does not match this verified tag.\n"
+                  "Existing release verification evidence line count does not match.\n"
               )
               sys.exit(1)
 
-          actual_lines = set(actual_evidence.splitlines())
+          volatile_patterns = (trust_re, revoked_re, main_re, run_url_re)
+          for actual_line, expected_line in zip(actual_lines, expected_lines):
+              matched_volatile = False
+              for pattern in volatile_patterns:
+                  if pattern.fullmatch(expected_line):
+                      matched_volatile = True
+                      if not pattern.fullmatch(actual_line):
+                          sys.stderr.write(
+                              f"Existing release evidence line has invalid provenance: {actual_line!r}\n"
+                          )
+                          sys.exit(1)
+                      break
+              if not matched_volatile and actual_line != expected_line:
+                  sys.stderr.write(
+                      "Existing release verification evidence does not match this verified tag.\n"
+                  )
+                  sys.exit(1)
+
+          actual_line_set = set(actual_lines)
           required_lines = (
               f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
               f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
               os.environ["EXPECTED_SIG_LINE"],
           )
-          missing = [line for line in required_lines if line not in actual_lines]
+          missing = [line for line in required_lines if line not in actual_line_set]
           if missing:
               sys.stderr.write(
                   "Existing release evidence is missing required lines: "

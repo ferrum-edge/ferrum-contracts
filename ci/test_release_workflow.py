@@ -556,6 +556,50 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             out7,
         )
 
+        # 8. `> ~~~` inside a top-level tilde fence is literal content, not a closer.
+        out8 = run_rewriter(
+            "~~~markdown\n"
+            "> ~~~\n"
+            "[still-fenced](../release-signing.md)\n"
+        )
+        self.assertIn("> ~~~\n[still-fenced](../release-signing.md)\n~~~\n", out8)
+
+        # 9. Fence and HTML comment inside a blockquote nested under a list item stay literal.
+        out9 = run_rewriter(
+            "- > ~~~text\n"
+            "  > [nested-fence](../release-signing.md)\n"
+            "  > ~~~\n"
+            "- > <!--\n"
+            "  > [nested-comment](../release-signing.md)\n"
+            "  > -->\n"
+            "\n"
+            "Outside [pinned](../release-signing.md).\n"
+        )
+        self.assertIn("  > [nested-fence](../release-signing.md)\n", out9)
+        self.assertIn("  > [nested-comment](../release-signing.md)\n", out9)
+        self.assertIn(
+            f"Outside [pinned]({blob_prefix}/docs/release-signing.md).\n",
+            out9,
+        )
+
+        # 10. Reference-shaped text inside a multiline code span stays literal.
+        out10 = run_rewriter(
+            "Start `multiline code\n"
+            "[not-a-ref]: ../release-signing.md\n"
+            "end`.\n"
+        )
+        self.assertIn("[not-a-ref]: ../release-signing.md\n", out10)
+
+        # 11. Wrapped reference definition starting on a list-marker line is rewritten.
+        out11 = run_rewriter(
+            "- [list-guide]:\n"
+            "  ../release-signing.md\n"
+        )
+        self.assertIn(
+            f"- [list-guide]:\n  {blob_prefix}/docs/release-signing.md\n",
+            out11,
+        )
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.
@@ -899,6 +943,18 @@ class ReleasePublishStepTests(unittest.TestCase):
             "## Release verification evidence\n\nDifferent section\n-----------------",
         )
         tampered_record_prefix = "# Tampered release record\n\n" + self.evidence_block
+        literal_sha_placeholder = self.verified_body.replace(
+            f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+            "- Trust-policy commit (`docs/allowed_signers`): <sha>",
+        )
+        literal_run_placeholder = self.verified_body.replace(
+            "- Validation and publication workflow run: https://github.com/ferrum-edge/ferrum-contracts/actions/runs/12345",
+            "- Validation and publication workflow run: <run>",
+        )
+        unicode_line_sep = self.verified_body.replace(
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n",
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\u2028",
+        )
         cases = (
             ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
             ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
@@ -913,6 +969,9 @@ class ReleasePublishStepTests(unittest.TestCase):
             ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False),
             ("evidence_under_setext", evidence_under_setext, WORKFLOW_FIXTURE_TAG, False),
             ("tampered_record_prefix", tampered_record_prefix, WORKFLOW_FIXTURE_TAG, False),
+            ("literal_sha_placeholder", literal_sha_placeholder, WORKFLOW_FIXTURE_TAG, False),
+            ("literal_run_placeholder", literal_run_placeholder, WORKFLOW_FIXTURE_TAG, False),
+            ("unicode_line_sep", unicode_line_sep, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
