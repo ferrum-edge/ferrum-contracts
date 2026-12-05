@@ -332,10 +332,12 @@ jobs:
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+          CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
           INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
-          LIST_FENCE_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]+(?:`{3,}|~{3,})")
-          LIST_CODE_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]{5,}\S")
-          ATX_HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}(?:[ ]|$)")
+          LIST_MARKER_RE = re.compile(r"^[ ]*(?:[-+*]|[0-9]{1,9}[.)])(?:([ ]+)|$)")
+          COL0_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ ]|$)")
+          INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
+          ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
           SETEXT_OR_HR_RE = re.compile(
               r"^[ ]*(?:=+|-+|(?:\*[ ]*){3,}|(?:-[ ]*){3,}|(?:_[ ]*){3,})[ ]*$"
           )
@@ -343,6 +345,7 @@ jobs:
               r"^[ ]*\|?[ ]*:?-{1,}:?[ ]*(?:\|[ ]*:?-{1,}:?[ ]*)*\|?[ ]*$"
           )
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
+          notes_rel_path = os.environ["NOTES_REL_PATH"]
 
 
           def fail(lineno: int, reason: str) -> None:
@@ -376,11 +379,12 @@ jobs:
                   return target
               before_frag, frag_sep, frag = target.partition("#")
               path_part, query_sep, query = before_frag.partition("?")
-              if not path_part:
-                  return target
-              if "\\" in path_part or "&" in path_part:
-                  fail(lineno, f"unsupported escape or entity in relative link target: {target!r}")
               suffix = f"{query_sep}{query}{frag_sep}{frag}"
+              if not path_part:
+                  # Query-only destination (e.g. ?plain=1) resolves against the tagged record.
+                  return f"{base_url}/blob/{tag_commit}/{notes_rel_path}{suffix}"
+              if "\\" in path_part or "&" in path_part or "%" in path_part:
+                  fail(lineno, f"unsupported escape, entity, or percent-encoding in relative link target: {target!r}")
               if path_part.startswith("/"):
                   stripped = path_part.lstrip("/")
                   resolved = "." if not stripped else posixpath.normpath(stripped)
@@ -469,12 +473,11 @@ jobs:
           for lineno, line in enumerate(raw_lines, 1):
               if fence_char:
                   rendered_lines.append(line)
-                  fm = COL0_FENCE_RE.match(line)
+                  fm = CLOSE_FENCE_RE.match(line)
                   if (
                       fm
                       and fm.group(1)[0] == fence_char
                       and len(fm.group(1)) >= fence_len
-                      and fm.group(2).strip() == ""
                   ):
                       fence_char = ""
                       fence_len = 0
@@ -491,15 +494,17 @@ jobs:
                   after_blank = False
                   continue
 
-              if re.match(r"^[ ]*\t", line):
-                  fail(lineno, "leading tabs are not supported outside fenced code blocks")
-              if line.strip() == "":
+              if "\t" in line:
+                  fail(lineno, "tabs are not supported outside fenced code blocks")
+              if line.strip(" ") == "":
                   rendered_lines.append(line)
                   after_blank = True
                   continue
-              if INDENTED_FENCE_RE.match(line) or LIST_FENCE_RE.match(line):
+              if INDENTED_FENCE_RE.match(line):
                   fail(lineno, "fenced code blocks must start at column 0")
-              if (after_blank and line.startswith("    ")) or LIST_CODE_RE.match(line):
+              if INDENTED_ATX_HEADING_RE.match(line):
+                  fail(lineno, "ATX headings must start at column 0")
+              if after_blank and line.startswith("    "):
                   fail(lineno, "indented code blocks are not supported; use column-0 fenced code blocks")
               if line.lstrip(" ").startswith(">"):
                   fail(lineno, "blockquotes are not supported in release records")
@@ -508,8 +513,34 @@ jobs:
               if ("|" in line or ":" in line) and TABLE_DELIM_RE.match(line):
                   fail(lineno, "GFM tables are not supported in release records")
 
+              # Strip any nested list markers to enforce block refusals inside list items too.
+              cur = line
+              in_list_marker = False
+              while True:
+                  lm = LIST_MARKER_RE.match(cur)
+                  if not lm:
+                      break
+                  in_list_marker = True
+                  ws = lm.group(1) or ""
+                  cur = cur[lm.end() :]
+                  if cur.strip(" ") == "":
+                      fail(lineno, "empty list items are not supported in release records")
+                  if len(ws) >= 5:
+                      fail(lineno, "indented code blocks inside list items are not supported")
+              if in_list_marker:
+                  if COL0_FENCE_RE.match(cur.lstrip(" ")):
+                      fail(lineno, "fenced code blocks must start at column 0")
+                  if cur.lstrip(" ").startswith(">"):
+                      fail(lineno, "blockquotes inside list items are not supported")
+                  if ATX_HEADING_RE.match(cur):
+                      fail(lineno, "headings inside list items are not supported")
+                  if SETEXT_OR_HR_RE.match(cur):
+                      fail(lineno, "Setext heading underlines and thematic breaks inside list items are not supported")
+                  if ("|" in cur or ":" in cur) and TABLE_DELIM_RE.match(cur):
+                      fail(lineno, "GFM tables inside list items are not supported")
+
               rendered_lines.append(rewrite_line(line, lineno))
-              after_blank = bool(ATX_HEADING_RE.match(line))
+              after_blank = bool(COL0_ATX_HEADING_RE.match(line))
 
           if fence_char:
               fail(len(raw_lines), "unclosed fenced code block at end of release record")

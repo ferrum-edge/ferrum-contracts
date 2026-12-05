@@ -428,6 +428,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def test_all_committed_release_records_pass_rewriter(self) -> None:
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
         self.assertGreater(len(records), 0)
+        fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
         for record in records:
             with self.subTest(record=record.name):
                 res = self._run_rewriter(
@@ -436,19 +437,120 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     rel_path=f"docs/releases/{record.name}",
                 )
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-                for target in re.findall(r"\]\(([^)]+)\)", res.stdout):
-                    self.assertTrue(
-                        target.startswith("https://"),
-                        f"Relative link remained in {record.name}: {target}",
-                    )
+                fence_char = ""
+                fence_len = 0
+                for line in res.stdout.split("\n"):
+                    fm = fence_re.match(line)
+                    if fence_char:
+                        if (
+                            fm
+                            and fm.group(1)[0] == fence_char
+                            and len(fm.group(1)) >= fence_len
+                            and fm.group(2).strip(" \t") == ""
+                        ):
+                            fence_char = ""
+                            fence_len = 0
+                        continue
+                    if fm:
+                        fence_char = fm.group(1)[0]
+                        fence_len = len(fm.group(1))
+                        continue
+                    # Strip balanced inline code spans before inspecting real links.
+                    plain: list[str] = []
+                    i = 0
+                    while i < len(line):
+                        if line[i] == "\\" and i + 1 < len(line):
+                            plain.append(line[i : i + 2])
+                            i += 2
+                            continue
+                        if line[i] == "`":
+                            ticks = 0
+                            while i + ticks < len(line) and line[i + ticks] == "`":
+                                ticks += 1
+                            j = i + ticks
+                            while j < len(line):
+                                if line[j] == "`":
+                                    run = 0
+                                    while j + run < len(line) and line[j + run] == "`":
+                                        run += 1
+                                    if run == ticks:
+                                        i = j + run
+                                        break
+                                    j += run
+                                else:
+                                    j += 1
+                            continue
+                        plain.append(line[i])
+                        i += 1
+                    for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
+                        self.assertTrue(
+                            target.startswith(("https://", "http://", "mailto:", "//", "#")),
+                            f"Relative link remained in {record.name}: {target}",
+                        )
+
+    def test_rewriter_handles_query_only_links_and_nbsp_fence_closers(self) -> None:
+        blob_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+        res_query = self._run_rewriter("See [raw record](?plain=1#L1).\n")
+        self.assertEqual(res_query.returncode, 0, res_query.stdout + res_query.stderr)
+        self.assertEqual(
+            res_query.stdout,
+            f"See [raw record]({blob_prefix}/docs/releases/contracts-edge-0.0.1.md?plain=1#L1).\n",
+        )
+
+        # A closing fence followed by NBSP (\u00a0) does NOT close the fence in GFM;
+        # the rewriter must treat the following link as literal fence content and fail
+        # closed if no real ASCII closer follows, or preserve it when a real closer follows.
+        res_nbsp_closed = self._run_rewriter(
+            "```markdown\n"
+            "```\u00a0\n"
+            "[still-fenced](../release-signing.md)\n"
+            "```\n"
+        )
+        self.assertEqual(
+            res_nbsp_closed.returncode,
+            0,
+            res_nbsp_closed.stdout + res_nbsp_closed.stderr,
+        )
+        self.assertIn("[still-fenced](../release-signing.md)\n", res_nbsp_closed.stdout)
+
+        res_nbsp_unclosed = self._run_rewriter(
+            "```markdown\n"
+            "```\u00a0\n"
+            "[still-fenced](../release-signing.md)\n"
+        )
+        self.assertNotEqual(res_nbsp_unclosed.returncode, 0)
+
+        # CommonMark allows 0-3 leading spaces on a closing fence; the following link is outside the fence.
+        res_indented_close = self._run_rewriter(
+            "```markdown\n"
+            "  ```\n"
+            "See [outside](../release-signing.md).\n"
+        )
+        self.assertEqual(
+            res_indented_close.returncode,
+            0,
+            res_indented_close.stdout + res_indented_close.stderr,
+        )
+        self.assertIn(
+            f"See [outside]({blob_prefix}/docs/release-signing.md).\n",
+            res_indented_close.stdout,
+        )
 
     def test_rewriter_refuses_unsupported_markdown_fail_closed(self) -> None:
         refused_cases = (
             ("unclosed_fence", "```markdown\n[inside](../release-signing.md)\n"),
             ("indented_fence", "- item\n  ```text\n  code\n  ```\n"),
             ("list_marker_fence", "- ```text\n  code\n  ```\n"),
+            ("indented_atx_heading", "10. item\n    ## Heading\n        [code](../release-signing.md)\n"),
+            ("list_marker_heading", "- ## Heading\n      [code](../release-signing.md)\n"),
+            ("nested_list_marker_heading", "10. item\n    - ## Heading\n"),
+            ("list_marker_blockquote", "- > [quoted](../release-signing.md)\n"),
+            ("empty_list_item", "-\n      [code](../release-signing.md)\n"),
             ("indented_code_after_blank", "Intro.\n\n    [code](../release-signing.md)\n"),
             ("indented_code_after_heading", "## Heading\n    [code](../release-signing.md)\n"),
+            ("tab_after_atx_heading", "##\tHeading\n    [code](../release-signing.md)\n"),
             ("indented_code_in_list_start", "-     [code](../release-signing.md)\n"),
             ("leading_tab", "\t- item\n"),
             ("blockquote", "> [quoted](../release-signing.md)\n"),
@@ -470,6 +572,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("inline_link_angle_target", "See [Guide](<../release-signing.md>).\n"),
             ("nested_bracket_in_label", "See [[Guide]](../release-signing.md).\n"),
             ("escaping_relative_path", "See [escape](../../../etc/passwd).\n"),
+            ("percent_encoded_dot_segment", "See [enc](%2e%2e/%2e%2e/%2e%2e/etc/passwd).\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
         )
