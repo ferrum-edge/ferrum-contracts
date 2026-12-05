@@ -191,10 +191,13 @@ setup, public trust files, consumer verification, rotation and revocation.
 
 After the release PR merges and its merge commit passes the required checks,
 the authorized maintainer performs the following in the configured release
-checkout. Set `RELEASE_TAG` to the actual authorized version,
-`RELEASE_COMMIT` to its full merge commit SHA, and `TRUSTED_SIGNERS` and
-`TRUSTED_REVOKED_KEYS` to absolute paths to the independently reviewed public
-trust files. These commands are publication steps, not permission to publish.
+checkout (operators who want non-interactive agent-assisted tagging can first
+load the passphrase-protected signing key into `ssh-agent` for the session, for
+example `ssh-add -t 15m "$HOME/.ssh/ferrum_contracts_release_ed25519"`). Set
+`RELEASE_TAG` to the actual authorized version, `RELEASE_COMMIT` to its full
+merge commit SHA, and `TRUSTED_SIGNERS` and `TRUSTED_REVOKED_KEYS` to absolute
+paths to the independently reviewed public trust files. These commands are
+publication steps, not permission to publish.
 
 ```sh
 set -eu
@@ -219,19 +222,37 @@ git rev-parse "refs/tags/$RELEASE_TAG"
 git push origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
 ```
 
-Record the printed tag object SHA separately from the commit SHA. Before
-creating a GitHub release, verify the remote tag from a clean consumer clone
-using the [documented test](release-signing.md#verify-a-downloaded-tag).
+Record the printed tag object SHA separately from the commit SHA. Pushing the
+signed `contracts-edge-*` tag automatically triggers
+`.github/workflows/release.yml` (`Publish release`), which:
+
+1. Checks out full history (`fetch-depth: 0`, `persist-credentials: false`),
+   validates the tag format (`contracts-edge-X.Y.Z` or
+   `contracts-edge-X.Y.Z-rN`, `N >= 2`), confirms the tag is an annotated tag
+   whose commit is reachable from `origin/main`, and verifies the SSH signature
+   fail-closed against `origin/main`'s `docs/allowed_signers` and
+   `docs/revoked_signers`.
+2. Requires `docs/releases/<tag>.md` to exist as a non-empty regular file in
+   the tagged commit and runs the full validation suite
+   (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
+   `python -I ci/validate.py --fetch-openapi`).
+3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md` with
+   the post-tag `Release verification evidence` section appended (release URL,
+   tag object SHA, target commit SHA, trust-policy and revocation-policy
+   commits, `git verify-tag` output and exit status `0`, and workflow run URL),
+   requiring no manual `gh release create` step.
+
+Verify that the `Publish release` workflow run succeeds; consumers can also
+independently verify the remote tag from a clean clone using the
+[documented test](release-signing.md#verify-a-downloaded-tag).
 
 Existing tags through `contracts-edge-0.9.19` are lightweight and unsigned.
 Preserve them; never describe them as signed or replace them to add a signature.
 
-Then create a GitHub release for the tag with the changelog section as its
-notes, plus both object SHAs, the public signer fingerprint, trust-policy
-commit, verification result and CI evidence. Never move or delete a pushed
-tag; use a separately authorized `contracts-edge-X.Y.Z-rN` for a correction.
-The existing immutable-tag rules remain in force. A GitHub release's
-`immutable` field is separate from tag protection and cryptographic verification.
+Never move or delete a pushed tag; use a separately authorized
+`contracts-edge-X.Y.Z-rN` for a correction. The existing immutable-tag rules
+remain in force. A GitHub release's `immutable` field is separate from tag
+protection and cryptographic verification.
 
 A revision tag (`-rN`) follows the same steps for a change that is not an
 Edge release: a new or changed non-Edge schema, a fixture fix, or a
@@ -266,6 +287,11 @@ consumer that has not converged yet moves to that format in the same PR.
   Python version and runner architecture (CPython 3.13, manylinux x86_64).
   Every dependency, including transitive ones, must be listed because pip
   runs with `--no-deps`.
-- The workflow has `permissions: contents: read`, uses no secrets, and
-  downloads only the pinned PyPI wheels and the Edge `openapi.yaml` at the
-  commit the plugin catalog pins (checked against its sha256).
+- `.github/workflows/validate.yml` has `permissions: contents: read`, uses no
+  secrets, and downloads only the pinned PyPI wheels and the Edge
+  `openapi.yaml` at the commit the plugin catalog pins (checked against its
+  sha256). `.github/workflows/release.yml` uses the same SHA-pinned Actions and
+  hash-pinned `ci/requirements.txt`, declares top-level `permissions: {}`, runs
+  tag verification and full validation under `contents: read`, and grants
+  `contents: write` only to the gated `publish-release` job (using the default
+  `GITHUB_TOKEN` with `persist-credentials: false`).

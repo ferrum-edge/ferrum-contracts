@@ -80,9 +80,21 @@ git config --local user.email "31913027+jeremyjpj0916@users.noreply.github.com"
 
 For an approved hardware-backed key, use its public-key path instead.
 The corresponding private key must be available to the maintainer's local
-SSH agent. These commands do not change global Git settings or commit signing.
-Then follow [Tagging](release-process.md#tagging). An unavailable key or failed
-verification stops the release; never retry as a lightweight or unsigned tag.
+SSH agent. Operators who want non-interactive agent-assisted tagging for a
+session can pre-load the passphrase-protected signing key into `ssh-agent` with
+a bounded lifetime (for example,
+`ssh-add -t 15m "$HOME/.ssh/ferrum_contracts_release_ed25519"`) so `git tag -s`
+can sign during that session without removing the on-disk passphrase or
+exposing the private key or passphrase in shared channels. These commands do
+not change global Git settings or commit signing. Then follow
+[Tagging](release-process.md#tagging): pushing the signed `contracts-edge-*`
+tag automatically triggers `.github/workflows/release.yml` (`Publish release`),
+which verifies `origin/main` reachability and the SSH signature fail-closed
+against `origin/main`'s `docs/allowed_signers` and `docs/revoked_signers`, runs
+the full validation suite, and idempotently publishes the GitHub Release from
+`docs/releases/<tag>.md` without a manual `gh release create` step. An
+unavailable key or failed verification stops the release; never retry as a
+lightweight or unsigned tag.
 
 ## Verify a downloaded tag
 
@@ -200,11 +212,19 @@ tags; any replacement release requires its own approval.
 
 ## Release evidence
 
-Each signed release records, in its GitHub release notes: the release URL, tag
-object SHA, target commit SHA, signer principal and fingerprint, trust-policy
-commit, the verification output and exit status from a clean consumer clone,
-and the required CI results. A documentation change or test fixture is not
-proof of a signed Ferrum release.
+When a signed `contracts-edge-*` tag is pushed, `.github/workflows/release.yml`
+(`Publish release`) verifies the tag fail-closed against `origin/main`'s
+`docs/allowed_signers` and `docs/revoked_signers`, runs the repository
+validation suite, and idempotently publishes the GitHub Release from
+`docs/releases/<tag>.md` with a `Release verification evidence` section
+appended. Each signed release therefore records, in its GitHub release notes:
+the release URL, tag object SHA, target commit SHA, trust-policy and
+revocation-policy commits on `origin/main`, the `git verify-tag` output
+(identifying the signer principal and fingerprint) and exit status `0`, and the
+validation/publication workflow run URL. Consumers can also verify any remote
+tag independently from a clean clone using the
+[documented test](#verify-a-downloaded-tag). A documentation change or test
+fixture is not proof of a signed Ferrum release.
 
 References: [Git signing configuration](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgsshallowedSignersFile),
 [OpenSSH allowed signers](https://man.openbsd.org/ssh-keygen#ALLOWED_SIGNERS),

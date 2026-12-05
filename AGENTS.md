@@ -57,8 +57,13 @@ completed).
   config schema check, and the cross-contract fixture check.
   `ci/test_plugin_config_schemas.py`: the generator's YAML reader and output. `ci/test_release_signing.py`: offline
   tests of the documented release verification using public signed data;
-  no keys are generated or private keys accessed. `.github/workflows/validate.yml`
-  runs both.
+  no keys are generated or private keys accessed. `ci/test_release_workflow.py`:
+  offline tests of `.github/workflows/release.yml` pinning, least-privilege
+  permissions, fail-closed tag verification checks, and idempotent release
+  publication. `.github/workflows/validate.yml` runs all of them;
+  `.github/workflows/release.yml` runs them on pushed `contracts-edge-*` tags
+  after verifying the SSH-signed annotated tag and before publishing the GitHub
+  Release from `docs/releases/<tag>.md`.
 - `.agents/skills/<name>-agents/` and `.claude/skills/<name>-agents/`: agent
   dispatch skills (Codex and Claude entrypoints, worker briefs, launchers)
   matching the ones in ferrum-edge, with this repository's validation and
@@ -115,7 +120,11 @@ completed).
   pinned file, byte equality with the generator and an independent PyYAML
   parse equal to the generator's YAML reader).
 - Actions are pinned by full commit SHA with a version comment.
-  `permissions: contents: read`; no secrets; `persist-credentials: false`.
+  `.github/workflows/validate.yml` uses `permissions: contents: read`, no
+  secrets, and `persist-credentials: false`. `.github/workflows/release.yml`
+  uses top-level `permissions: {}`, `contents: read` for tag verification and
+  validation, and `contents: write` only on the gated `publish-release` job
+  (with `persist-credentials: false`).
 - Python packages are pinned by version and sha256 in `ci/requirements.txt`
   and installed with `--require-hashes --only-binary=:all: --no-deps`.
   Update procedure: `docs/release-process.md`.

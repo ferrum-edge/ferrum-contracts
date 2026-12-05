@@ -1,0 +1,335 @@
+name: Publish release
+
+# Verifies an SSH-signed contracts-edge-* annotated tag against origin/main's
+# docs/allowed_signers and docs/revoked_signers, runs the full contracts
+# validation suite, and idempotently publishes the GitHub Release from
+# docs/releases/<tag>.md. See docs/release-signing.md and docs/release-process.md.
+
+on:
+  push:
+    tags:
+      - "contracts-edge-*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-validate:
+    name: Verify signed tag and validate contracts
+    # Pinned image: ci/requirements.txt hash-pins the x86_64 CPython 3.13
+    # rpds-py wheel.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify signed tag, main reachability, and release record
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITHUB_REF_TYPE:?Missing GITHUB_REF_TYPE}"
+          : "${GITHUB_REF:?Missing GITHUB_REF}"
+          : "${GITHUB_REF_NAME:?Missing GITHUB_REF_NAME}"
+          : "${GITHUB_SHA:?Missing GITHUB_SHA}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          TAG_NAME="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != "refs/tags/${TAG_NAME}" ]]; then
+            echo "::error::Expected a tag push ref, got type='${GITHUB_REF_TYPE}' ref='${GITHUB_REF}'."
+            exit 1
+          fi
+          if [[ ! "$TAG_NAME" =~ ^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-r([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Tag '${TAG_NAME}' does not match contracts-edge-X.Y.Z[-rN] (N >= 2)."
+            exit 1
+          fi
+
+          ORIGIN_MAIN="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+          TAG_OBJECT="$(git rev-parse --verify "refs/tags/${TAG_NAME}")"
+          if [[ "$(git cat-file -t "$TAG_OBJECT")" != "tag" ]]; then
+            echo "::error::Tag '${TAG_NAME}' is not an annotated tag."
+            exit 1
+          fi
+          TAG_HEADER_NAME="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^tag / { print substr($0, 5) }')"
+          if [[ "$TAG_HEADER_NAME" != "$TAG_NAME" ]]; then
+            echo "::error::Signed tag object names '${TAG_HEADER_NAME}', expected '${TAG_NAME}'."
+            exit 1
+          fi
+          TAG_TARGET_TYPE="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^type / { print substr($0, 6) }')"
+          if [[ "$TAG_TARGET_TYPE" != "commit" ]]; then
+            echo "::error::Tag '${TAG_NAME}' targets '${TAG_TARGET_TYPE}', expected 'commit'."
+            exit 1
+          fi
+
+          TAG_COMMIT="$(git rev-parse --verify "${TAG_OBJECT}^{commit}")"
+          HEAD_COMMIT="$(git rev-parse --verify HEAD)"
+          if [[ "$TAG_COMMIT" != "$GITHUB_SHA" || "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+            echo "::error::Tag commit '${TAG_COMMIT}' does not match checkout HEAD '${HEAD_COMMIT}' / GITHUB_SHA '${GITHUB_SHA}'."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "$ORIGIN_MAIN"; then
+            echo "::error::Tag commit '${TAG_COMMIT}' is not reachable from origin/main ('${ORIGIN_MAIN}')."
+            exit 1
+          fi
+
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/allowed_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/allowed_signers must be a regular file."
+            exit 1
+          fi
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/revoked_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/revoked_signers must be a regular file."
+            exit 1
+          fi
+
+          TRUST_DIR="$(mktemp -d "${RUNNER_TEMP}/release-trust.XXXXXX")"
+          trap 'rm -rf "$TRUST_DIR"' EXIT
+          git show "${ORIGIN_MAIN}:docs/allowed_signers" > "${TRUST_DIR}/allowed_signers"
+          git show "${ORIGIN_MAIN}:docs/revoked_signers" > "${TRUST_DIR}/revoked_signers"
+          if ! grep -Eq '^[[:space:]]*[^#[:space:]]' "${TRUST_DIR}/allowed_signers"; then
+            echo "::error::origin/main:docs/allowed_signers contains no authorized signers."
+            exit 1
+          fi
+
+          VERIFY_OUTPUT="$(
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_TERMINAL_PROMPT=0 \
+            git -c gpg.ssh.allowedSignersFile="${TRUST_DIR}/allowed_signers" \
+                -c gpg.ssh.revocationFile="${TRUST_DIR}/revoked_signers" \
+                -c gpg.openpgp.program=false \
+                -c gpg.x509.program=false \
+                verify-tag "$TAG_OBJECT" 2>&1
+          )"
+          printf '%s\n' "$VERIFY_OUTPUT"
+          if ! grep -Fq 'Good "git" signature for ' <<< "$VERIFY_OUTPUT"; then
+            echo "::error::Tag signature verification did not report a good git SSH signature."
+            exit 1
+          fi
+
+          NOTES_FILE="docs/releases/${TAG_NAME}.md"
+          if [[ "$(git ls-tree "$TAG_COMMIT" -- "$NOTES_FILE" | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" || ! -s "$NOTES_FILE" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing, empty, or a symlink."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the hash-pinned validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/contracts-venv"
+          "$RUNNER_TEMP/contracts-venv/bin/python" -m pip install \
+            --disable-pip-version-check --no-input \
+            --no-deps --only-binary=:all: --require-hashes \
+            -r ci/requirements.txt
+
+      - name: Test bounded downloads, release signing, and release workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I -m unittest discover -s ci -p 'test_*.py' -v
+
+      - name: Validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: verify-and-validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify signed tag and assemble release notes
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GITHUB_REF_TYPE:?Missing GITHUB_REF_TYPE}"
+          : "${GITHUB_REF:?Missing GITHUB_REF}"
+          : "${GITHUB_REF_NAME:?Missing GITHUB_REF_NAME}"
+          : "${GITHUB_SHA:?Missing GITHUB_SHA}"
+          : "${GITHUB_SERVER_URL:?Missing GITHUB_SERVER_URL}"
+          : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
+          : "${GITHUB_RUN_ID:?Missing GITHUB_RUN_ID}"
+          : "${GITHUB_OUTPUT:?Missing GITHUB_OUTPUT}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          TAG_NAME="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != "refs/tags/${TAG_NAME}" ]]; then
+            echo "::error::Expected a tag push ref, got type='${GITHUB_REF_TYPE}' ref='${GITHUB_REF}'."
+            exit 1
+          fi
+          if [[ ! "$TAG_NAME" =~ ^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-r([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Tag '${TAG_NAME}' does not match contracts-edge-X.Y.Z[-rN] (N >= 2)."
+            exit 1
+          fi
+
+          ORIGIN_MAIN="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
+          TAG_OBJECT="$(git rev-parse --verify "refs/tags/${TAG_NAME}")"
+          if [[ "$(git cat-file -t "$TAG_OBJECT")" != "tag" ]]; then
+            echo "::error::Tag '${TAG_NAME}' is not an annotated tag."
+            exit 1
+          fi
+          TAG_HEADER_NAME="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^tag / { print substr($0, 5) }')"
+          if [[ "$TAG_HEADER_NAME" != "$TAG_NAME" ]]; then
+            echo "::error::Signed tag object names '${TAG_HEADER_NAME}', expected '${TAG_NAME}'."
+            exit 1
+          fi
+          TAG_TARGET_TYPE="$(git cat-file tag "$TAG_OBJECT" | awk 'BEGIN { in_header = 1 } /^$/ { in_header = 0 } in_header && /^type / { print substr($0, 6) }')"
+          if [[ "$TAG_TARGET_TYPE" != "commit" ]]; then
+            echo "::error::Tag '${TAG_NAME}' targets '${TAG_TARGET_TYPE}', expected 'commit'."
+            exit 1
+          fi
+
+          TAG_COMMIT="$(git rev-parse --verify "${TAG_OBJECT}^{commit}")"
+          HEAD_COMMIT="$(git rev-parse --verify HEAD)"
+          if [[ "$TAG_COMMIT" != "$GITHUB_SHA" || "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+            echo "::error::Tag commit '${TAG_COMMIT}' does not match checkout HEAD '${HEAD_COMMIT}' / GITHUB_SHA '${GITHUB_SHA}'."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" "$ORIGIN_MAIN"; then
+            echo "::error::Tag commit '${TAG_COMMIT}' is not reachable from origin/main ('${ORIGIN_MAIN}')."
+            exit 1
+          fi
+
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/allowed_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/allowed_signers must be a regular file."
+            exit 1
+          fi
+          if [[ "$(git ls-tree "$ORIGIN_MAIN" -- docs/revoked_signers | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::origin/main:docs/revoked_signers must be a regular file."
+            exit 1
+          fi
+
+          TRUST_DIR="$(mktemp -d "${RUNNER_TEMP}/release-trust.XXXXXX")"
+          trap 'rm -rf "$TRUST_DIR"' EXIT
+          git show "${ORIGIN_MAIN}:docs/allowed_signers" > "${TRUST_DIR}/allowed_signers"
+          git show "${ORIGIN_MAIN}:docs/revoked_signers" > "${TRUST_DIR}/revoked_signers"
+          if ! grep -Eq '^[[:space:]]*[^#[:space:]]' "${TRUST_DIR}/allowed_signers"; then
+            echo "::error::origin/main:docs/allowed_signers contains no authorized signers."
+            exit 1
+          fi
+
+          VERIFY_OUTPUT="$(
+            GIT_CONFIG_NOSYSTEM=1 \
+            GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_TERMINAL_PROMPT=0 \
+            git -c gpg.ssh.allowedSignersFile="${TRUST_DIR}/allowed_signers" \
+                -c gpg.ssh.revocationFile="${TRUST_DIR}/revoked_signers" \
+                -c gpg.openpgp.program=false \
+                -c gpg.x509.program=false \
+                verify-tag "$TAG_OBJECT" 2>&1
+          )"
+          printf '%s\n' "$VERIFY_OUTPUT"
+          if ! grep -Fq 'Good "git" signature for ' <<< "$VERIFY_OUTPUT"; then
+            echo "::error::Tag signature verification did not report a good git SSH signature."
+            exit 1
+          fi
+
+          NOTES_FILE="docs/releases/${TAG_NAME}.md"
+          if [[ "$(git ls-tree "$TAG_COMMIT" -- "$NOTES_FILE" | awk '{print $1}')" != "100644" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" || ! -s "$NOTES_FILE" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' is missing, empty, or a symlink."
+            exit 1
+          fi
+
+          ALLOWED_SIGNERS_COMMIT="$(git log -n 1 --format=%H "$ORIGIN_MAIN" -- docs/allowed_signers)"
+          REVOKED_SIGNERS_COMMIT="$(git log -n 1 --format=%H "$ORIGIN_MAIN" -- docs/revoked_signers)"
+
+          RELEASE_NOTES="${RUNNER_TEMP}/release-notes-${TAG_NAME}.md"
+          umask 077
+          {
+            cat "$NOTES_FILE"
+            if [[ -n "$(tail -c 1 "$NOTES_FILE")" ]]; then
+              printf '\n'
+            fi
+            printf '\n## Release verification evidence\n\n'
+            printf -- '- Release URL: %s/%s/releases/tag/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG_NAME"
+            printf -- '- Tag object SHA: `%s`\n' "$TAG_OBJECT"
+            printf -- '- Target commit SHA: `%s`\n' "$TAG_COMMIT"
+            printf -- '- Trust-policy commit (`docs/allowed_signers`): `%s`\n' "$ALLOWED_SIGNERS_COMMIT"
+            printf -- '- Revocation-policy commit (`docs/revoked_signers`): `%s`\n' "$REVOKED_SIGNERS_COMMIT"
+            printf -- '- Policy evaluated at `origin/main`: `%s`\n' "$ORIGIN_MAIN"
+            printf -- '- Validation and publication workflow run: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Signature verification (`git verify-tag`, exit status `0`):\n\n'
+            printf '```text\n%s\n```\n' "$VERIFY_OUTPUT"
+          } > "$RELEASE_NOTES"
+
+          {
+            printf 'tag_name=%s\n' "$TAG_NAME"
+            printf 'notes_file=%s\n' "$RELEASE_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.verify.outputs.tag_name }}
+          RELEASE_NOTES: ${{ steps.verify.outputs.notes_file }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing GH_TOKEN}"
+          : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
+          : "${TAG_NAME:?Missing TAG_NAME}"
+          : "${RELEASE_NOTES:?Missing RELEASE_NOTES}"
+          : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
+
+          if [[ ! -f "$RELEASE_NOTES" || ! -s "$RELEASE_NOTES" ]]; then
+            echo "::error::Assembled release notes file '${RELEASE_NOTES}' is missing or empty."
+            exit 1
+          fi
+
+          WORK_DIR="$(mktemp -d "${RUNNER_TEMP}/release-publish.XXXXXX")"
+          trap 'rm -rf "$WORK_DIR" "$RELEASE_NOTES"' EXIT
+
+          CHECK_ERR="${WORK_DIR}/release-check.err"
+          if EXISTING_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.html_url' 2>"$CHECK_ERR")"; then
+            echo "GitHub Release for '${TAG_NAME}' already exists (${EXISTING_URL}); skipping creation."
+            exit 0
+          fi
+          if ! grep -Eq 'HTTP 404|404 Not Found' "$CHECK_ERR"; then
+            cat "$CHECK_ERR" >&2
+            echo "::error::Failed to query existing GitHub Release for '${TAG_NAME}'."
+            exit 1
+          fi
+
+          CREATE_ERR="${WORK_DIR}/release-create.err"
+          if ! gh release create "$TAG_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$TAG_NAME" \
+            --notes-file "$RELEASE_NOTES" 2>"$CREATE_ERR"; then
+            if EXISTING_URL="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.html_url' 2>/dev/null)"; then
+              echo "GitHub Release for '${TAG_NAME}' already exists (${EXISTING_URL}); skipping creation."
+              exit 0
+            fi
+            cat "$CREATE_ERR" >&2
+            echo "::error::Failed to create GitHub Release for '${TAG_NAME}'."
+            exit 1
+          fi
