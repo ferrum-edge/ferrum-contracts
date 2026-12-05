@@ -410,6 +410,7 @@ jobs:
           INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
           ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
           HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+          BRACKETED_HOST_RE = re.compile(r"^\[([^\]]+)\](?::([0-9]+))?$")
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
           ASCII_PUNCT = set(string.punctuation)
           notes_rel_path = os.environ["NOTES_REL_PATH"]
@@ -486,11 +487,16 @@ jobs:
               host = parsed.hostname
               if not host:
                   fail(lineno, f"URL requires a non-empty hostname: {url!r}")
-              if ":" in host:
-                  if "%" in host:
+              hostport = parsed.netloc.rsplit("@", 1)[-1]
+              if ":" in host or "[" in hostport or "]" in hostport:
+                  bm = BRACKETED_HOST_RE.fullmatch(hostport)
+                  if not bm:
+                      fail(lineno, f"malformed bracketed IPv6 authority in URL: {url!r}")
+                  bracket_host = bm.group(1)
+                  if "%" in bracket_host:
                       fail(lineno, f"scoped IPv6 hostname is not supported in URL: {url!r}")
                   try:
-                      ipaddress.IPv6Address(host)
+                      ipaddress.IPv6Address(bracket_host)
                   except ValueError:
                       fail(lineno, f"invalid IPv6 hostname in URL: {url!r}")
                   return

@@ -239,11 +239,11 @@ rec_body = subprocess.check_output(
 if not rec_body.strip():
     sys.exit(f"Release record {record_path} is empty at {commit}")
 vocab_entries = [
-    line.split("\t", 1)
-    for line in subprocess.check_output(
-        ["git", "ls-tree", commit, "vocabularies/"], text=True
-    ).splitlines()
-    if line.split("\t", 1)[1].endswith(".json")
+    entry.split("\t", 1)
+    for entry in subprocess.check_output(
+        ["git", "ls-tree", "-z", commit, "vocabularies/"], text=True
+    ).split("\0")
+    if entry and entry.split("\t", 1)[1].endswith(".json")
 ]
 if not vocab_entries:
     sys.exit(f"No vocabulary JSON files found under vocabularies/ at {commit}")
@@ -253,7 +253,9 @@ for meta, path in vocab_entries:
     data = json.loads(
         subprocess.check_output(["git", "show", f"{commit}:{path}"], text=True)
     )
-    if not isinstance(data, dict) or data.get("edge_release") != expected:
+    if not isinstance(data, dict):
+        sys.exit(f"Vocabulary {path} JSON root is not an object at {commit}")
+    if data.get("edge_release") != expected:
         sys.exit(
             f"Vocabulary {path} edge_release={data.get('edge_release')!r} != {expected!r}"
         )

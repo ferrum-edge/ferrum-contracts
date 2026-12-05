@@ -510,6 +510,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 plain.append(line[i])
                 i += 1
             host_label_re = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+            bracketed_host_re = re.compile(r"^\[([^\]]+)\](?::([0-9]+))?$")
 
             def assert_valid_authority(url: str) -> None:
                 parsed = urllib.parse.urlsplit(url)
@@ -522,9 +523,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 host = parsed.hostname
                 self.assertTrue(bool(host), f"Empty-host link in {label}: {url}")
                 assert host is not None
-                if ":" in host:
-                    self.assertNotIn("%", host, f"Scoped IPv6 host in {label}: {url}")
-                    ipaddress.IPv6Address(host)
+                hostport = parsed.netloc.rsplit("@", 1)[-1]
+                if ":" in host or "[" in hostport or "]" in hostport:
+                    bm = bracketed_host_re.fullmatch(hostport)
+                    self.assertIsNotNone(bm, f"Malformed bracketed IPv6 authority in {label}: {url}")
+                    assert bm is not None
+                    bracket_host = bm.group(1)
+                    self.assertNotIn("%", bracket_host, f"Scoped IPv6 host in {label}: {url}")
+                    ipaddress.IPv6Address(bracket_host)
                     return
                 dns_host = host[:-1] if host.endswith(".") else host
                 self.assertTrue(
@@ -593,7 +599,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 fence_char = ofm.group(1)[0]
                 fence_len = len(ofm.group(1))
                 continue
-            if line.lstrip(" ").startswith("<!--"):
+            if re.match(r"^[ ]{0,3}<!--", line):
                 if "-->" not in line[line.index("<!--") + 4 :]:
                     in_html_comment = True
                 continue
@@ -609,14 +615,21 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         changelog_tags = self._extract_changelog_release_tags(
             (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         )
-        # Verify the heading extractor catches optional closing hashes (with spaces or tabs)
-        # and invalid backtick info strings while ignoring real fenced code blocks and HTML comments.
+        # Verify the heading extractor catches optional closing hashes (with spaces or tabs),
+        # invalid backtick info strings, and headings after 4-space indented code examples or
+        # single-line HTML comments while ignoring real fenced blocks and HTML comment blocks.
         self.assertEqual(
             self._extract_changelog_release_tags(
                 "## [contracts-edge-1.0.1]\n"
                 "## [contracts-edge-1.0.1]\t##\n"
                 "```a`b\n"
                 "## [contracts-edge-1.0.2]\n"
+                "\n"
+                "    <!-- indented code example, not an HTML comment\n"
+                "\n"
+                "## [contracts-edge-1.0.3]\n"
+                "<!-- single-line comment -->\n"
+                "## [contracts-edge-1.0.4]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
                 "-->\n"
@@ -624,7 +637,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "## [contracts-edge-9.9.9]\n"
                 "```\n"
             ),
-            ["contracts-edge-1.0.1", "contracts-edge-1.0.1", "contracts-edge-1.0.2"],
+            [
+                "contracts-edge-1.0.1",
+                "contracts-edge-1.0.1",
+                "contracts-edge-1.0.2",
+                "contracts-edge-1.0.3",
+                "contracts-edge-1.0.4",
+            ],
         )
 
         self.assertGreater(len(changelog_tags), 0, "CHANGELOG.md must list at least one release tag")
@@ -818,6 +837,30 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertNotEqual(exec_wf.returncode, 0)
         self.assertIn("executable file mode", exec_wf.stdout + exec_wf.stderr)
 
+        # Non-ASCII (Git-quoted) vocabulary path with mismatched pin and non-object JSON must both fail cleanly.
+        vocab_file.chmod(0o644)
+        quoted_vocab = scratch_repo / "vocabularies" / "caf\u00e9.json"
+        quoted_vocab.write_text(json.dumps({"edge_release": "v1.0.1"}), encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Quoted vocab mismatch"], cwd=scratch_repo, env=git_env, check=True)
+        quoted_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        quoted_res = run_presign("contracts-edge-1.0.2", quoted_commit, scratch_repo)
+        self.assertNotEqual(quoted_res.returncode, 0)
+        self.assertIn("v1.0.1", quoted_res.stdout + quoted_res.stderr)
+
+        quoted_vocab.write_text("[]\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=scratch_repo, env=git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Non-object vocab"], cwd=scratch_repo, env=git_env, check=True)
+        list_json_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=scratch_repo, env=git_env, text=True
+        ).strip()
+        list_json_res = run_presign("contracts-edge-1.0.2", list_json_commit, scratch_repo)
+        self.assertNotEqual(list_json_res.returncode, 0)
+        self.assertIn("JSON root is not an object", list_json_res.stdout + list_json_res.stderr)
+        self.assertNotIn("AttributeError", list_json_res.stdout + list_json_res.stderr)
+
     def test_tag_version_matches_vocabularies_step(self) -> None:
         workflow = _load_workflow(RELEASE_WORKFLOW)
         vocab_script = _find_step(
@@ -973,6 +1016,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("scheme_empty_host_userinfo_https", "See [docs](https://user@/docs).\n"),
             ("scheme_empty_ipv6_host_https", "See [docs](https://[]/docs).\n"),
             ("scoped_ipv6_host_https", "See [docs](https://[fe80::1%25en0]/docs).\n"),
+            ("ipv6_trailing_suffix_https", "See [docs](https://[::1]suffix/docs).\n"),
             ("scheme_invalid_port_https", "See [docs](https://example.invalid:bad/docs).\n"),
             ("scheme_percent_encoded_host_https", "See [docs](https://example%20invalid/docs).\n"),
             ("entity_in_url_authority", "See [Guide](https://user&sol;@example.invalid/docs).\n"),
