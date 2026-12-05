@@ -430,6 +430,68 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertIn(f"[root]({tree_prefix})", res.stdout)
         self.assertIn("[inside-unclosed](../release-signing.md)\n````\n", res.stdout)
 
+    def test_rewriter_handles_list_fences_indented_code_and_paragraph_backticks(self) -> None:
+        def run_rewriter(content: str) -> str:
+            sample = self.root / "sample.md"
+            sample.write_text(content, encoding="utf-8")
+            env = dict(self.base_env)
+            env["NOTES_SOURCE"] = str(sample)
+            env["NOTES_REL_PATH"] = "docs/releases/contracts-edge-0.0.1.md"
+            env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
+            env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
+            res = subprocess.run(
+                ["python3", "-I", "-c", self.rewriter_script],
+                cwd=self.repo,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=True,
+            )
+            return res.stdout
+
+        blob_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+
+        # 1. List-contained unclosed fence ends when the list ends; no bogus EOF fence.
+        out1 = run_rewriter(
+            "- item\n"
+            "  ```text\n"
+            "  [inside-list-fence](../release-signing.md)\n"
+            "\n"
+            "After list [pinned](../release-signing.md).\n"
+        )
+        self.assertIn("  [inside-list-fence](../release-signing.md)\n", out1)
+        self.assertIn(
+            f"After list [pinned]({blob_prefix}/docs/release-signing.md).\n",
+            out1,
+        )
+        self.assertFalse(out1.rstrip("\n").endswith("```"))
+
+        # 2. List-contained unclosed fence at EOF must not emit a column-0 opening fence.
+        out2 = run_rewriter(
+            "- item\n"
+            "  ```text\n"
+            "  [still-in-list](../release-signing.md)\n"
+        )
+        self.assertIn("  [still-in-list](../release-signing.md)\n", out2)
+        self.assertFalse(out2.rstrip("\n").endswith("```"))
+
+        # 3. Indented code block stays literal; unmatched backtick in para 1 does not hide para 2 link.
+        out3 = run_rewriter(
+            "Paragraph with unmatched ` backtick.\n"
+            "\n"
+            "    [indented-code](../release-signing.md)\n"
+            "\n"
+            "Next paragraph [guide](../release-signing.md) and `code`.\n"
+        )
+        self.assertIn("    [indented-code](../release-signing.md)\n", out3)
+        self.assertIn(
+            f"Next paragraph [guide]({blob_prefix}/docs/release-signing.md) and `code`.\n",
+            out3,
+        )
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.
@@ -677,18 +739,49 @@ class ReleasePublishStepTests(unittest.TestCase):
             "SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg",
             "SHA256:UNRELATEDFINGERPRINT00000000000000000000000",
         )
+        sig_extra_char = self.verified_body.replace(
+            WORKFLOW_FIXTURE_SIG_LINE,
+            WORKFLOW_FIXTURE_SIG_LINE + "A",
+        )
         outside_section = (
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
             f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"{WORKFLOW_FIXTURE_SIG_LINE}\n\n"
+            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n\n"
             "## Release verification evidence\n\n"
             "Empty evidence section.\n"
+        )
+        fenced_example = (
+            "```markdown\n"
+            "## Release verification evidence\n\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"{WORKFLOW_FIXTURE_SIG_LINE}\n"
+            "```\n"
+        )
+        under_tab_heading = (
+            "## Release verification evidence\n\n"
+            "##\tSubsequent section\n\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
+        )
+        sha_in_fence_only = (
+            "## Release verification evidence\n\n"
+            "```text\n"
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"{WORKFLOW_FIXTURE_SIG_LINE}\n"
+            "```\n"
         )
         cases = (
             ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
             ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
             ("wrong_signer_fingerprint", unrelated_sig, WORKFLOW_FIXTURE_TAG, False),
+            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False),
             ("evidence_outside_section", outside_section, WORKFLOW_FIXTURE_TAG, False),
+            ("fenced_example", fenced_example, WORKFLOW_FIXTURE_TAG, False),
+            ("under_tab_heading", under_tab_heading, WORKFLOW_FIXTURE_TAG, False),
+            ("sha_in_fence_only", sha_in_fence_only, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
@@ -766,8 +859,13 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertIn("already exists with verified evidence", res.stdout)
 
     def test_fails_on_concurrent_creation_race_with_invalid_existing_release(self) -> None:
+        sig_extra_char = self.verified_body.replace(
+            WORKFLOW_FIXTURE_SIG_LINE,
+            WORKFLOW_FIXTURE_SIG_LINE + "A",
+        )
         cases = (
             ("missing_evidence", "# Unverified race release\n", WORKFLOW_FIXTURE_TAG, False),
+            ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )

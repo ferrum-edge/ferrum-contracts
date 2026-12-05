@@ -313,10 +313,27 @@ jobs:
           tag_commit = os.environ["TAG_COMMIT"]
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-          FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+          FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+          ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
+          LIST_MARKER_RE = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
           REF_DEF_RE = re.compile(
               r"^([ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
+
+
+          def leading_columns(line: str) -> tuple[int, int]:
+              cols = 0
+              idx = 0
+              while idx < len(line):
+                  ch = line[idx]
+                  if ch == " ":
+                      cols += 1
+                  elif ch == "\t":
+                      cols += 4 - (cols % 4)
+                  else:
+                      break
+                  idx += 1
+              return cols, idx
 
 
           def rewrite_target(raw_target: str) -> str:
@@ -463,8 +480,11 @@ jobs:
 
           result: list[str] = []
           plain_buf: list[str] = []
+          list_indents: list[int] = []
           fence_char = ""
           fence_len = 0
+          fence_container_indent = 0
+          in_paragraph = False
 
 
           def flush_plain() -> None:
@@ -487,27 +507,103 @@ jobs:
 
 
           for line in lines:
-              m = FENCE_RE.match(line)
+              stripped = line.rstrip("\r\n")
+              is_blank = stripped.strip() == ""
+              cols, text_idx = leading_columns(stripped)
+              rest = stripped[text_idx:]
+
               if fence_char:
-                  result.append(line)
-                  if m and m.group(1)[0] == fence_char and len(m.group(1)) >= fence_len:
-                      if line[m.end() :].strip() == "":
-                          fence_char = ""
-                          fence_len = 0
-                  continue
-              if m:
+                  if (
+                      not is_blank
+                      and fence_container_indent > 0
+                      and cols < fence_container_indent
+                  ):
+                      # Containing list item ended, closing its fence per CommonMark.
+                      fence_char = ""
+                      fence_len = 0
+                      fence_container_indent = 0
+                      while list_indents and cols < list_indents[-1]:
+                          list_indents.pop()
+                  else:
+                      result.append(line)
+                      if not is_blank and cols - fence_container_indent <= 3:
+                          fm = FENCE_RE.match(rest)
+                          if (
+                              fm
+                              and fm.group(1)[0] == fence_char
+                              and len(fm.group(1)) >= fence_len
+                              and fm.group(2).strip() == ""
+                          ):
+                              fence_char = ""
+                              fence_len = 0
+                              fence_container_indent = 0
+                      continue
+
+              if is_blank:
                   flush_plain()
-                  fence_char = m.group(1)[0]
-                  fence_len = len(m.group(1))
                   result.append(line)
-              else:
-                  plain_buf.append(line)
+                  in_paragraph = False
+                  continue
+
+              if not in_paragraph:
+                  while list_indents and cols < list_indents[-1]:
+                      list_indents.pop()
+                  container_indent = list_indents[-1] if list_indents else 0
+                  # Indented code block: >= 4 columns past active container when not in a paragraph.
+                  if cols - container_indent >= 4:
+                      flush_plain()
+                      result.append(line)
+                      continue
+
+              probe_list = list(list_indents)
+              while probe_list and cols < probe_list[-1]:
+                  probe_list.pop()
+              probe_container = probe_list[-1] if probe_list else 0
+              probe_rel = cols - probe_container
+
+              if 0 <= probe_rel <= 3:
+                  # Fenced code block opener (0-3 columns past active container).
+                  fm = FENCE_RE.match(rest)
+                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                      flush_plain()
+                      list_indents = probe_list
+                      fence_char = fm.group(1)[0]
+                      fence_len = len(fm.group(1))
+                      fence_container_indent = probe_container
+                      in_paragraph = False
+                      result.append(line)
+                      continue
+
+                  # List item marker (starts a new block / container level).
+                  lm = LIST_MARKER_RE.match(rest)
+                  if lm:
+                      flush_plain()
+                      list_indents = probe_list
+                      marker_end_cols = cols + len(lm.group(0).expandtabs(4))
+                      if not lm.group(1):
+                          marker_end_cols += 1
+                      list_indents.append(marker_end_cols)
+                      plain_buf.append(line)
+                      in_paragraph = rest[len(lm.group(0)) :].strip() != ""
+                      continue
+
+                  # ATX heading ends/prevents paragraph continuation.
+                  if ATX_HEADING_RE.match(rest):
+                      flush_plain()
+                      list_indents = probe_list
+                      plain_buf.append(line)
+                      flush_plain()
+                      in_paragraph = False
+                      continue
+
+              plain_buf.append(line)
+              in_paragraph = True
 
           flush_plain()
           rendered = "".join(result)
           if not rendered.endswith("\n"):
               rendered += "\n"
-          if fence_char:
+          if fence_char and fence_container_indent == 0:
               rendered += (fence_char * fence_len) + "\n"
           sys.stdout.write(rendered)
           PY
@@ -570,13 +666,13 @@ jobs:
               cat "$err_file" >&2
               return 1
             fi
-            if ! EXISTING_URL="$(
-              RELEASE_JSON_FILE="$out_file" \
+            local url_file="${out_file}.url"
+            if ! RELEASE_JSON_FILE="$out_file" \
               EXPECTED_TAG="$TAG_NAME" \
               EXPECTED_TAG_OBJECT="$TAG_OBJECT" \
               EXPECTED_TAG_COMMIT="$TAG_COMMIT" \
               EXPECTED_SIG_LINE="$VERIFY_SIG_LINE" \
-              python3 -I - <<'PY'
+              python3 -I - >"$url_file" <<'PY'
           import json
           import os
           import re
@@ -593,32 +689,81 @@ jobs:
               sys.exit(1)
 
           body = data.get("body") or ""
-          heading_matches = list(
-              re.finditer(r"(?m)^## Release verification evidence[ \t]*$", body)
+          fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+          ev_heading_re = re.compile(
+              r"^[ ]{0,3}##[ \t]+Release verification evidence[ \t]*$"
           )
-          if not heading_matches:
+          any_heading_re = re.compile(r"^[ ]{0,3}#{1,6}(?:[ \t]|$)")
+
+          lines = [line.rstrip("\r") for line in body.splitlines()]
+          fence_char = ""
+          fence_len = 0
+          ev_heading_idx = None
+          for idx, line in enumerate(lines):
+              fm = fence_re.match(line)
+              if fence_char:
+                  if (
+                      fm
+                      and fm.group(1)[0] == fence_char
+                      and len(fm.group(1)) >= fence_len
+                      and fm.group(2).strip() == ""
+                  ):
+                      fence_char = ""
+                      fence_len = 0
+                  continue
+              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                  fence_char = fm.group(1)[0]
+                  fence_len = len(fm.group(1))
+                  continue
+              if ev_heading_re.match(line):
+                  ev_heading_idx = idx
+
+          if ev_heading_idx is None:
               sys.stderr.write(
-                  "Existing release is missing the '## Release verification evidence' section.\n"
+                  "Existing release is missing a top-level '## Release verification evidence' section.\n"
               )
               sys.exit(1)
 
-          section_start = heading_matches[-1].end()
-          next_heading = re.search(r"(?m)^## ", body[section_start:])
-          evidence_section = (
-              body[section_start : section_start + next_heading.start()]
-              if next_heading
-              else body[section_start:]
-          )
+          plain_lines: set[str] = set()
+          fenced_lines: set[str] = set()
+          fence_char = ""
+          fence_len = 0
+          for line in lines[ev_heading_idx + 1 :]:
+              fm = fence_re.match(line)
+              if fence_char:
+                  if (
+                      fm
+                      and fm.group(1)[0] == fence_char
+                      and len(fm.group(1)) >= fence_len
+                      and fm.group(2).strip() == ""
+                  ):
+                      fence_char = ""
+                      fence_len = 0
+                  else:
+                      fenced_lines.add(line)
+                  continue
+              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                  fence_char = fm.group(1)[0]
+                  fence_len = len(fm.group(1))
+                  continue
+              if any_heading_re.match(line):
+                  break
+              plain_lines.add(line)
 
-          required = (
-              f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
-              f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
-              os.environ["EXPECTED_SIG_LINE"],
-          )
-          missing = [item for item in required if item not in evidence_section]
+          expected_tag_line = f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`"
+          expected_commit_line = f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`"
+          expected_sig_line = os.environ["EXPECTED_SIG_LINE"]
+
+          missing: list[str] = []
+          if expected_tag_line not in plain_lines:
+              missing.append(expected_tag_line)
+          if expected_commit_line not in plain_lines:
+              missing.append(expected_commit_line)
+          if expected_sig_line not in fenced_lines:
+              missing.append(expected_sig_line)
           if missing:
               sys.stderr.write(
-                  "Existing release evidence section is missing: "
+                  "Existing release evidence section is missing exact lines: "
                   + ", ".join(missing)
                   + "\n"
               )
@@ -626,9 +771,10 @@ jobs:
 
           print(data.get("html_url") or "")
           PY
-            )"; then
+            then
               return 2
             fi
+            EXISTING_URL="$(cat "$url_file")"
             return 0
           }
 
