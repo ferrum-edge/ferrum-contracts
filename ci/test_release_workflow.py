@@ -628,7 +628,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         indented_fence_re = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
         indented_heading_re = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
         raw_html_block_re = re.compile(r"^[ ]{0,3}<(?:!--|\?|!|/?[A-Za-z])")
+        raw_html_inline_re = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
         list_marker_re = re.compile(r"[ ]*(?:[-+*]|[0-9]{1,9}[.)])[ ]+")
+        task_item_re = re.compile(r"^\[[ xX]\](?:[ ]|$)")
         heading_re = re.compile(
             r"^##[ ]+\[(contracts-edge-[^\]]+)\](?:[ ]+#+)?[ ]*$"
         )
@@ -636,6 +638,29 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             r"^##[ ]+\[Unreleased\](?:[ ]+#+)?[ ]*$"
         )
         level2_heading_re = re.compile(r"^##(?:[ ]|$)")
+
+        def is_table_delim(text: str) -> bool:
+            inner = text.strip(" ")
+            if not inner or "-" not in inner:
+                return False
+            if inner.startswith("|"):
+                inner = inner[1:]
+            if inner.endswith("|"):
+                inner = inner[:-1]
+            cells = inner.split("|")
+            if not cells:
+                return False
+            for cell in cells:
+                part = cell.strip(" ")
+                if not part:
+                    return False
+                if part.startswith(":"):
+                    part = part[1:]
+                if part.endswith(":"):
+                    part = part[:-1]
+                if not part or not all(ch == "-" for ch in part):
+                    return False
+            return True
 
         tags: list[str] = []
         fence_char = ""
@@ -667,6 +692,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             stripped = line.strip(" ")
             if stripped and (all(c == "=" for c in stripped) or all(c == "-" for c in stripped)):
                 raise ValueError(f"Line {lineno}: Setext underline or thematic break in CHANGELOG.md")
+            if is_table_delim(line):
+                raise ValueError(f"Line {lineno}: GFM table delimiter row in CHANGELOG.md")
             pos = 0
             in_list = False
             while True:
@@ -683,6 +710,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     or re.match(r"^#{1,6}(?:[ ]|$)", rest)
                     or raw_html_block_re.match(rest)
                     or rest.startswith(">")
+                    or task_item_re.match(rest)
+                    or is_table_delim(rest)
                     or (
                         rest_stripped
                         and (
@@ -692,8 +721,40 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     )
                 ):
                     raise ValueError(
-                        f"Line {lineno}: block construct inside list item in CHANGELOG.md"
+                        f"Line {lineno}: unsupported block or task construct inside list item in CHANGELOG.md"
                     )
+            # Scan outside inline code spans to reject inline raw HTML / comments and unclosed code spans.
+            idx = 0
+            line_len = len(line)
+            while idx < line_len:
+                ch = line[idx]
+                if ch == "\\" and idx + 1 < line_len and line[idx + 1] in string.punctuation:
+                    idx += 2
+                    continue
+                if ch == "`":
+                    ticks = 0
+                    while idx + ticks < line_len and line[idx + ticks] == "`":
+                        ticks += 1
+                    j = idx + ticks
+                    closed = False
+                    while j < line_len:
+                        if line[j] == "`":
+                            run = 0
+                            while j + run < line_len and line[j + run] == "`":
+                                run += 1
+                            if run == ticks:
+                                idx = j + run
+                                closed = True
+                                break
+                            j += run
+                        else:
+                            j += 1
+                    if not closed:
+                        raise ValueError(f"Line {lineno}: unclosed inline code span in CHANGELOG.md")
+                    continue
+                if ch == "<" and raw_html_inline_re.match(line, idx):
+                    raise ValueError(f"Line {lineno}: inline raw HTML or comment in CHANGELOG.md")
+                idx += 1
             hm = heading_re.match(line)
             if hm:
                 tags.append(hm.group(1))
@@ -743,6 +804,13 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("dated_release_heading", "## [contracts-edge-1.0.1] - 2026-12-05\n"),
             ("unbracketed_release_heading", "## contracts-edge-1.0.1\n"),
             ("empty_level2_heading", "##\n"),
+            ("gfm_table_piped", "## [contracts-edge-1.0.1]\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n"),
+            ("gfm_table_one_col", "## [contracts-edge-1.0.1]\n\nHeader\n:---:\nValue\n"),
+            ("gfm_task_list_checked", "## [contracts-edge-1.0.1]\n\n- [x] Review release notes\n"),
+            ("gfm_task_list_unchecked", "## [contracts-edge-1.0.1]\n\n- [ ] Review release notes\n"),
+            ("inline_html_kbd", "## [contracts-edge-1.0.1]\n\nPress <kbd>Enter</kbd>.\n"),
+            ("inline_html_comment", "## [contracts-edge-1.0.1]\n\nNote <!-- hidden -->.\n"),
+            ("unclosed_inline_code", "## [contracts-edge-1.0.1]\n\nStart `unclosed\n"),
         ):
             with self.subTest(ambiguous_changelog=bad_label):
                 with self.assertRaises(ValueError):
@@ -1564,14 +1632,9 @@ class ReleasePublishStepTests(unittest.TestCase):
             )
             .replace("\n", "\r\n")
         )
-        renamed_principal_body = self.verified_body.replace(
-            "fixture@example.invalid",
-            "former-principal@example.invalid",
-        )
         for label, expected_notes, existing_body, run_id, status, conclusion in (
             ("standard", self.verified_body, self.verified_body, 12345, "completed", "success"),
             ("different_run_and_crlf", self.verified_body, different_run_body, 98765, "in_progress", None),
-            ("renamed_principal_same_fingerprint", self.verified_body, renamed_principal_body, 12345, "completed", "success"),
         ):
             with self.subTest(case=label):
                 self.notes_file.write_text(expected_notes, encoding="utf-8")
@@ -1605,9 +1668,132 @@ class ReleasePublishStepTests(unittest.TestCase):
                 )
                 self.assertNotIn("release create", log)
 
+    def test_skips_when_principal_renamed_after_original_release_snapshot(self) -> None:
+        # Advance origin/main by renaming the signer principal in docs/allowed_signers while
+        # keeping the exact same public key. Existing release recorded the pre-rename principal
+        # verified at WORKFLOW_FIXTURE_COMMIT; rerun evaluates under the post-rename principal.
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, env=self.git_env, check=True)
+        allowed_path = self.repo / "docs" / "allowed_signers"
+        allowed_path.write_text(
+            allowed_path.read_text(encoding="utf-8").replace(
+                "fixture@example.invalid", "renamed@example.invalid"
+            ),
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "docs/allowed_signers"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "Rename signer principal"],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        renamed_main = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        subprocess.run(
+            ["git", "update-ref", "refs/remotes/origin/main", renamed_main],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "checkout", "-q", "--detach", WORKFLOW_FIXTURE_COMMIT],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+
+        current_sig_line = WORKFLOW_FIXTURE_SIG_LINE.replace(
+            "fixture@example.invalid", "renamed@example.invalid"
+        )
+        current_expected_notes = (
+            self.verified_body.replace(
+                f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+                f"- Trust-policy commit (`docs/allowed_signers`): `{renamed_main}`",
+            )
+            .replace(
+                f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                f"- Policy evaluated at `origin/main`: `{renamed_main}`",
+            )
+            .replace(WORKFLOW_FIXTURE_SIG_LINE, current_sig_line)
+        )
+        self.notes_file.write_text(current_expected_notes, encoding="utf-8")
+        self.log_file.write_text("", encoding="utf-8")
+        payload = self._write_release_json(self.verified_body)
+        run_payload = self._write_run_json(12345)
+        self._install_fake_gh(
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/12345" ]]; then\n'
+            f'  cat "{run_payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+            f'  cat "{payload}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        res = self._run_create(verify_sig_line=current_sig_line)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("already exists with verified evidence", res.stdout)
+        self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
+
     def test_fails_when_existing_release_has_fabricated_policy_or_run_provenance(self) -> None:
+        # Also test a historical origin/main snapshot where the fixture key was revoked before
+        # a later commit un-revoked it: current origin/main accepts the key, but verification
+        # against the recorded snapshot must fail closed.
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, env=self.git_env, check=True)
+        signer_pub = (WORKFLOW_FIXTURE / "signer.pub").read_text(encoding="utf-8")
+        (self.repo / "docs" / "revoked_signers").write_text(signer_pub, encoding="utf-8")
+        subprocess.run(["git", "add", "docs/revoked_signers"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Revoke key"], cwd=self.repo, env=self.git_env, check=True)
+        revoked_snapshot = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        (self.repo / "docs" / "revoked_signers").write_bytes(
+            (WORKFLOW_FIXTURE / "revoked_signers").read_bytes()
+        )
+        subprocess.run(["git", "add", "docs/revoked_signers"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Restore revoked_signers"], cwd=self.repo, env=self.git_env, check=True)
+        restored_main = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        subprocess.run(
+            ["git", "update-ref", "refs/remotes/origin/main", restored_main],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "checkout", "-q", "--detach", WORKFLOW_FIXTURE_COMMIT],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+
         valid_run = self._write_run_json(12345, filename="valid_run.json")
         cases: list[tuple[str, str, Path | None, int]] = [
+            (
+                "fabricated_principal_at_recorded_snapshot",
+                self.verified_body.replace(
+                    "fixture@example.invalid",
+                    "former-principal@example.invalid",
+                ),
+                valid_run,
+                12345,
+            ),
+            (
+                "revoked_at_recorded_snapshot",
+                self.verified_body.replace(
+                    f"- Revocation-policy commit (`docs/revoked_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Revocation-policy commit (`docs/revoked_signers`): `{revoked_snapshot}`",
+                ).replace(
+                    f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Policy evaluated at `origin/main`: `{revoked_snapshot}`",
+                ),
+                valid_run,
+                12345,
+            ),
             (
                 "fabricated_origin_main_sha",
                 self.verified_body.replace(

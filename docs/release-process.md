@@ -300,8 +300,13 @@ signed `contracts-edge-*` tag automatically triggers
    `--latest=false` otherwise so out-of-order or older releases cannot move
    GitHub's `Latest` pointer backwards. If a release for the tag
    already exists, the workflow succeeds idempotently only when that release
-   is published (not a draft or prerelease) and already records the verified
-   tag object SHA, target commit SHA, and signature verification evidence.
+   is published (not a draft or prerelease), matches the verified release
+   record, tag object SHA, and target commit SHA, passes `git verify-tag`
+   under both current `origin/main` and the recorded `origin/main` policy
+   snapshot (matching its exact recorded principal and key fingerprint), and
+   references a GitHub Actions `Publish release` workflow run that GitHub's
+   Actions API confirms for that tag and commit (if that recorded workflow
+   run is unavailable or does not match, the rerun fails closed).
 
 Verify that the `Publish release` workflow run succeeds; consumers can also
 independently verify the remote tag from a clean clone using the
@@ -359,5 +364,6 @@ consumer that has not converged yet moves to that format in the same PR.
   sha256). `.github/workflows/release.yml` uses the same SHA-pinned Actions and
   hash-pinned `ci/requirements.txt`, declares top-level `permissions: {}`, runs
   tag verification and full validation under `contents: read`, and grants
-  `contents: write` only to the gated `publish-release` job (using the default
-  `GITHUB_TOKEN` with `persist-credentials: false`).
+  `contents: write` and `actions: read` (to verify recorded workflow-run
+  provenance on idempotent reruns) only to the gated `publish-release` job
+  (using the default `GITHUB_TOKEN` with `persist-credentials: false`).

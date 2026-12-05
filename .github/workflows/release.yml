@@ -996,6 +996,7 @@ jobs:
           import re
           import subprocess
           import sys
+          import tempfile
 
           with open(os.environ["RELEASE_JSON_FILE"], encoding="utf-8") as handle:
               data = json.load(handle)
@@ -1091,7 +1092,9 @@ jobs:
                               f"Existing release evidence line has invalid provenance: {actual_line!r}\n"
                           )
                           sys.exit(1)
-                      if name != "sig":
+                      if name == "sig":
+                          recorded["sig"] = actual_line
+                      else:
                           recorded[name] = am.group(1)
                       break
               if not matched_volatile and actual_line != expected_line:
@@ -1116,7 +1119,7 @@ jobs:
               )
               sys.exit(1)
 
-          for key in ("trust", "revoked", "main", "run_id"):
+          for key in ("trust", "revoked", "main", "run_id", "sig"):
               if key not in recorded:
                   sys.stderr.write(f"Existing release evidence is missing {key} provenance.\n")
                   sys.exit(1)
@@ -1164,6 +1167,81 @@ jobs:
                   "Existing release recorded policy commits disagree with the recorded origin/main snapshot.\n"
               )
               sys.exit(1)
+
+          # Re-verify the tag against the recorded origin/main policy snapshot and match exact principal + fingerprint.
+          for policy_path in ("docs/allowed_signers", "docs/revoked_signers"):
+              mode_out = subprocess.check_output(
+                  ["git", "ls-tree", rec_main, "--", policy_path],
+                  text=True,
+              ).strip()
+              if not mode_out or mode_out.split()[0] != "100644":
+                  sys.stderr.write(
+                      f"Recorded origin/main snapshot {rec_main} lacks regular file {policy_path}.\n"
+                  )
+                  sys.exit(1)
+
+          with tempfile.TemporaryDirectory(
+              prefix="release-hist-trust.", dir=os.environ["RUNNER_TEMP"]
+          ) as hist_dir:
+              hist_allowed = os.path.join(hist_dir, "allowed_signers")
+              hist_revoked = os.path.join(hist_dir, "revoked_signers")
+              allowed_bytes = subprocess.check_output(
+                  ["git", "show", f"{rec_main}:docs/allowed_signers"]
+              )
+              revoked_bytes = subprocess.check_output(
+                  ["git", "show", f"{rec_main}:docs/revoked_signers"]
+              )
+              if not any(
+                  line.strip() and not line.lstrip().startswith("#")
+                  for line in allowed_bytes.decode("utf-8", errors="replace").splitlines()
+              ):
+                  sys.stderr.write(
+                      f"Recorded origin/main snapshot {rec_main} has empty docs/allowed_signers.\n"
+                  )
+                  sys.exit(1)
+              with open(hist_allowed, "wb") as handle:
+                  handle.write(allowed_bytes)
+              with open(hist_revoked, "wb") as handle:
+                  handle.write(revoked_bytes)
+
+              verify_env = dict(os.environ)
+              verify_env["GIT_CONFIG_NOSYSTEM"] = "1"
+              verify_env["GIT_CONFIG_GLOBAL"] = os.devnull
+              verify_env["GIT_TERMINAL_PROMPT"] = "0"
+              hist_proc = subprocess.run(
+                  [
+                      "git",
+                      "-c",
+                      f"gpg.ssh.allowedSignersFile={hist_allowed}",
+                      "-c",
+                      f"gpg.ssh.revocationFile={hist_revoked}",
+                      "-c",
+                      "gpg.openpgp.program=false",
+                      "-c",
+                      "gpg.x509.program=false",
+                      "verify-tag",
+                      os.environ["EXPECTED_TAG_OBJECT"],
+                  ],
+                  env=verify_env,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              if hist_proc.returncode != 0:
+                  sys.stderr.write(
+                      f"Tag signature fails verification under recorded origin/main snapshot {rec_main}.\n"
+                  )
+                  sys.exit(1)
+              hist_sig_lines = [
+                  line
+                  for line in hist_proc.stdout.splitlines()
+                  if line.startswith('Good "git" signature for ')
+              ]
+              if len(hist_sig_lines) != 1 or hist_sig_lines[0] != recorded["sig"]:
+                  sys.stderr.write(
+                      "Existing release signature line disagrees with recorded origin/main policy verification.\n"
+                  )
+                  sys.exit(1)
 
           # Verify the recorded workflow run belongs to this tag, commit, and release workflow.
           rec_run_id = recorded["run_id"]
