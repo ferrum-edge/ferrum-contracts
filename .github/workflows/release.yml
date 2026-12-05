@@ -3,7 +3,8 @@ name: Publish release
 # Verifies an SSH-signed contracts-edge-* annotated tag against origin/main's
 # docs/allowed_signers and docs/revoked_signers, runs the full contracts
 # validation suite, and idempotently publishes the GitHub Release from
-# docs/releases/<tag>.md with commit-pinned links and verification evidence.
+# docs/releases/<tag>.md with prepended verification evidence and commit-pinned
+# links.
 #
 # Trust boundary: GitHub loads `push: tags` workflows from the tagged commit.
 # This repository is solo-maintained (AGENTS.md) and sets default GITHUB_TOKEN
@@ -318,246 +319,38 @@ jobs:
           import re
           import sys
 
+          # Strict, fail-closed release-record link rewriter (mirrors
+          # ci/plugin_config_schemas.py's refusal model): accepts prose, ATX
+          # headings, bullet/numbered lists, column-0 fenced code blocks,
+          # single-line balanced inline code spans, and single-line inline links
+          # [label](target); fails closed on ambiguous/unsupported Markdown so
+          # literal code is never rewritten and relative links are never missed.
           source_path = os.environ["NOTES_SOURCE"]
           source_dir = posixpath.dirname(os.environ["NOTES_REL_PATH"])
           base_url = os.environ["BASE_URL"].rstrip("/")
           tag_commit = os.environ["TAG_COMMIT"]
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-          FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
-          ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
-          SETEXT_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
-          THEMATIC_BREAK_RE = re.compile(
-              r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$"
-          )
-          LIST_MARKER_RE = re.compile(r"^(?:([-+*])|([0-9]{1,9})([.)]))(?:([ \t]+)|$)")
-          QUOTE_MARKER_RE = re.compile(r"^>[ ]?")
-          HTML_TYPE1_START_RE = re.compile(
-              r"^<(pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE
-          )
-          HTML_TYPE1_END_RE = re.compile(
-              r"</(?:pre|script|style|textarea)>", re.IGNORECASE
-          )
-          HTML_TYPE4_START_RE = re.compile(r"^<![A-Za-z]")
-          HTML_TYPE6_START_RE = re.compile(
-              r"^</?(?:address|article|aside|base|basefont|blockquote|body|caption|"
-              r"center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|"
-              r"figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|"
-              r"head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|"
-              r"noframes|ol|optgroup|option|p|param|search|section|summary|table|"
-              r"tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)",
-              re.IGNORECASE,
-          )
-          HTML_TYPE7_START_RE = re.compile(
-              r"^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*"
-              r"(?:[ \t]*=[ \t]*(?:[^ \t\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*[ \t]*/?>|"
-              r"</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$"
+          COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
+          INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
+          LIST_FENCE_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]+(?:`{3,}|~{3,})")
+          LIST_CODE_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|[0-9]{1,9}[.)])[ ]{5,}\S")
+          ATX_HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}(?:[ ]|$)")
+          SETEXT_OR_HR_RE = re.compile(
+              r"^[ ]*(?:=+|-+|(?:\*[ ]*){3,}|(?:-[ ]*){3,}|(?:_[ ]*){3,})[ ]*$"
           )
           TABLE_DELIM_RE = re.compile(
-              r"^[ \t]*\|?[ \t]*:?-{1,}:?[ \t]*(?:\|[ \t]*:?-{1,}:?[ \t]*)*\|?[ \t]*$"
+              r"^[ ]*\|?[ ]*:?-{1,}:?[ ]*(?:\|[ ]*:?-{1,}:?[ ]*)*\|?[ ]*$"
           )
-          REF_DEF_RE = re.compile(
-              r"^(\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
-          )
-          REF_DEF_LABEL_RE = re.compile(r"^\[[^\]]+\]:[ \t]*$")
-          REF_DEF_CONT_RE = re.compile(
-              r"^([ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
-          )
+          RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
 
 
-          def match_html_block_start(
-              inner: str, *, in_paragraph: bool
-          ) -> tuple[int, re.Pattern[str] | None, str] | None:
-              """Return (html_type, end_regex_or_None_for_blank, eof_closer) per CommonMark 4.6."""
-              m1 = HTML_TYPE1_START_RE.match(inner)
-              if m1:
-                  return (1, HTML_TYPE1_END_RE, f"</{m1.group(1).lower()}>")
-              if inner.startswith("<!--"):
-                  return (2, re.compile(r"-->"), "-->")
-              if inner.startswith("<?"):
-                  return (3, re.compile(r"\?>"), "?>")
-              if HTML_TYPE4_START_RE.match(inner):
-                  return (4, re.compile(r">"), ">")
-              if inner.startswith("<![CDATA["):
-                  return (5, re.compile(r"]]>"), "]]>")
-              if HTML_TYPE6_START_RE.match(inner):
-                  return (6, None, "")
-              if not in_paragraph and HTML_TYPE7_START_RE.match(inner):
-                  return (7, None, "")
-              return None
+          def fail(lineno: int, reason: str) -> None:
+              sys.stderr.write(f"::error::{source_path}:{lineno}: {reason}\n")
+              sys.exit(1)
 
 
-          def leading_columns(line: str, start_col: int = 0) -> tuple[int, int]:
-              cols = start_col
-              idx = 0
-              while idx < len(line):
-                  ch = line[idx]
-                  if ch == " ":
-                      cols += 1
-                  elif ch == "\t":
-                      cols += 4 - (cols % 4)
-                  else:
-                      break
-                  idx += 1
-              return cols - start_col, idx
-
-
-          def consume_columns(text: str, need: int, start_col: int = 0) -> tuple[bool, int, str]:
-              """Consume up to `need` columns of leading spaces/tabs."""
-              cols = start_col
-              idx = 0
-              while idx < len(text) and (cols - start_col) < need:
-                  ch = text[idx]
-                  if ch == " ":
-                      cols += 1
-                      idx += 1
-                  elif ch == "\t":
-                      step = 4 - (cols % 4)
-                      if (cols - start_col) + step > need:
-                          rem = (cols - start_col) + step - need
-                          return True, start_col + need, (" " * rem) + text[idx + 1 :]
-                      cols += step
-                      idx += 1
-                  else:
-                      return False, cols, text[idx:]
-              if (cols - start_col) < need:
-                  return False, cols, text[idx:]
-              return True, cols, text[idx:]
-
-
-          def match_containers(
-              stripped: str, containers: list[tuple[str, int, str]]
-          ) -> tuple[int, int, str]:
-              """Match active containers outermost-to-innermost.
-
-              Returns (matched_count, current_col, remaining_text).
-              """
-              cur_col = 0
-              rest = stripped
-              matched = 0
-              for kind, req, _ in containers:
-                  if kind == "list":
-                      if rest.strip() == "":
-                          matched += 1
-                          continue
-                      ok, new_col, new_rest = consume_columns(rest, req, cur_col)
-                      if not ok:
-                          break
-                      cur_col, rest = new_col, new_rest
-                      matched += 1
-                  else:  # "quote"
-                      sp, idx = leading_columns(rest, cur_col)
-                      if sp <= 3:
-                          qm = QUOTE_MARKER_RE.match(rest[idx:])
-                          if qm:
-                              cur_col = cur_col + sp + len(qm.group(0))
-                              rest = rest[idx + len(qm.group(0)) :]
-                              matched += 1
-                              continue
-                      break
-              return matched, cur_col, rest
-
-
-          def parse_new_containers(
-              rest: str,
-              cur_col: int,
-              *,
-              interrupting_paragraph: bool,
-              at_open_list_level: bool = False,
-          ) -> tuple[list[tuple[str, int, str]], int, str]:
-              """Consume any new nested quote/list markers starting a block."""
-              added: list[tuple[str, int, str]] = []
-              in_para = interrupting_paragraph
-              open_list = at_open_list_level
-              while True:
-                  sp, idx = leading_columns(rest, cur_col)
-                  if sp > 3:
-                      break
-                  after_sp = rest[idx:]
-                  if THEMATIC_BREAK_RE.match(after_sp):
-                      break
-                  qm = QUOTE_MARKER_RE.match(after_sp)
-                  if qm:
-                      added.append(("quote", 0, ">"))
-                      cur_col = cur_col + sp + len(qm.group(0))
-                      rest = after_sp[len(qm.group(0)) :]
-                      in_para = False
-                      open_list = False
-                      continue
-                  lm = LIST_MARKER_RE.match(after_sp)
-                  if lm:
-                      delim = lm.group(1) or lm.group(3)
-                      ord_digits = lm.group(2)
-                      ws_part = lm.group(4) or ""
-                      marker_tok = lm.group(1) or (ord_digits + lm.group(3))
-                      after_marker = after_sp[len(lm.group(0)) :]
-                      if in_para and not open_list:
-                          # CommonMark 5.2: empty list items and new ordered lists
-                          # whose start number != 1 cannot interrupt a paragraph.
-                          if after_marker.strip() == "":
-                              break
-                          if ord_digits is not None and int(ord_digits) != 1:
-                              break
-                      ws_cols, _ = leading_columns(ws_part, cur_col + sp + len(marker_tok))
-                      if after_marker.strip() == "":
-                          # Empty list item: 1 column padding after marker.
-                          marker_w = len(marker_tok) + 1
-                          rest = after_marker
-                      elif ws_cols >= 5:
-                          # CommonMark 5.2 rule 2: 5+ spaces after marker means
-                          # 1 column padding and indented code starting the item.
-                          marker_w = len(marker_tok) + 1
-                          _, _, rem_ws = consume_columns(
-                              ws_part, 1, cur_col + sp + len(marker_tok)
-                          )
-                          rest = rem_ws + after_marker
-                      else:
-                          marker_w = len(marker_tok) + ws_cols
-                          rest = after_marker
-                      added.append(("list", sp + marker_w, delim))
-                      cur_col = cur_col + sp + marker_w
-                      in_para = False
-                      open_list = False
-                      continue
-                  break
-              return added, cur_col, rest
-
-
-          def rewrite_target(raw_target: str, *, is_image: bool = False) -> str:
-              wrapped = raw_target.startswith("<") and raw_target.endswith(">")
-              target = raw_target[1:-1] if wrapped else raw_target
-              if (
-                  not target
-                  or target.startswith(("#", "//"))
-                  or SCHEME_RE.match(target)
-              ):
-                  return raw_target
-
-              before_frag, frag_sep, frag = target.partition("#")
-              path_part, query_sep, query = before_frag.partition("?")
-              if not path_part:
-                  return raw_target
-              suffix = f"{query_sep}{query}{frag_sep}{frag}"
-
-              if path_part.startswith("/"):
-                  stripped = path_part.lstrip("/")
-                  resolved = "." if not stripped else posixpath.normpath(stripped)
-              else:
-                  resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
-
-              if resolved == ".." or resolved.startswith(("../", "/")):
-                  return raw_target
-              if resolved in ("", "."):
-                  rewritten = f"{base_url}/tree/{tag_commit}{suffix}"
-              elif is_image and not os.path.isdir(resolved):
-                  rewritten = f"{base_url}/raw/{tag_commit}/{resolved}{suffix}"
-              else:
-                  kind = "tree" if os.path.isdir(resolved) else "blob"
-                  rewritten = f"{base_url}/{kind}/{tag_commit}/{resolved}{suffix}"
-              return f"<{rewritten}>" if wrapped else rewritten
-
-
-          def skip_code_span(text: str, pos: int) -> int:
+          def skip_code_span(text: str, pos: int, lineno: int) -> int:
               n = len(text)
               ticks = 0
               while pos + ticks < n and text[pos + ticks] == "`":
@@ -573,678 +366,155 @@ jobs:
                       j += run
                   else:
                       j += 1
-              return pos + ticks
+              fail(lineno, "unclosed or multiline inline code span is not supported in release records")
 
 
-          def skip_inline_parens(text: str, open_pos: int) -> int:
-              """Skip an inline link/image (...) destination and optional title."""
-              n = len(text)
-              if open_pos >= n or text[open_pos] != "(":
-                  return -1
-              k = open_pos + 1
-              while k < n and text[k] in " \t":
-                  k += 1
-              if k < n and text[k] in "\r\n":
-                  k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
-                  while k < n and text[k] in " \t":
-                      k += 1
-              if k < n and text[k] == "<":
-                  end_t = text.find(">", k + 1)
-                  if end_t == -1 or "\n" in text[k : end_t + 1]:
-                      return -1
-                  k = end_t + 1
+          def rewrite_target(target: str, lineno: int) -> str:
+              if not target or any(ch in target for ch in " \t\r\n\"'<>()"):
+                  fail(lineno, f"unsupported inline link target syntax: {target!r}")
+              if target.startswith(("#", "//")) or SCHEME_RE.match(target):
+                  return target
+              before_frag, frag_sep, frag = target.partition("#")
+              path_part, query_sep, query = before_frag.partition("?")
+              if not path_part:
+                  return target
+              if "\\" in path_part or "&" in path_part:
+                  fail(lineno, f"unsupported escape or entity in relative link target: {target!r}")
+              suffix = f"{query_sep}{query}{frag_sep}{frag}"
+              if path_part.startswith("/"):
+                  stripped = path_part.lstrip("/")
+                  resolved = "." if not stripped else posixpath.normpath(stripped)
               else:
-                  p_depth = 0
-                  while k < n:
-                      c = text[k]
-                      if c == "\\" and k + 1 < n:
-                          k += 2
-                          continue
-                      if c in " \t\r\n":
-                          break
-                      if c == "(":
-                          p_depth += 1
-                      elif c == ")":
-                          if p_depth == 0:
-                              return k + 1
-                          p_depth -= 1
-                      k += 1
-              had_ws = False
-              while k < n and text[k] in " \t":
-                  had_ws = True
-                  k += 1
-              if k < n and text[k] in "\r\n":
-                  had_ws = True
-                  k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
-                  while k < n and text[k] in " \t":
-                      k += 1
-              if had_ws and k < n and text[k] in ('"', "'", "("):
-                  opener = text[k]
-                  closer = ")" if opener == "(" else opener
-                  k += 1
-                  while k < n and text[k] != closer:
-                      if text[k] == "\\" and k + 1 < n:
-                          k += 2
-                          continue
-                      if opener == "(" and text[k] == "(":
-                          return -1
-                      if text[k] == "\n":
-                          j_blank = k + 1
-                          while j_blank < n and text[j_blank] in " \t\r":
-                              j_blank += 1
-                          if j_blank < n and text[j_blank] == "\n":
-                              return -1
-                      k += 1
-                  if k >= n or text[k] != closer:
-                      return -1
-                  k += 1
-                  while k < n and text[k] in " \t":
-                      k += 1
-                  if k < n and text[k] in "\r\n":
-                      k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
-                      while k < n and text[k] in " \t":
-                          k += 1
-              if k < n and text[k] == ")":
-                  return k + 1
-              return -1
+                  resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
+              if resolved == ".." or resolved.startswith(("../", "/")):
+                  fail(lineno, f"relative link escapes repository root: {target!r}")
+              if resolved in ("", "."):
+                  return f"{base_url}/tree/{tag_commit}{suffix}"
+              kind = "tree" if os.path.isdir(resolved) else "blob"
+              return f"{base_url}/{kind}/{tag_commit}/{resolved}{suffix}"
 
 
-          def rewrite_inline_links(chunk: str) -> str:
+          def rewrite_line(line: str, lineno: int) -> str:
               out: list[str] = []
               i = 0
-              n = len(chunk)
+              n = len(line)
               while i < n:
-                  ch = chunk[i]
+                  ch = line[i]
                   if ch == "\\" and i + 1 < n:
-                      out.append(chunk[i : i + 2])
+                      out.append(line[i : i + 2])
                       i += 2
                       continue
                   if ch == "`":
-                      end = skip_code_span(chunk, i)
-                      out.append(chunk[i:end])
+                      end = skip_code_span(line, i, lineno)
+                      out.append(line[i:end])
                       i = end
                       continue
+                  if ch == "<" and RAW_HTML_RE.match(line[i:]):
+                      fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
+                  if ch == "!" and i + 1 < n and line[i + 1] == "[":
+                      fail(lineno, "inline images are not supported in release records")
+                  if ch == "]":
+                      fail(lineno, "unmatched ']' outside inline code span (multiline links and reference definitions are not supported)")
                   if ch == "[":
                       j = i + 1
-                      depth = 1
-                      while j < n and depth > 0:
-                          if chunk[j] == "\\" and j + 1 < n:
+                      while j < n and line[j] != "]":
+                          if line[j] == "\\" and j + 1 < n:
                               j += 2
                               continue
-                          if chunk[j] == "`":
-                              j = skip_code_span(chunk, j)
+                          if line[j] == "`":
+                              j = skip_code_span(line, j, lineno)
                               continue
-                          if chunk[j] == "[":
-                              depth += 1
-                              j += 1
-                              continue
-                          if chunk[j] == "]":
-                              depth -= 1
-                              j += 1
-                              if depth > 0 and j < n and chunk[j] == "(":
-                                  inner_end = skip_inline_parens(chunk, j)
-                                  if inner_end != -1:
-                                      j = inner_end
-                              continue
+                          if line[j] == "<" and RAW_HTML_RE.match(line[j:]):
+                              fail(lineno, "raw HTML is not supported inside link labels")
+                          if line[j] == "[":
+                              fail(lineno, "nested '[' inside link label is not supported")
                           j += 1
-                      if depth == 0 and j < n and chunk[j] == "(":
-                          close_after = skip_inline_parens(chunk, j)
-                          if close_after != -1:
-                              k = j + 1
-                              while k < n and chunk[k] in " \t":
-                                  k += 1
-                              if k < n and chunk[k] in "\r\n":
-                                  k += 2 if chunk[k] == "\r" and k + 1 < n and chunk[k + 1] == "\n" else 1
-                                  while k < n and chunk[k] in " \t":
-                                      k += 1
-                              if k < n and chunk[k] == "<":
-                                  end_t = chunk.find(">", k + 1)
-                                  raw_target = chunk[k : end_t + 1]
-                                  t_start, t_end = k, end_t + 1
-                              else:
-                                  t_start = k
-                                  p_depth = 0
-                                  while k < close_after - 1:
-                                      c = chunk[k]
-                                      if c == "\\" and k + 1 < n:
-                                          k += 2
-                                          continue
-                                      if c in " \t\r\n":
-                                          break
-                                      if c == "(":
-                                          p_depth += 1
-                                      elif c == ")":
-                                          if p_depth == 0:
-                                              break
-                                          p_depth -= 1
-                                      k += 1
-                                  raw_target = chunk[t_start:k]
-                                  t_end = k
-                              is_img = bool(out and out[-1] == "!")
-                              out.append("[")
-                              out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
-                              out.append(chunk[j - 1 : t_start])
-                              if raw_target:
-                                  out.append(rewrite_target(raw_target, is_image=is_img))
-                              out.append(chunk[t_end:close_after])
-                              i = close_after
-                              continue
+                      if j >= n or line[j] != "]":
+                          fail(lineno, "unclosed '[' on line (multiline links and reference labels are not supported)")
+                      nxt = line[j + 1] if j + 1 < n else ""
+                      if nxt == ":":
+                          fail(lineno, "reference-style link definitions are not supported; use inline [label](target) links")
+                      if nxt == "[":
+                          fail(lineno, "reference-style links are not supported; use inline [label](target) links")
+                      if nxt == "(":
+                          close_p = line.find(")", j + 2)
+                          if close_p == -1:
+                              fail(lineno, "multiline or unclosed inline link destination is not supported")
+                          raw_target = line[j + 2 : close_p]
+                          out.append(line[i : j + 2])
+                          out.append(rewrite_target(raw_target, lineno))
+                          out.append(")")
+                          i = close_p + 1
+                          continue
+                      out.append(line[i : j + 1])
+                      i = j + 1
+                      continue
                   out.append(ch)
                   i += 1
               return "".join(out)
 
 
-          with open(source_path, encoding="utf-8") as handle:
-              lines = handle.readlines()
+          raw_text = open(source_path, encoding="utf-8").read()
+          if "\r" in raw_text.replace("\r\n", "\n"):
+              fail(1, "bare CR line endings are not supported")
+          raw_lines = raw_text.replace("\r\n", "\n").split("\n")
+          if raw_lines and raw_lines[-1] == "":
+              raw_lines.pop()
 
-          result: list[str] = []
-          plain_buf: list[tuple[str, str]] = []
-          containers: list[tuple[str, int, str]] = []
+          rendered_lines: list[str] = []
           fence_char = ""
           fence_len = 0
-          fence_containers: list[tuple[str, int, str]] = []
-          in_paragraph = False
-          html_block_type = 0
-          html_end_re: re.Pattern[str] | None = None
-          html_eof_closer = ""
-          html_containers: list[tuple[str, int, str]] = []
+          after_blank = True
 
-
-          def split_table_cells(row: str) -> list[str]:
-              """Split a GFM table row into segments separated by unescaped `|`."""
-              parts: list[str] = []
-              cur: list[str] = []
-              i = 0
-              n = len(row)
-              while i < n:
-                  ch = row[i]
-                  if ch == "\\" and i + 1 < n:
-                      cur.append(row[i : i + 2])
-                      i += 2
-                      continue
-                  if ch == "|":
-                      parts.append("".join(cur))
-                      parts.append("|")
-                      cur = []
-                      i += 1
-                      continue
-                  cur.append(ch)
-                  i += 1
-              parts.append("".join(cur))
-              return parts
-
-
-          def count_table_cells(row: str) -> int:
-              s = row.strip()
-              if s.startswith("|"):
-                  s = s[1:]
-              if s.endswith("|") and not s.endswith("\\|"):
-                  s = s[:-1]
-              return sum(1 for seg in split_table_cells(s) if seg != "|")
-
-
-          def rewrite_plain_segment(segment: list[tuple[str, str]]) -> list[str]:
-              if not segment:
-                  return []
-              joined = "".join(content for _, content in segment)
-              rewritten = rewrite_inline_links(joined)
-              parts = rewritten.split("\n")
-              if rewritten.endswith("\n"):
-                  new_lines = [p + "\n" for p in parts[:-1]]
-              else:
-                  new_lines = [p + "\n" for p in parts[:-1]] + [parts[-1]]
-              if len(new_lines) == len(segment):
-                  return [
-                      prefix + new_content
-                      for (prefix, _), new_content in zip(segment, new_lines)
-                  ]
-              return [rewrite_inline_links("".join(p + c for p, c in segment))]
-
-
-          def flush_plain() -> None:
-              if not plain_buf:
-                  return
-              # Detect GFM tables so inline code spans cannot bleed across table cells/rows.
-              idx = 0
-              total = len(plain_buf)
-              normal_seg: list[tuple[str, str]] = []
-              while idx < total:
-                  if idx + 1 < total:
-                      hdr_content = plain_buf[idx][1].rstrip("\r\n")
-                      delim_content = plain_buf[idx + 1][1].rstrip("\r\n")
-                      if (
-                          ("|" in delim_content or ":" in delim_content)
-                          and TABLE_DELIM_RE.match(delim_content)
-                          and count_table_cells(hdr_content) == count_table_cells(delim_content)
-                      ):
-                          result.extend(rewrite_plain_segment(normal_seg))
-                          normal_seg = []
-                          # Rewrite header row cell-by-cell, keep delimiter row, rewrite body rows.
-                          for row_prefix, row_content in (plain_buf[idx],):
-                              row_stripped = row_content.rstrip("\r\n")
-                              row_ending = row_content[len(row_stripped) :]
-                              rebuilt = "".join(
-                                  seg if seg == "|" else rewrite_inline_links(seg)
-                                  for seg in split_table_cells(row_stripped)
-                              )
-                              result.append(row_prefix + rebuilt + row_ending)
-                          result.append(plain_buf[idx + 1][0] + plain_buf[idx + 1][1])
-                          idx += 2
-                          while idx < total:
-                              row_prefix, row_content = plain_buf[idx]
-                              row_stripped = row_content.rstrip("\r\n")
-                              if row_stripped.strip() == "":
-                                  break
-                              row_ending = row_content[len(row_stripped) :]
-                              rebuilt = "".join(
-                                  seg if seg == "|" else rewrite_inline_links(seg)
-                                  for seg in split_table_cells(row_stripped)
-                              )
-                              result.append(row_prefix + rebuilt + row_ending)
-                              idx += 1
-                          continue
-                  normal_seg.append(plain_buf[idx])
-                  idx += 1
-              result.extend(rewrite_plain_segment(normal_seg))
-              plain_buf.clear()
-
-
-          def try_rewrite_ref_def(
-              start_idx: int,
-              first_prefix_len: int,
-              first_inner: str,
-              active_containers: list[tuple[str, int, str]],
-          ) -> tuple[list[str], int] | None:
-              """Match and rewrite a single-line or multiline CommonMark 4.7 ref definition."""
-              first_line = lines[start_idx]
-              first_stripped = first_line.rstrip("\r\n")
-              first_ending = first_line[len(first_stripped) :]
-
-              m = REF_DEF_RE.match(first_inner)
-              if m:
-                  dest_idx = start_idx
-                  out_lines: list[str] = []
-                  dest_prefix = first_line[:first_prefix_len] + m.group(1)
-                  target = m.group(2)
-                  tail = m.group(3) or ""
-                  dest_ending = first_ending
-              elif REF_DEF_LABEL_RE.match(first_inner) and start_idx + 1 < n_lines:
-                  next_line = lines[start_idx + 1]
-                  next_stripped = next_line.rstrip("\r\n")
-                  next_ending = next_line[len(next_stripped) :]
-                  n_matched, n_col, n_rest = match_containers(
-                      next_stripped, active_containers
-                  )
-                  if n_matched != len(active_containers) or n_rest.strip() == "":
-                      return None
-                  n_sp, n_idx = leading_columns(n_rest, n_col)
-                  n_inner = n_rest[n_idx:]
-                  if n_sp <= 3:
-                      fm = FENCE_RE.match(n_inner)
-                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                          return None
-                      if (
-                          ATX_HEADING_RE.match(n_inner)
-                          or THEMATIC_BREAK_RE.match(n_inner)
-                          or QUOTE_MARKER_RE.match(n_inner)
-                          or LIST_MARKER_RE.match(n_inner)
-                          or match_html_block_start(n_inner, in_paragraph=True) is not None
-                      ):
-                          return None
-                  cm = REF_DEF_CONT_RE.match(n_rest)
-                  if not cm:
-                      return None
-                  dest_idx = start_idx + 1
-                  out_lines = [first_line]
-                  n_prefix_len = len(next_stripped) - len(n_rest)
-                  dest_prefix = next_line[:n_prefix_len] + cm.group(1)
-                  target = cm.group(2)
-                  tail = cm.group(3) or ""
-                  dest_ending = next_ending
-              else:
-                  return None
-
-              def scan_ref_title(
-                  title_start_idx: int,
-                  title_text: str,
-                  *,
-                  include_start_line: bool,
-              ) -> tuple[list[str], int] | None:
-                  opener = title_text[0]
-                  if opener not in ('"', "'", "("):
-                      return None
-                  closer = ")" if opener == "(" else opener
-                  collected: list[str] = [lines[title_start_idx]] if include_start_line else []
-                  pos = 1
-                  while pos < len(title_text):
-                      c = title_text[pos]
-                      if c == "\\" and pos + 1 < len(title_text):
-                          pos += 2
-                          continue
-                      if opener == "(" and c == "(":
-                          return None
-                      if c == closer:
-                          if title_text[pos + 1 :].strip(" \t") != "":
-                              return None
-                          return collected, title_start_idx
-                      pos += 1
-                  cur_idx = title_start_idx + 1
-                  while cur_idx < n_lines:
-                      t_line = lines[cur_idx]
-                      t_stripped = t_line.rstrip("\r\n")
-                      t_matched, t_col, t_rest = match_containers(
-                          t_stripped, active_containers
-                      )
-                      if t_matched != len(active_containers) or t_rest.strip() == "":
-                          return None
-                      t_sp, t_idx = leading_columns(t_rest, t_col)
-                      t_inner = t_rest[t_idx:]
-                      if t_sp <= 3:
-                          t_fm = FENCE_RE.match(t_inner)
-                          if (
-                              (t_fm and not (t_fm.group(1)[0] == "`" and "`" in t_fm.group(2)))
-                              or ATX_HEADING_RE.match(t_inner)
-                              or THEMATIC_BREAK_RE.match(t_inner)
-                              or QUOTE_MARKER_RE.match(t_inner)
-                              or match_html_block_start(t_inner, in_paragraph=True) is not None
-                          ):
-                              return None
-                      collected.append(t_line)
-                      pos = 0
-                      while pos < len(t_rest):
-                          c = t_rest[pos]
-                          if c == "\\" and pos + 1 < len(t_rest):
-                              pos += 2
-                              continue
-                          if opener == "(" and c == "(":
-                              return None
-                          if c == closer:
-                              if t_rest[pos + 1 :].strip(" \t") != "":
-                                  return None
-                              return collected, cur_idx
-                          pos += 1
-                      cur_idx += 1
-                  return None
-
-              # Validate optional title on the destination line or starting on the next line.
-              end_idx = dest_idx
-              extra_title_lines: list[str] = []
-              tail_stripped = tail.lstrip(" \t")
-              if tail_stripped:
-                  title_hit = scan_ref_title(dest_idx, tail_stripped, include_start_line=False)
-                  if title_hit is None:
-                      return None
-                  extra_title_lines, end_idx = title_hit
-              elif dest_idx + 1 < n_lines:
-                  nt_line = lines[dest_idx + 1]
-                  nt_stripped = nt_line.rstrip("\r\n")
-                  nt_matched, nt_col, nt_rest = match_containers(
-                      nt_stripped, active_containers
-                  )
-                  if nt_matched == len(active_containers) and nt_rest.strip() != "":
-                      nt_sp, nt_idx = leading_columns(nt_rest, nt_col)
-                      nt_inner = nt_rest[nt_idx:]
-                      if nt_sp <= 3 and nt_inner and nt_inner[0] in ('"', "'", "("):
-                          title_hit = scan_ref_title(
-                              dest_idx + 1, nt_inner, include_start_line=True
-                          )
-                          if title_hit is not None:
-                              extra_title_lines, end_idx = title_hit
-
-              out_lines.append(dest_prefix + rewrite_target(target) + tail + dest_ending)
-              out_lines.extend(extra_title_lines)
-              return out_lines, end_idx + 1
-
-
-          i_line = 0
-          n_lines = len(lines)
-          while i_line < n_lines:
-              line = lines[i_line]
-              stripped = line.rstrip("\r\n")
-              ending = line[len(stripped) :]
-
+          for lineno, line in enumerate(raw_lines, 1):
               if fence_char:
-                  matched, f_col, f_rest = match_containers(stripped, fence_containers)
-                  if matched < len(fence_containers):
+                  rendered_lines.append(line)
+                  fm = COL0_FENCE_RE.match(line)
+                  if (
+                      fm
+                      and fm.group(1)[0] == fence_char
+                      and len(fm.group(1)) >= fence_len
+                      and fm.group(2).strip() == ""
+                  ):
                       fence_char = ""
                       fence_len = 0
-                      fence_containers = []
-                      containers = containers[:matched]
-                  else:
-                      result.append(line)
-                      if f_rest.strip() != "":
-                          sp, idx = leading_columns(f_rest, f_col)
-                          if sp <= 3:
-                              fm = FENCE_RE.match(f_rest[idx:])
-                              if (
-                                  fm
-                                  and fm.group(1)[0] == fence_char
-                                  and len(fm.group(1)) >= fence_len
-                                  and fm.group(2).strip() == ""
-                              ):
-                                  fence_char = ""
-                                  fence_len = 0
-                                  fence_containers = []
-                      i_line += 1
-                      continue
-
-              if html_block_type:
-                  matched, _, h_rest = match_containers(stripped, html_containers)
-                  if matched < len(html_containers):
-                      html_block_type = 0
-                      html_end_re = None
-                      html_eof_closer = ""
-                      html_containers = []
-                      containers = containers[:matched]
-                  elif html_end_re is None and h_rest.strip() == "":
-                      html_block_type = 0
-                      html_eof_closer = ""
-                      html_containers = []
-                      result.append(line)
-                      in_paragraph = False
-                      i_line += 1
-                      continue
-                  else:
-                      result.append(line)
-                      if html_end_re is not None and html_end_re.search(h_rest):
-                          html_block_type = 0
-                          html_end_re = None
-                          html_eof_closer = ""
-                          html_containers = []
-                      i_line += 1
-                      continue
-
-              matched, cur_col, rest = match_containers(stripped, containers)
-              container_prefix_len = len(stripped) - len(rest)
-
-              if rest.strip() == "":
-                  flush_plain()
-                  containers = containers[:matched]
-                  result.append(line)
-                  in_paragraph = False
-                  i_line += 1
+                      after_blank = True
                   continue
 
-              if not in_paragraph:
-                  containers = containers[:matched]
-                  sp, idx = leading_columns(rest, cur_col)
-                  # Indented code block: >= 4 columns past active container when not in a paragraph.
-                  if sp >= 4:
-                      flush_plain()
-                      result.append(line)
-                      i_line += 1
-                      continue
-
-              probe_containers = containers[:matched]
-              sp_probe, idx_probe = leading_columns(rest, cur_col)
-              inner_probe = rest[idx_probe:]
-
-              # Setext heading underline (CommonMark 4.3) takes precedence over thematic break
-              # and list items when directly following paragraph lines.
-              if (
-                  sp_probe <= 3
-                  and in_paragraph
-                  and matched == len(containers)
-                  and SETEXT_RE.match(inner_probe)
-              ):
-                  plain_buf.append(
-                      (line[:container_prefix_len], line[container_prefix_len:])
-                  )
-                  flush_plain()
-                  in_paragraph = False
-                  i_line += 1
+              fm = COL0_FENCE_RE.match(line)
+              if fm:
+                  if fm.group(1)[0] == "`" and "`" in fm.group(2):
+                      fail(lineno, "backtick fenced code info string must not contain backticks")
+                  fence_char = fm.group(1)[0]
+                  fence_len = len(fm.group(1))
+                  rendered_lines.append(line)
+                  after_blank = False
                   continue
 
-              # Thematic break (CommonMark 4.1) takes precedence over list markers.
-              if sp_probe <= 3 and THEMATIC_BREAK_RE.match(inner_probe):
-                  flush_plain()
-                  containers = probe_containers
-                  result.append(line)
-                  in_paragraph = False
-                  i_line += 1
+              if re.match(r"^[ ]*\t", line):
+                  fail(lineno, "leading tabs are not supported outside fenced code blocks")
+              if line.strip() == "":
+                  rendered_lines.append(line)
+                  after_blank = True
                   continue
+              if INDENTED_FENCE_RE.match(line) or LIST_FENCE_RE.match(line):
+                  fail(lineno, "fenced code blocks must start at column 0")
+              if (after_blank and line.startswith("    ")) or LIST_CODE_RE.match(line):
+                  fail(lineno, "indented code blocks are not supported; use column-0 fenced code blocks")
+              if line.lstrip(" ").startswith(">"):
+                  fail(lineno, "blockquotes are not supported in release records")
+              if SETEXT_OR_HR_RE.match(line):
+                  fail(lineno, "Setext heading underlines and thematic breaks are not supported; use ATX headings")
+              if ("|" in line or ":" in line) and TABLE_DELIM_RE.match(line):
+                  fail(lineno, "GFM tables are not supported in release records")
 
-              # Probe container-closing / block-interrupting constructs on matched prefix.
-              at_open_list = (
-                  matched < len(containers) and containers[matched][0] == "list"
-              )
-              added, after_col, after_rest = parse_new_containers(
-                  rest,
-                  cur_col,
-                  interrupting_paragraph=in_paragraph,
-                  at_open_list_level=at_open_list,
-              )
-              if added:
-                  flush_plain()
-                  containers = probe_containers + added
-                  sp, idx = leading_columns(after_rest, after_col)
-                  inner = after_rest[idx:]
-                  prefix_len = len(stripped) - len(inner)
-                  after_prefix_len = len(stripped) - len(after_rest)
-                  if sp >= 4:
-                      result.append(line)
-                      in_paragraph = False
-                      i_line += 1
-                      continue
-                  if THEMATIC_BREAK_RE.match(inner):
-                      result.append(line)
-                      in_paragraph = False
-                      i_line += 1
-                      continue
-                  html_hit = match_html_block_start(inner, in_paragraph=False)
-                  if html_hit is not None:
-                      h_type, h_end, h_eof = html_hit
-                      result.append(line)
-                      in_paragraph = False
-                      if h_end is None or not h_end.search(inner):
-                          html_block_type = h_type
-                          html_end_re = h_end
-                          html_eof_closer = h_eof
-                          html_containers = list(containers)
-                      i_line += 1
-                      continue
-                  fm = FENCE_RE.match(inner)
-                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                      fence_char = fm.group(1)[0]
-                      fence_len = len(fm.group(1))
-                      fence_containers = list(containers)
-                      in_paragraph = False
-                      result.append(line)
-                      i_line += 1
-                      continue
-                  if ATX_HEADING_RE.match(inner):
-                      plain_buf.append(
-                          (line[:after_prefix_len], line[after_prefix_len:])
-                      )
-                      flush_plain()
-                      in_paragraph = False
-                      i_line += 1
-                      continue
-                  ref_hit = try_rewrite_ref_def(i_line, prefix_len, inner, containers)
-                  if ref_hit is not None:
-                      ref_lines, next_idx = ref_hit
-                      result.extend(ref_lines)
-                      in_paragraph = False
-                      i_line = next_idx
-                      continue
-                  plain_buf.append(
-                      (line[:after_prefix_len], line[after_prefix_len:])
-                  )
-                  in_paragraph = inner.strip() != ""
-                  i_line += 1
-                  continue
+              rendered_lines.append(rewrite_line(line, lineno))
+              after_blank = bool(ATX_HEADING_RE.match(line))
 
-              sp, idx = sp_probe, idx_probe
-              inner = inner_probe
-              prefix_len = len(stripped) - len(inner)
-              if sp <= 3:
-                  # HTML blocks (CommonMark 4.6 types 1-7).
-                  html_hit = match_html_block_start(inner, in_paragraph=in_paragraph)
-                  if html_hit is not None:
-                      h_type, h_end, h_eof = html_hit
-                      flush_plain()
-                      containers = probe_containers
-                      in_paragraph = False
-                      result.append(line)
-                      if h_end is None or not h_end.search(inner):
-                          html_block_type = h_type
-                          html_end_re = h_end
-                          html_eof_closer = h_eof
-                          html_containers = list(containers)
-                      i_line += 1
-                      continue
+          if fence_char:
+              fail(len(raw_lines), "unclosed fenced code block at end of release record")
 
-                  # Fenced code block opener.
-                  fm = FENCE_RE.match(inner)
-                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                      flush_plain()
-                      containers = probe_containers
-                      fence_char = fm.group(1)[0]
-                      fence_len = len(fm.group(1))
-                      fence_containers = list(containers)
-                      in_paragraph = False
-                      result.append(line)
-                      i_line += 1
-                      continue
-
-                  # ATX heading ends/prevents paragraph continuation.
-                  if ATX_HEADING_RE.match(inner):
-                      flush_plain()
-                      containers = probe_containers
-                      plain_buf.append(
-                          (line[:container_prefix_len], line[container_prefix_len:])
-                      )
-                      flush_plain()
-                      in_paragraph = False
-                      i_line += 1
-                      continue
-
-                  # Link reference definitions only occur outside an open paragraph.
-                  if not in_paragraph:
-                      ref_hit = try_rewrite_ref_def(
-                          i_line, prefix_len, inner, probe_containers
-                      )
-                      if ref_hit is not None:
-                          ref_lines, next_idx = ref_hit
-                          result.extend(ref_lines)
-                          i_line = next_idx
-                          continue
-
-              plain_buf.append(
-                  (line[:container_prefix_len], line[container_prefix_len:])
-              )
-              in_paragraph = True
-              i_line += 1
-
-          flush_plain()
-          rendered = "".join(result)
-          if not rendered.endswith("\n"):
-              rendered += "\n"
-          if fence_char and not fence_containers:
-              rendered += (fence_char * fence_len) + "\n"
-          if html_block_type and html_eof_closer and not html_containers:
-              rendered += html_eof_closer + "\n"
-          sys.stdout.write(rendered)
+          sys.stdout.write("\n".join(rendered_lines) + "\n")
           PY
           } > "$RELEASE_NOTES"
 
@@ -1344,6 +614,7 @@ jobs:
                   "Existing release record body does not match the verified release record.\n"
               )
               sys.exit(1)
+
           run_url_re = re.compile(
               r"^- Validation and publication workflow run: "
               + re.escape(os.environ["GITHUB_SERVER_URL"].rstrip("/"))
@@ -1360,7 +631,6 @@ jobs:
           main_re = re.compile(
               r"^- Policy evaluated at `origin/main`: `[0-9a-f]{40}`$"
           )
-
 
           actual_lines = actual_evidence.split("\n")
           expected_lines = expected_evidence.split("\n")

@@ -1,10 +1,10 @@
 """Offline tests for .github/workflows/release.yml.
 
 Validates workflow pinning, least-privilege permissions, fail-closed and
-happy-path tag verification, commit-pinned Markdown link rewriting, release
-notes assembly, and idempotent GitHub Release creation using only the Python
-standard library, git, bash, and inert public fixtures. No network access,
-key generation, private keys, or SSH agent are used.
+happy-path tag verification, strict fail-closed release-record link pinning,
+release notes assembly, and idempotent GitHub Release creation using only the
+Python standard library, git, bash, and inert public fixtures. No network
+access, key generation, private keys, or SSH agent are used.
 """
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ VALIDATE_WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
 SIGNING_FIXTURE = ROOT / "ci" / "testdata" / "release-signing"
 WORKFLOW_FIXTURE = ROOT / "ci" / "testdata" / "release-workflow"
 WORKFLOW_FIXTURE_TAG = "contracts-edge-0.0.1"
-WORKFLOW_FIXTURE_TREE = "c13242abc0faffde99f3a8112615cf6cb36aad62"
-WORKFLOW_FIXTURE_COMMIT = "3e1df75a20e93a88fa80150ed749b7899f103384"
-WORKFLOW_FIXTURE_TAG_OBJECT = "9368a97a8a5dc7b37f8778842f7bd6cb57c92786"
+WORKFLOW_FIXTURE_TREE = "44db5c5d79f3920815c545484865d3bb7a8ca890"
+WORKFLOW_FIXTURE_COMMIT = "d78067cf7e60611a51f93c66b5fcd85c0d04532c"
+WORKFLOW_FIXTURE_TAG_OBJECT = "1a0cde7f88d5166e9cea674c4e7e38acb60103fe"
 WORKFLOW_FIXTURE_SIG_LINE = (
     'Good "git" signature for fixture@example.invalid with ED25519 key '
-    "SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg"
+    "SHA256:7ovn8OQSR+xtNx+cgIaWriACKPFtIzuZck6vsgyUxSg"
 )
 _SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
 _HEREDOC_RE = re.compile(
@@ -321,6 +321,29 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             text=True,
         )
 
+    def _run_rewriter(
+        self,
+        content: str,
+        *,
+        cwd: Path | None = None,
+        rel_path: str = "docs/releases/contracts-edge-0.0.1.md",
+    ) -> subprocess.CompletedProcess[str]:
+        sample = self.root / "sample.md"
+        sample.write_text(content, encoding="utf-8")
+        env = dict(self.base_env)
+        env["NOTES_SOURCE"] = str(sample)
+        env["NOTES_REL_PATH"] = rel_path
+        env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
+        env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
+        return subprocess.run(
+            ["python3", "-I", "-c", self.rewriter_script],
+            cwd=self.repo if cwd is None else cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
     def test_valid_signed_tag_passes_both_steps_and_assembles_notes(self) -> None:
         res1 = self.run_verify(script=self.verify_script)
         self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
@@ -349,32 +372,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         tree_prefix = (
             f"https://github.com/ferrum-edge/ferrum-contracts/tree/{WORKFLOW_FIXTURE_COMMIT}"
         )
-        # Relative, root-relative, repo-root, and directory-with-query links rewritten.
-        self.assertIn(f"[release-signing.md]({blob_prefix}/docs/release-signing.md)", notes)
-        self.assertIn(f"[root-rel]({blob_prefix}/docs/release-signing.md)", notes)
-        self.assertIn(f"[repo-root]({tree_prefix})", notes)
-        self.assertIn(f"[docs-dir]({tree_prefix}/docs?plain=1#top)", notes)
-        self.assertIn(
-            f"[stability]({blob_prefix}/docs/versioning.md#stability-promise-for-contracts-edge-1)",
-            notes,
-        )
-        self.assertIn(
-            f"[previous]({blob_prefix}/docs/releases/contracts-edge-0.0.0.md)",
-            notes,
-        )
-        self.assertIn(
-            f"[ref-doc]: {blob_prefix}/docs/release-process.md#tagging",
-            notes,
-        )
-        # Protocol-relative, external, anchor, inline code (including longer backtick runs), and fenced code untouched.
-        self.assertIn("[proto-rel](//example.invalid/path)", notes)
-        self.assertIn("[external](https://example.invalid/docs)", notes)
-        self.assertIn("[anchor](#details)", notes)
-        self.assertIn("`[ignored](../release-signing.md)`", notes)
-        self.assertIn("`quote `` [also-ignored](../release-signing.md)`", notes)
-        self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
-        # Appended verification evidence.
-        self.assertIn("## Release verification evidence", notes)
+
+        # Prepended verification evidence comes first, separated by ---.
+        self.assertTrue(notes.startswith("## Release verification evidence\n\n"))
+        self.assertIn("\n---\n\n# contracts-edge-0.0.1 release record\n", notes)
         self.assertIn(
             f"- Release URL: https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}",
             notes,
@@ -399,386 +400,86 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         )
         self.assertIn(WORKFLOW_FIXTURE_SIG_LINE, notes)
 
-    def test_rewriter_closes_unclosed_fence_and_preserves_nested_backticks(self) -> None:
-        sample = self.root / "unclosed.md"
-        sample.write_text(
-            "Inline `use `` with [kept](../release-signing.md)` and "
-            "[dir](/docs?plain=1) and [root](/)\n"
-            "````text\n"
-            "[inside-unclosed](../release-signing.md)",
-            encoding="utf-8",
-        )
-        env = dict(self.base_env)
-        env["NOTES_SOURCE"] = str(sample)
-        env["NOTES_REL_PATH"] = "docs/releases/contracts-edge-0.0.1.md"
-        env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
-        env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
-        res = subprocess.run(
-            ["python3", "-I", "-c", self.rewriter_script],
-            cwd=self.repo,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=True,
-        )
-        tree_prefix = (
-            f"https://github.com/ferrum-edge/ferrum-contracts/tree/{WORKFLOW_FIXTURE_COMMIT}"
-        )
-        self.assertIn("`use `` with [kept](../release-signing.md)`", res.stdout)
-        self.assertIn(f"[dir]({tree_prefix}/docs?plain=1)", res.stdout)
-        self.assertIn(f"[root]({tree_prefix})", res.stdout)
-        self.assertIn("[inside-unclosed](../release-signing.md)\n````\n", res.stdout)
-
-    def test_rewriter_handles_list_fences_indented_code_and_paragraph_backticks(self) -> None:
-        def run_rewriter(content: str) -> str:
-            sample = self.root / "sample.md"
-            sample.write_text(content, encoding="utf-8")
-            env = dict(self.base_env)
-            env["NOTES_SOURCE"] = str(sample)
-            env["NOTES_REL_PATH"] = "docs/releases/contracts-edge-0.0.1.md"
-            env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
-            env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
-            res = subprocess.run(
-                ["python3", "-I", "-c", self.rewriter_script],
-                cwd=self.repo,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                check=True,
-            )
-            return res.stdout
-
-        blob_prefix = (
-            f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
-        )
-
-        # 1. List-contained unclosed fence ends when the list ends; no bogus EOF fence.
-        out1 = run_rewriter(
-            "- item\n"
-            "  ```text\n"
-            "  [inside-list-fence](../release-signing.md)\n"
-            "\n"
-            "After list [pinned](../release-signing.md).\n"
-        )
-        self.assertIn("  [inside-list-fence](../release-signing.md)\n", out1)
+        # Relative, root-relative, repo-root, and directory-with-query links rewritten.
+        self.assertIn(f"[release-signing.md]({blob_prefix}/docs/release-signing.md)", notes)
+        self.assertIn(f"[root-rel]({blob_prefix}/docs/release-signing.md)", notes)
+        self.assertIn(f"[repo-root]({tree_prefix})", notes)
+        self.assertIn(f"[docs-dir]({tree_prefix}/docs?plain=1#top)", notes)
         self.assertIn(
-            f"After list [pinned]({blob_prefix}/docs/release-signing.md).\n",
-            out1,
-        )
-        self.assertFalse(out1.rstrip("\n").endswith("```"))
-
-        # 2. List-contained unclosed fence at EOF must not emit a column-0 opening fence.
-        out2 = run_rewriter(
-            "- item\n"
-            "  ```text\n"
-            "  [still-in-list](../release-signing.md)\n"
-        )
-        self.assertIn("  [still-in-list](../release-signing.md)\n", out2)
-        self.assertFalse(out2.rstrip("\n").endswith("```"))
-
-        # 3. Indented code block stays literal; unmatched backtick in para 1 does not hide para 2 link.
-        out3 = run_rewriter(
-            "Paragraph with unmatched ` backtick.\n"
-            "\n"
-            "    [indented-code](../release-signing.md)\n"
-            "\n"
-            "Next paragraph [guide](../release-signing.md) and `code`.\n"
-        )
-        self.assertIn("    [indented-code](../release-signing.md)\n", out3)
-        self.assertIn(
-            f"Next paragraph [guide]({blob_prefix}/docs/release-signing.md) and `code`.\n",
-            out3,
-        )
-
-        # 4. Fence starting on list-marker line stays literal; Setext heading ends paragraph before indented code.
-        out4 = run_rewriter(
-            "- ```text\n"
-            "  [inside-marker-fence](../release-signing.md)\n"
-            "  ```\n"
-            "\n"
-            "Setext Title\n"
-            "===\n"
-            "    [after-setext-indented](../release-signing.md)\n"
-        )
-        self.assertIn("  [inside-marker-fence](../release-signing.md)\n", out4)
-        self.assertIn("    [after-setext-indented](../release-signing.md)\n", out4)
-
-        # 5. Wrapped link destination across a newline is still rewritten; unclosed HTML comment is closed.
-        out5 = run_rewriter(
-            "See [wrapped](\n"
-            "  ../release-signing.md\n"
-            ") and [wrapped-angle](\n"
-            "  <../versioning.md#top>\n"
-            ").\n"
-            "\n"
-            "<!-- unclosed comment with [ignored](../release-signing.md)\n"
+            f"[stability]({blob_prefix}/docs/versioning.md#stability-promise-for-contracts-edge-1)",
+            notes,
         )
         self.assertIn(
-            f"See [wrapped](\n  {blob_prefix}/docs/release-signing.md\n)",
-            out5,
+            f"[previous]({blob_prefix}/docs/releases/contracts-edge-0.0.0.md)",
+            notes,
         )
         self.assertIn(
-            f"[wrapped-angle](\n  <{blob_prefix}/docs/versioning.md#top>\n)",
-            out5,
+            f"[release-process.md]({blob_prefix}/docs/release-process.md#tagging)",
+            notes,
         )
-        self.assertIn("<!-- unclosed comment with [ignored](../release-signing.md)\n-->\n", out5)
+        # Protocol-relative, external, anchor, inline code, and column-0 fenced code untouched.
+        self.assertIn("[proto-rel](//example.invalid/path)", notes)
+        self.assertIn("[external](https://example.invalid/docs)", notes)
+        self.assertIn("[anchor](#details)", notes)
+        self.assertIn("`[ignored](../release-signing.md)`", notes)
+        self.assertIn("`quote `` [also-ignored](../release-signing.md)`", notes)
+        self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
 
-        # 6. List-contained unclosed HTML comment ends with the list item; no stray EOF closer.
-        out6 = run_rewriter(
-            "- item\n"
-            "  <!-- unclosed inside list with [ignored](../release-signing.md)\n"
-            "\n"
-            "After list [pinned](../release-signing.md).\n"
-        )
-        self.assertIn("  <!-- unclosed inside list with [ignored](../release-signing.md)\n", out6)
-        self.assertIn(
-            f"After list [pinned]({blob_prefix}/docs/release-signing.md).\n",
-            out6,
-        )
-        self.assertFalse(out6.rstrip("\n").endswith("-->"))
+    def test_all_committed_release_records_pass_rewriter(self) -> None:
+        records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
+        self.assertGreater(len(records), 0)
+        for record in records:
+            with self.subTest(record=record.name):
+                res = self._run_rewriter(
+                    record.read_text(encoding="utf-8"),
+                    cwd=ROOT,
+                    rel_path=f"docs/releases/{record.name}",
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                for target in re.findall(r"\]\(([^)]+)\)", res.stdout):
+                    self.assertTrue(
+                        target.startswith("https://"),
+                        f"Relative link remained in {record.name}: {target}",
+                    )
 
-        # 7. Tilde-fenced code inside a block quote stays literal; wrapped ref link is rewritten.
-        out7 = run_rewriter(
-            "> ~~~text\n"
-            "> [quoted-fenced](../release-signing.md)\n"
-            "> ~~~\n"
-            "\n"
-            "See [guide].\n"
-            "\n"
-            "[guide]:\n"
-            "  ../release-signing.md\n"
+    def test_rewriter_refuses_unsupported_markdown_fail_closed(self) -> None:
+        refused_cases = (
+            ("unclosed_fence", "```markdown\n[inside](../release-signing.md)\n"),
+            ("indented_fence", "- item\n  ```text\n  code\n  ```\n"),
+            ("list_marker_fence", "- ```text\n  code\n  ```\n"),
+            ("indented_code_after_blank", "Intro.\n\n    [code](../release-signing.md)\n"),
+            ("indented_code_after_heading", "## Heading\n    [code](../release-signing.md)\n"),
+            ("indented_code_in_list_start", "-     [code](../release-signing.md)\n"),
+            ("leading_tab", "\t- item\n"),
+            ("blockquote", "> [quoted](../release-signing.md)\n"),
+            ("raw_html_pre", "<pre>\n[literal](../release-signing.md)\n</pre>\n"),
+            ("raw_html_comment", "<!-- comment -->\n"),
+            ("inline_html_tag", 'See <a href="../release-signing.md">guide</a>.\n'),
+            ("setext_heading", "Title\n===\n"),
+            ("thematic_break", "***\n"),
+            ("gfm_table_piped", "| A | B |\n| --- | --- |\n| 1 | 2 |\n"),
+            ("gfm_table_one_col", "Header\n:---:\nValue\n"),
+            ("ref_def_inline", "[guide]: ../release-signing.md\n"),
+            ("ref_def_wrapped", "[guide]:\n  ../release-signing.md\n"),
+            ("ref_label_multiline", "[release\nsigning]: ../release-signing.md\n"),
+            ("ref_style_link", "See [guide][ref].\n"),
+            ("inline_image", "![Diagram](../diagram.png)\n"),
+            ("unclosed_backtick", "Start `multiline\ncode`.\n"),
+            ("multiline_inline_link", "See [Guide](\n../release-signing.md).\n"),
+            ("inline_link_with_title", 'See [Guide](../release-signing.md "title").\n'),
+            ("inline_link_angle_target", "See [Guide](<../release-signing.md>).\n"),
+            ("nested_bracket_in_label", "See [[Guide]](../release-signing.md).\n"),
+            ("escaping_relative_path", "See [escape](../../../etc/passwd).\n"),
+            ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
+            ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
         )
-        self.assertIn("> [quoted-fenced](../release-signing.md)\n", out7)
-        self.assertIn(
-            f"[guide]:\n  {blob_prefix}/docs/release-signing.md\n",
-            out7,
-        )
-
-        # 8. `> ~~~` inside a top-level tilde fence is literal content, not a closer.
-        out8 = run_rewriter(
-            "~~~markdown\n"
-            "> ~~~\n"
-            "[still-fenced](../release-signing.md)\n"
-        )
-        self.assertIn("> ~~~\n[still-fenced](../release-signing.md)\n~~~\n", out8)
-
-        # 9. Fence and HTML comment inside a blockquote nested under a list item stay literal.
-        out9 = run_rewriter(
-            "- > ~~~text\n"
-            "  > [nested-fence](../release-signing.md)\n"
-            "  > ~~~\n"
-            "- > <!--\n"
-            "  > [nested-comment](../release-signing.md)\n"
-            "  > -->\n"
-            "\n"
-            "Outside [pinned](../release-signing.md).\n"
-        )
-        self.assertIn("  > [nested-fence](../release-signing.md)\n", out9)
-        self.assertIn("  > [nested-comment](../release-signing.md)\n", out9)
-        self.assertIn(
-            f"Outside [pinned]({blob_prefix}/docs/release-signing.md).\n",
-            out9,
-        )
-
-        # 10. Reference-shaped text inside a multiline code span stays literal.
-        out10 = run_rewriter(
-            "Start `multiline code\n"
-            "[not-a-ref]: ../release-signing.md\n"
-            "end`.\n"
-        )
-        self.assertIn("[not-a-ref]: ../release-signing.md\n", out10)
-
-        # 11. Wrapped reference definition starting on a list-marker line is rewritten.
-        out11 = run_rewriter(
-            "- [list-guide]:\n"
-            "  ../release-signing.md\n"
-        )
-        self.assertIn(
-            f"- [list-guide]:\n  {blob_prefix}/docs/release-signing.md\n",
-            out11,
-        )
-
-        # 12. Wrapped link inside a blockquote keeps the quote prefix and pins the target.
-        out12 = run_rewriter(
-            "> [Guide](\n"
-            ">   ../release-signing.md)\n"
-        )
-        self.assertEqual(
-            out12,
-            f"> [Guide](\n>   {blob_prefix}/docs/release-signing.md)\n",
-        )
-
-        # 13. Wrapped ref candidate before a list-contained tilde fence must not consume the fence.
-        out13 = run_rewriter(
-            "- [guide]:\n"
-            "  ~~~text\n"
-            "  [literal](../release-signing.md)\n"
-            "  ~~~\n"
-        )
-        self.assertIn("  ~~~text\n  [literal](../release-signing.md)\n  ~~~\n", out13)
-
-        # 14. Ordered-list marker starting at 2 does not interrupt a paragraph / multiline code span.
-        out14 = run_rewriter(
-            "Start `code\n"
-            "2. [literal](../release-signing.md)\n"
-            "end`.\n"
-        )
-        self.assertIn("2. [literal](../release-signing.md)\n", out14)
-
-        # 15. Thematic break ends paragraph state before indented code and reference definitions.
-        out15 = run_rewriter(
-            "Intro paragraph\n"
-            "***\n"
-            "    [indented](../release-signing.md)\n"
-            "\n"
-            "***\n"
-            "[after-hr]: ../release-signing.md\n"
-        )
-        self.assertIn("    [indented](../release-signing.md)\n", out15)
-        self.assertIn(f"[after-hr]: {blob_prefix}/docs/release-signing.md\n", out15)
-
-        # 16. Sibling ordered-list items stay separate and 01. starts an ordered list.
-        out16 = run_rewriter(
-            "1. Item with unmatched ` backtick\n"
-            "2. See [sibling](../release-signing.md) and `code`\n"
-            "\n"
-            "Paragraph with unmatched ` backtick\n"
-            "01. See [zero-one](../release-signing.md) and `code`\n"
-        )
-        self.assertIn(
-            f"2. See [sibling]({blob_prefix}/docs/release-signing.md) and `code`\n",
-            out16,
-        )
-        self.assertIn(
-            f"01. See [zero-one]({blob_prefix}/docs/release-signing.md) and `code`\n",
-            out16,
-        )
-
-        # 17. Five spaces after a list marker starts an indented code block (CommonMark 5.2 rule 2).
-        out17 = run_rewriter("-     [literal](../release-signing.md)\n")
-        self.assertEqual(out17, "-     [literal](../release-signing.md)\n")
-
-        # 18. Wrapped reference destination indented four spaces is pinned (CommonMark example 193).
-        out18 = run_rewriter("[guide]:\n    ../release-signing.md\n")
-        self.assertEqual(
-            out18,
-            f"[guide]:\n    {blob_prefix}/docs/release-signing.md\n",
-        )
-
-        # 19. Linked image pins both inner image src (raw) and outer link href (blob).
-        raw_prefix = (
-            f"https://github.com/ferrum-edge/ferrum-contracts/raw/{WORKFLOW_FIXTURE_COMMIT}"
-        )
-        out19 = run_rewriter("[![Diagram](../diagram.png)](../release-signing.md)\n")
-        self.assertEqual(
-            out19,
-            f"[![Diagram]({raw_prefix}/docs/diagram.png)]({blob_prefix}/docs/release-signing.md)\n",
-        )
-
-        # 20. HTML <pre> block preserves literal links and closes at EOF so evidence stays visible.
-        out20 = run_rewriter("<pre>\n[Literal](../release-signing.md)\n")
-        self.assertEqual(out20, "<pre>\n[Literal](../release-signing.md)\n</pre>\n")
-        out20b = run_rewriter("<pre>\n[Literal](../release-signing.md)\n</pre>\n")
-        self.assertEqual(out20b, "<pre>\n[Literal](../release-signing.md)\n</pre>\n")
-
-        # 21. List delimiter switch starts a new list and recognizes reference definitions.
-        out21 = run_rewriter(
-            "1. Notes\n"
-            "2) [guide]: ../release-signing.md\n"
-            "\n"
-            "- First item `\n"
-            "2. [Guide](../release-signing.md) and `code`\n"
-        )
-        self.assertIn(f"2) [guide]: {blob_prefix}/docs/release-signing.md\n", out21)
-        self.assertIn(
-            f"2. [Guide]({blob_prefix}/docs/release-signing.md) and `code`\n",
-            out21,
-        )
-
-        # 22. Brackets inside linked-image titles do not break outer link pinning.
-        out22 = run_rewriter(
-            '[![Diagram](../diagram.png "Figure ] detail")](../release-signing.md)\n'
-        )
-        self.assertEqual(
-            out22,
-            f'[![Diagram]({raw_prefix}/docs/diagram.png "Figure ] detail")]({blob_prefix}/docs/release-signing.md)\n',
-        )
-
-        # 23. Reference definitions with multiline titles are pinned.
-        out23 = run_rewriter(
-            '[guide]: ../release-signing.md "Release\n'
-            'signing guide"\n'
-        )
-        self.assertEqual(
-            out23,
-            f'[guide]: {blob_prefix}/docs/release-signing.md "Release\nsigning guide"\n',
-        )
-
-        # 24. GFM table cells keep unmatched backticks isolated per cell (including 1-column tables).
-        out24 = run_rewriter(
-            "| Col A ` | Col B |\n"
-            "| --- | --- |\n"
-            "| [Row Link](../release-signing.md) | `code` |\n"
-            "\n"
-            "Header `\n"
-            ":---:\n"
-            "[One Col](../release-signing.md) and `code`\n"
-        )
-        self.assertIn(
-            f"| [Row Link]({blob_prefix}/docs/release-signing.md) | `code` |\n",
-            out24,
-        )
-        self.assertIn(
-            f"[One Col]({blob_prefix}/docs/release-signing.md) and `code`\n",
-            out24,
-        )
-
-        # 25. Ref-title lookahead stops at HTML block openers (does not swallow <!--).
-        out25 = run_rewriter(
-            '[x]: ../release-signing.md "unclosed\n'
-            "<!--\n"
-            '[literal](../release-signing.md) "\n'
-        )
-        self.assertIn("<!--\n[literal](../release-signing.md) \"\n-->\n", out25)
-
-        # 26. Wrapped angle-bracket destination (CommonMark example 195) is pinned.
-        out26 = run_rewriter(
-            "[Foo bar]:\n"
-            "<../release-signing.md>\n"
-            "'title'\n"
-        )
-        self.assertEqual(
-            out26,
-            f"[Foo bar]:\n<{blob_prefix}/docs/release-signing.md>\n'title'\n",
-        )
-
-        # 27. Inline link with multiline quoted title (2+ newlines) is pinned.
-        out27 = run_rewriter(
-            '[Guide](../release-signing.md\n'
-            '  "Release\n'
-            '  signing\n'
-            '  guide")\n'
-        )
-        self.assertEqual(
-            out27,
-            f'[Guide]({blob_prefix}/docs/release-signing.md\n  "Release\n  signing\n  guide")\n',
-        )
-
-        # 28. Standalone next-line reference title is preserved verbatim (not rewritten as prose).
-        out28 = run_rewriter(
-            "[guide]: ../release-signing.md\n"
-            '"See [the fixture](../fixtures/README.md)"\n'
-        )
-        self.assertEqual(
-            out28,
-            f'[guide]: {blob_prefix}/docs/release-signing.md\n"See [the fixture](../fixtures/README.md)"\n',
-        )
+        for label, content in refused_cases:
+            with self.subTest(case=label):
+                res = self._run_rewriter(content)
+                self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly passed:\n{res.stdout}")
+                self.assertIn("::error::", res.stderr)
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
-        # Advance origin/main with a revocation commit while keeping the tagged
-        # commit (whose own revoked_signers is empty) checked out as an ancestor.
         self.git("checkout", "-q", "main")
         signer_pub = (WORKFLOW_FIXTURE / "signer.pub").read_text(encoding="utf-8")
         (self.repo / "docs" / "revoked_signers").write_text(signer_pub, encoding="utf-8")
@@ -814,7 +515,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 for script in (self.verify_script, self.publish_verify_script):
                     res = self.run_verify(script=script)
                     self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
-                    self.assertIn("missing, a symlink, or differs from tag commit", res.stdout + res.stderr)
+                    self.assertIn(
+                        "missing, a symlink, or differs from tag commit",
+                        res.stdout + res.stderr,
+                    )
                 if record.exists() or record.is_symlink():
                     record.unlink()
                 record.write_bytes(original)
@@ -1020,20 +724,9 @@ class ReleasePublishStepTests(unittest.TestCase):
             )
             .replace("\n", "\r\n")
         )
-        tricky_prefix_body = (
-            self.evidence_block
-            + "\n---\n\n"
-            + "Syntax example:\n\n"
-            "    <!-- indented comment marker\n\n"
-            "Multiline `code\n<!-- span` here.\n\n"
-            "- item with unclosed list fence\n"
-            "  ```text\n"
-            "  sample output\n"
-        )
         for label, expected_notes, existing_body in (
             ("standard", self.verified_body, self.verified_body),
             ("different_run_and_crlf", self.verified_body, different_run_body),
-            ("tricky_markdown_prefix", tricky_prefix_body, tricky_prefix_body),
         ):
             with self.subTest(case=label):
                 self.notes_file.write_text(expected_notes, encoding="utf-8")
@@ -1052,75 +745,22 @@ class ReleasePublishStepTests(unittest.TestCase):
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
                 self.assertIn("already exists with verified evidence", res.stdout)
                 log = self.log_file.read_text(encoding="utf-8")
-                self.assertIn(f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}", log)
+                self.assertIn(
+                    f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}",
+                    log,
+                )
                 self.assertNotIn("release create", log)
 
     def test_fails_when_existing_release_lacks_or_mismatches_evidence(self) -> None:
         unrelated_sig = self.verified_body.replace(
-            "SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg",
+            "SHA256:7ovn8OQSR+xtNx+cgIaWriACKPFtIzuZck6vsgyUxSg",
             "SHA256:UNRELATEDFINGERPRINT00000000000000000000000",
         )
         sig_extra_char = self.verified_body.replace(
             WORKFLOW_FIXTURE_SIG_LINE,
             WORKFLOW_FIXTURE_SIG_LINE + "A",
         )
-        outside_section = (
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n\n"
-            "## Release verification evidence\n\n"
-            "Empty evidence section.\n"
-        )
-        fenced_example = (
-            "```markdown\n"
-            "## Release verification evidence\n\n"
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"{WORKFLOW_FIXTURE_SIG_LINE}\n"
-            "```\n"
-        )
-        under_tab_heading = (
-            "## Release verification evidence\n\n"
-            "##\tSubsequent section\n\n"
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
-        )
-        sha_in_fence_only = (
-            "## Release verification evidence\n\n"
-            "```text\n"
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"{WORKFLOW_FIXTURE_SIG_LINE}\n"
-            "```\n"
-        )
-        html_commented_evidence = (
-            "# Release\n\n"
-            "<!--\n"
-            "## Release verification evidence\n\n"
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
-            "-->\n"
-        )
-        html_commented_fields = (
-            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
-            "## Release verification evidence\n\n"
-            "<!--\n"
-            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
-            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            "-->\n"
-            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
-        )
-        fake_heading_after_comment = self.verified_body.replace(
-            "## Release verification evidence",
-            "<!-- comment\n--> ## Release verification evidence",
-        )
-        evidence_under_setext = self.verified_body.replace(
-            "## Release verification evidence",
-            "## Release verification evidence\n\nDifferent section\n-----------------",
-        )
-        tampered_record_prefix = self.evidence_block + "\n---\n\n# Tampered release record\n"
+        tampered_record = self.evidence_block + "\n---\n\n# Tampered release record\n"
         literal_sha_placeholder = self.verified_body.replace(
             f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
             "- Trust-policy commit (`docs/allowed_signers`): <sha>",
@@ -1133,23 +773,20 @@ class ReleasePublishStepTests(unittest.TestCase):
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n",
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\u2028",
         )
+        fake_heading_after_comment = self.verified_body.replace(
+            "## Release verification evidence",
+            "<!-- comment\n--> ## Release verification evidence",
+        )
         cases = (
             ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
             ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
             ("wrong_signer_fingerprint", unrelated_sig, WORKFLOW_FIXTURE_TAG, False),
             ("sig_extra_char", sig_extra_char, WORKFLOW_FIXTURE_TAG, False),
-            ("evidence_outside_section", outside_section, WORKFLOW_FIXTURE_TAG, False),
-            ("fenced_example", fenced_example, WORKFLOW_FIXTURE_TAG, False),
-            ("under_tab_heading", under_tab_heading, WORKFLOW_FIXTURE_TAG, False),
-            ("sha_in_fence_only", sha_in_fence_only, WORKFLOW_FIXTURE_TAG, False),
-            ("html_commented_evidence", html_commented_evidence, WORKFLOW_FIXTURE_TAG, False),
-            ("html_commented_fields", html_commented_fields, WORKFLOW_FIXTURE_TAG, False),
-            ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False),
-            ("evidence_under_setext", evidence_under_setext, WORKFLOW_FIXTURE_TAG, False),
-            ("tampered_record_prefix", tampered_record_prefix, WORKFLOW_FIXTURE_TAG, False),
+            ("tampered_record", tampered_record, WORKFLOW_FIXTURE_TAG, False),
             ("literal_sha_placeholder", literal_sha_placeholder, WORKFLOW_FIXTURE_TAG, False),
             ("literal_run_placeholder", literal_run_placeholder, WORKFLOW_FIXTURE_TAG, False),
             ("unicode_line_sep", unicode_line_sep, WORKFLOW_FIXTURE_TAG, False),
+            ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
@@ -1205,21 +842,13 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
-        tricky_prefix_body = (
-            self.evidence_block
-            + "\n---\n\n"
-            + "    <!-- indented comment marker\n\n"
-            "- item\n"
-            "  ```text\n"
-            "  unclosed list fence\n"
-        )
-        different_run_body = tricky_prefix_body.replace("/actions/runs/12345", "/actions/runs/77777")
-        for label, expected_notes, existing_body in (
-            ("standard", self.verified_body, self.verified_body),
-            ("tricky_prefix_different_run", tricky_prefix_body, different_run_body),
+        different_run_body = self.verified_body.replace("/actions/runs/12345", "/actions/runs/77777")
+        for label, existing_body in (
+            ("standard", self.verified_body),
+            ("different_run", different_run_body),
         ):
             with self.subTest(case=label):
-                self.notes_file.write_text(expected_notes, encoding="utf-8")
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
                 state_file = self.root / f"api_calls_ok_{label}"
                 payload = self._write_release_json(existing_body)
                 self._install_fake_gh(

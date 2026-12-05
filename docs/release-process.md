@@ -240,8 +240,11 @@ signed `contracts-edge-*` tag automatically triggers
    (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
    `python -I ci/validate.py --fetch-openapi`).
 3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md`
-   (rewriting repository-relative Markdown links to commit-pinned URLs) with
-   the post-tag `Release verification evidence` section prepended (release URL,
+   (rewriting single-line repository-relative `[label](target)` links to
+   commit-pinned URLs and failing closed on unsupported Markdown such as raw
+   HTML, blockquotes, indented code blocks, reference-style links, images,
+   tables, or unclosed fences/code spans) with the post-tag
+   `Release verification evidence` section prepended (release URL,
    tag object SHA, target commit SHA, trust-policy and revocation-policy
    commits, `git verify-tag` output and exit status `0`, and workflow run URL),
    requiring no manual `gh release create` step. If a release for the tag
