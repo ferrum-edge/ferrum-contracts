@@ -677,6 +677,56 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             f"[![Diagram]({raw_prefix}/docs/diagram.png)]({blob_prefix}/docs/release-signing.md)\n",
         )
 
+        # 20. HTML <pre> block preserves literal links and closes at EOF so evidence stays visible.
+        out20 = run_rewriter("<pre>\n[Literal](../release-signing.md)\n")
+        self.assertEqual(out20, "<pre>\n[Literal](../release-signing.md)\n</pre>\n")
+        out20b = run_rewriter("<pre>\n[Literal](../release-signing.md)\n</pre>\n")
+        self.assertEqual(out20b, "<pre>\n[Literal](../release-signing.md)\n</pre>\n")
+
+        # 21. List delimiter switch starts a new list and recognizes reference definitions.
+        out21 = run_rewriter(
+            "1. Notes\n"
+            "2) [guide]: ../release-signing.md\n"
+            "\n"
+            "- First item `\n"
+            "2. [Guide](../release-signing.md) and `code`\n"
+        )
+        self.assertIn(f"2) [guide]: {blob_prefix}/docs/release-signing.md\n", out21)
+        self.assertIn(
+            f"2. [Guide]({blob_prefix}/docs/release-signing.md) and `code`\n",
+            out21,
+        )
+
+        # 22. Brackets inside linked-image titles do not break outer link pinning.
+        out22 = run_rewriter(
+            '[![Diagram](../diagram.png "Figure ] detail")](../release-signing.md)\n'
+        )
+        self.assertEqual(
+            out22,
+            f'[![Diagram]({raw_prefix}/docs/diagram.png "Figure ] detail")]({blob_prefix}/docs/release-signing.md)\n',
+        )
+
+        # 23. Reference definitions with multiline titles are pinned.
+        out23 = run_rewriter(
+            '[guide]: ../release-signing.md "Release\n'
+            'signing guide"\n'
+        )
+        self.assertEqual(
+            out23,
+            f'[guide]: {blob_prefix}/docs/release-signing.md "Release\nsigning guide"\n',
+        )
+
+        # 24. GFM table cells keep unmatched backticks isolated per cell.
+        out24 = run_rewriter(
+            "| Col A ` | Col B |\n"
+            "| --- | --- |\n"
+            "| [Row Link](../release-signing.md) | `code` |\n"
+        )
+        self.assertIn(
+            f"| [Row Link]({blob_prefix}/docs/release-signing.md) | `code` |\n",
+            out24,
+        )
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.

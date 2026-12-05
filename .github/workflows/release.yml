@@ -322,8 +322,29 @@ jobs:
           )
           LIST_MARKER_RE = re.compile(r"^(?:([-+*])|([0-9]{1,9})([.)]))(?:([ \t]+)|$)")
           QUOTE_MARKER_RE = re.compile(r"^>[ ]?")
-          REF_TITLE_TAIL_RE = re.compile(
-              r'^(?:[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\'|\((?:\\.|[^()\\\r\n])*\)))?[ \t]*$'
+          HTML_TYPE1_START_RE = re.compile(
+              r"^<(pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE
+          )
+          HTML_TYPE1_END_RE = re.compile(
+              r"</(?:pre|script|style|textarea)>", re.IGNORECASE
+          )
+          HTML_TYPE4_START_RE = re.compile(r"^<![A-Za-z]")
+          HTML_TYPE6_START_RE = re.compile(
+              r"^</?(?:address|article|aside|base|basefont|blockquote|body|caption|"
+              r"center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|"
+              r"figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|"
+              r"head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|"
+              r"noframes|ol|optgroup|option|p|param|search|section|summary|table|"
+              r"tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)",
+              re.IGNORECASE,
+          )
+          HTML_TYPE7_START_RE = re.compile(
+              r"^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*"
+              r"(?:[ \t]*=[ \t]*(?:[^ \t\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*[ \t]*/?>|"
+              r"</[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$"
+          )
+          TABLE_DELIM_RE = re.compile(
+              r"^[ \t]*\|?[ \t]*:?-{1,}:?[ \t]*(?:\|[ \t]*:?-{1,}:?[ \t]*)*\|?[ \t]*$"
           )
           REF_DEF_RE = re.compile(
               r"^(\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
@@ -332,6 +353,28 @@ jobs:
           REF_DEF_CONT_RE = re.compile(
               r"^([ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
+
+
+          def match_html_block_start(
+              inner: str, *, in_paragraph: bool
+          ) -> tuple[int, re.Pattern[str] | None, str] | None:
+              """Return (html_type, end_regex_or_None_for_blank, eof_closer) per CommonMark 4.6."""
+              m1 = HTML_TYPE1_START_RE.match(inner)
+              if m1:
+                  return (1, HTML_TYPE1_END_RE, f"</{m1.group(1).lower()}>")
+              if inner.startswith("<!--"):
+                  return (2, re.compile(r"-->"), "-->")
+              if inner.startswith("<?"):
+                  return (3, re.compile(r"\?>"), "?>")
+              if HTML_TYPE4_START_RE.match(inner):
+                  return (4, re.compile(r">"), ">")
+              if inner.startswith("<![CDATA["):
+                  return (5, re.compile(r"]]>"), "]]>")
+              if HTML_TYPE6_START_RE.match(inner):
+                  return (6, None, "")
+              if not in_paragraph and HTML_TYPE7_START_RE.match(inner):
+                  return (7, None, "")
+              return None
 
 
           def leading_columns(line: str, start_col: int = 0) -> tuple[int, int]:
@@ -410,12 +453,12 @@ jobs:
               cur_col: int,
               *,
               interrupting_paragraph: bool,
-              sibling_list_delim: str | None = None,
+              at_open_list_level: bool = False,
           ) -> tuple[list[tuple[str, int, str]], int, str]:
               """Consume any new nested quote/list markers starting a block."""
               added: list[tuple[str, int, str]] = []
               in_para = interrupting_paragraph
-              sib_delim = sibling_list_delim
+              open_list = at_open_list_level
               while True:
                   sp, idx = leading_columns(rest, cur_col)
                   if sp > 3:
@@ -429,7 +472,7 @@ jobs:
                       cur_col = cur_col + sp + len(qm.group(0))
                       rest = after_sp[len(qm.group(0)) :]
                       in_para = False
-                      sib_delim = None
+                      open_list = False
                       continue
                   lm = LIST_MARKER_RE.match(after_sp)
                   if lm:
@@ -438,8 +481,7 @@ jobs:
                       ws_part = lm.group(4) or ""
                       marker_tok = lm.group(1) or (ord_digits + lm.group(3))
                       after_marker = after_sp[len(lm.group(0)) :]
-                      is_sibling = sib_delim is not None and delim == sib_delim
-                      if in_para and not is_sibling:
+                      if in_para and not open_list:
                           # CommonMark 5.2: empty list items and new ordered lists
                           # whose start number != 1 cannot interrupt a paragraph.
                           if after_marker.strip() == "":
@@ -465,7 +507,7 @@ jobs:
                       added.append(("list", sp + marker_w, delim))
                       cur_col = cur_col + sp + marker_w
                       in_para = False
-                      sib_delim = None
+                      open_list = False
                       continue
                   break
               return added, cur_col, rest
@@ -524,6 +566,70 @@ jobs:
               return pos + ticks
 
 
+          def skip_inline_parens(text: str, open_pos: int) -> int:
+              """Skip an inline link/image (...) destination and optional title."""
+              n = len(text)
+              if open_pos >= n or text[open_pos] != "(":
+                  return -1
+              k = open_pos + 1
+              while k < n and text[k] in " \t":
+                  k += 1
+              if k < n and text[k] in "\r\n":
+                  k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
+                  while k < n and text[k] in " \t":
+                      k += 1
+              if k < n and text[k] == "<":
+                  end_t = text.find(">", k + 1)
+                  if end_t == -1 or "\n" in text[k : end_t + 1]:
+                      return -1
+                  k = end_t + 1
+              else:
+                  p_depth = 0
+                  while k < n:
+                      c = text[k]
+                      if c == "\\" and k + 1 < n:
+                          k += 2
+                          continue
+                      if c in " \t\r\n":
+                          break
+                      if c == "(":
+                          p_depth += 1
+                      elif c == ")":
+                          if p_depth == 0:
+                              return k + 1
+                          p_depth -= 1
+                      k += 1
+              while k < n and text[k] in " \t":
+                  k += 1
+              if k < n and text[k] in "\r\n":
+                  k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
+                  while k < n and text[k] in " \t":
+                      k += 1
+              if k < n and text[k] in ('"', "'", "("):
+                  opener = text[k]
+                  closer = ")" if opener == "(" else opener
+                  k += 1
+                  while k < n and text[k] != closer:
+                      if text[k] == "\\" and k + 1 < n:
+                          k += 2
+                          continue
+                      if opener == "(" and text[k] == "(":
+                          return -1
+                      k += 1
+                  if k >= n or text[k] != closer:
+                      return -1
+                  k += 1
+                  while k < n and text[k] in " \t":
+                      k += 1
+                  if k < n and text[k] in "\r\n":
+                      k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
+                      while k < n and text[k] in " \t":
+                          k += 1
+              if k < n and text[k] == ")":
+                  return k + 1
+              return -1
+
+
           def rewrite_inline_links(chunk: str) -> str:
               out: list[str] = []
               i = 0
@@ -551,8 +657,16 @@ jobs:
                               continue
                           if chunk[j] == "[":
                               depth += 1
-                          elif chunk[j] == "]":
+                              j += 1
+                              continue
+                          if chunk[j] == "]":
                               depth -= 1
+                              j += 1
+                              if depth > 0 and j < n and chunk[j] == "(":
+                                  inner_end = skip_inline_parens(chunk, j)
+                                  if inner_end != -1:
+                                      j = inner_end
+                              continue
                           j += 1
                       if depth == 0 and j < n and chunk[j] == "(":
                           k = j + 1
@@ -644,86 +758,226 @@ jobs:
           fence_len = 0
           fence_containers: list[tuple[str, int, str]] = []
           in_paragraph = False
-          in_html_comment = False
-          comment_containers: list[tuple[str, int, str]] = []
+          html_block_type = 0
+          html_end_re: re.Pattern[str] | None = None
+          html_eof_closer = ""
+          html_containers: list[tuple[str, int, str]] = []
 
 
-          def flush_plain() -> None:
-              if not plain_buf:
-                  return
-              joined = "".join(content for _, content in plain_buf)
+          def split_table_cells(row: str) -> list[str]:
+              """Split a GFM table row into segments separated by unescaped `|`."""
+              parts: list[str] = []
+              cur: list[str] = []
+              i = 0
+              n = len(row)
+              while i < n:
+                  ch = row[i]
+                  if ch == "\\" and i + 1 < n:
+                      cur.append(row[i : i + 2])
+                      i += 2
+                      continue
+                  if ch == "|":
+                      parts.append("".join(cur))
+                      parts.append("|")
+                      cur = []
+                      i += 1
+                      continue
+                  cur.append(ch)
+                  i += 1
+              parts.append("".join(cur))
+              return parts
+
+
+          def count_table_cells(row: str) -> int:
+              s = row.strip()
+              if s.startswith("|"):
+                  s = s[1:]
+              if s.endswith("|") and not s.endswith("\\|"):
+                  s = s[:-1]
+              return sum(1 for seg in split_table_cells(s) if seg != "|")
+
+
+          def rewrite_plain_segment(segment: list[tuple[str, str]]) -> list[str]:
+              if not segment:
+                  return []
+              joined = "".join(content for _, content in segment)
               rewritten = rewrite_inline_links(joined)
               parts = rewritten.split("\n")
               if rewritten.endswith("\n"):
                   new_lines = [p + "\n" for p in parts[:-1]]
               else:
                   new_lines = [p + "\n" for p in parts[:-1]] + [parts[-1]]
-              if len(new_lines) == len(plain_buf):
-                  result.extend(
+              if len(new_lines) == len(segment):
+                  return [
                       prefix + new_content
-                      for (prefix, _), new_content in zip(plain_buf, new_lines)
-                  )
-              else:
-                  result.append(
-                      rewrite_inline_links("".join(p + c for p, c in plain_buf))
-                  )
+                      for (prefix, _), new_content in zip(segment, new_lines)
+                  ]
+              return [rewrite_inline_links("".join(p + c for p, c in segment))]
+
+
+          def flush_plain() -> None:
+              if not plain_buf:
+                  return
+              # Detect GFM tables so inline code spans cannot bleed across table cells/rows.
+              idx = 0
+              total = len(plain_buf)
+              normal_seg: list[tuple[str, str]] = []
+              while idx < total:
+                  if idx + 1 < total:
+                      hdr_content = plain_buf[idx][1].rstrip("\r\n")
+                      delim_content = plain_buf[idx + 1][1].rstrip("\r\n")
+                      if (
+                          "|" in hdr_content
+                          and TABLE_DELIM_RE.match(delim_content)
+                          and count_table_cells(hdr_content) == count_table_cells(delim_content)
+                      ):
+                          result.extend(rewrite_plain_segment(normal_seg))
+                          normal_seg = []
+                          # Rewrite header row cell-by-cell, keep delimiter row, rewrite body rows.
+                          for row_prefix, row_content in (plain_buf[idx],):
+                              row_stripped = row_content.rstrip("\r\n")
+                              row_ending = row_content[len(row_stripped) :]
+                              rebuilt = "".join(
+                                  seg if seg == "|" else rewrite_inline_links(seg)
+                                  for seg in split_table_cells(row_stripped)
+                              )
+                              result.append(row_prefix + rebuilt + row_ending)
+                          result.append(plain_buf[idx + 1][0] + plain_buf[idx + 1][1])
+                          idx += 2
+                          while idx < total:
+                              row_prefix, row_content = plain_buf[idx]
+                              row_stripped = row_content.rstrip("\r\n")
+                              if row_stripped.strip() == "":
+                                  break
+                              row_ending = row_content[len(row_stripped) :]
+                              rebuilt = "".join(
+                                  seg if seg == "|" else rewrite_inline_links(seg)
+                                  for seg in split_table_cells(row_stripped)
+                              )
+                              result.append(row_prefix + rebuilt + row_ending)
+                              idx += 1
+                          continue
+                  normal_seg.append(plain_buf[idx])
+                  idx += 1
+              result.extend(rewrite_plain_segment(normal_seg))
               plain_buf.clear()
 
 
-          def rewrite_ref_def_in_line(
-              line: str, prefix_len: int, content: str
-          ) -> str | None:
-              ending = line[len(line.rstrip("\r\n")) :]
-              m = REF_DEF_RE.match(content)
-              if not m:
-                  return None
-              suffix = m.group(3) or ""
-              if suffix and not REF_TITLE_TAIL_RE.match(suffix):
-                  return None
-              prefix = line[:prefix_len] + m.group(1)
-              target = m.group(2)
-              return prefix + rewrite_target(target) + suffix + ending
-
-
-          def try_rewrite_wrapped_ref_def(
-              line: str,
-              next_line: str,
+          def try_rewrite_ref_def(
+              start_idx: int,
+              first_prefix_len: int,
+              first_inner: str,
               active_containers: list[tuple[str, int, str]],
-          ) -> list[str] | None:
-              next_stripped = next_line.rstrip("\r\n")
-              next_ending = next_line[len(next_stripped) :]
-              n_matched, n_col, n_rest = match_containers(next_stripped, active_containers)
-              if n_matched != len(active_containers) or n_rest.strip() == "":
-                  return None
-              n_sp, n_idx = leading_columns(n_rest, n_col)
-              n_inner = n_rest[n_idx:]
-              if n_sp <= 3:
-                  fm = FENCE_RE.match(n_inner)
-                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+          ) -> tuple[list[str], int] | None:
+              """Match and rewrite a single-line or multiline CommonMark 4.7 ref definition."""
+              first_line = lines[start_idx]
+              first_stripped = first_line.rstrip("\r\n")
+              first_ending = first_line[len(first_stripped) :]
+
+              m = REF_DEF_RE.match(first_inner)
+              if m:
+                  dest_idx = start_idx
+                  out_lines: list[str] = []
+                  dest_prefix = first_line[:first_prefix_len] + m.group(1)
+                  target = m.group(2)
+                  tail = m.group(3) or ""
+                  dest_ending = first_ending
+              elif REF_DEF_LABEL_RE.match(first_inner) and start_idx + 1 < n_lines:
+                  next_line = lines[start_idx + 1]
+                  next_stripped = next_line.rstrip("\r\n")
+                  next_ending = next_line[len(next_stripped) :]
+                  n_matched, n_col, n_rest = match_containers(
+                      next_stripped, active_containers
+                  )
+                  if n_matched != len(active_containers) or n_rest.strip() == "":
                       return None
-                  if (
-                      ATX_HEADING_RE.match(n_inner)
-                      or THEMATIC_BREAK_RE.match(n_inner)
-                      or QUOTE_MARKER_RE.match(n_inner)
-                      or LIST_MARKER_RE.match(n_inner)
-                      or n_inner.startswith("<!--")
-                  ):
+                  n_sp, n_idx = leading_columns(n_rest, n_col)
+                  n_inner = n_rest[n_idx:]
+                  if n_sp <= 3:
+                      fm = FENCE_RE.match(n_inner)
+                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                          return None
+                      if (
+                          ATX_HEADING_RE.match(n_inner)
+                          or THEMATIC_BREAK_RE.match(n_inner)
+                          or QUOTE_MARKER_RE.match(n_inner)
+                          or LIST_MARKER_RE.match(n_inner)
+                          or match_html_block_start(n_inner, in_paragraph=False) is not None
+                      ):
+                          return None
+                  cm = REF_DEF_CONT_RE.match(n_rest)
+                  if not cm:
                       return None
-              cm = REF_DEF_CONT_RE.match(n_rest)
-              if not cm:
+                  dest_idx = start_idx + 1
+                  out_lines = [first_line]
+                  n_prefix_len = len(next_stripped) - len(n_rest)
+                  dest_prefix = next_line[:n_prefix_len] + cm.group(1)
+                  target = cm.group(2)
+                  tail = cm.group(3) or ""
+                  dest_ending = next_ending
+              else:
                   return None
-              suffix = cm.group(3) or ""
-              if suffix and not REF_TITLE_TAIL_RE.match(suffix):
-                  return None
-              n_prefix_len = len(next_stripped) - len(n_rest)
-              return [
-                  line,
-                  next_line[:n_prefix_len]
-                  + cm.group(1)
-                  + rewrite_target(cm.group(2))
-                  + suffix
-                  + next_ending,
-              ]
+
+              # Validate optional title (single-line or multiline without blank lines).
+              end_idx = dest_idx
+              extra_title_lines: list[str] = []
+              tail_stripped = tail.lstrip(" \t")
+              if tail_stripped:
+                  opener = tail_stripped[0]
+                  if opener not in ('"', "'", "("):
+                      return None
+                  closer = ")" if opener == "(" else opener
+                  scan_pos = 1
+                  closed = False
+                  while scan_pos < len(tail_stripped):
+                      c = tail_stripped[scan_pos]
+                      if c == "\\" and scan_pos + 1 < len(tail_stripped):
+                          scan_pos += 2
+                          continue
+                      if opener == "(" and c == "(":
+                          return None
+                      if c == closer:
+                          if tail_stripped[scan_pos + 1 :].strip(" \t") != "":
+                              return None
+                          closed = True
+                          break
+                      scan_pos += 1
+                  if not closed:
+                      # Continue scanning multiline title across subsequent lines.
+                      cur_idx = dest_idx + 1
+                      while cur_idx < n_lines:
+                          t_line = lines[cur_idx]
+                          t_stripped = t_line.rstrip("\r\n")
+                          t_matched, _, t_rest = match_containers(
+                              t_stripped, active_containers
+                          )
+                          if t_matched != len(active_containers) or t_rest.strip() == "":
+                              return None
+                          extra_title_lines.append(t_line)
+                          pos = 0
+                          while pos < len(t_rest):
+                              c = t_rest[pos]
+                              if c == "\\" and pos + 1 < len(t_rest):
+                                  pos += 2
+                                  continue
+                              if opener == "(" and c == "(":
+                                  return None
+                              if c == closer:
+                                  if t_rest[pos + 1 :].strip(" \t") != "":
+                                      return None
+                                  closed = True
+                                  end_idx = cur_idx
+                                  break
+                              pos += 1
+                          if closed:
+                              break
+                          cur_idx += 1
+                      if not closed:
+                          return None
+
+              out_lines.append(dest_prefix + rewrite_target(target) + tail + dest_ending)
+              out_lines.extend(extra_title_lines)
+              return out_lines, end_idx + 1
 
 
           i_line = 0
@@ -758,17 +1012,29 @@ jobs:
                       i_line += 1
                       continue
 
-              if in_html_comment:
-                  matched, _, c_rest = match_containers(stripped, comment_containers)
-                  if matched < len(comment_containers):
-                      in_html_comment = False
-                      comment_containers = []
+              if html_block_type:
+                  matched, _, h_rest = match_containers(stripped, html_containers)
+                  if matched < len(html_containers):
+                      html_block_type = 0
+                      html_end_re = None
+                      html_eof_closer = ""
+                      html_containers = []
                       containers = containers[:matched]
+                  elif html_end_re is None and h_rest.strip() == "":
+                      html_block_type = 0
+                      html_eof_closer = ""
+                      html_containers = []
+                      result.append(line)
+                      in_paragraph = False
+                      i_line += 1
+                      continue
                   else:
                       result.append(line)
-                      if "-->" in c_rest:
-                          in_html_comment = False
-                          comment_containers = []
+                      if html_end_re is not None and html_end_re.search(h_rest):
+                          html_block_type = 0
+                          html_end_re = None
+                          html_eof_closer = ""
+                          html_containers = []
                       i_line += 1
                       continue
 
@@ -823,16 +1089,14 @@ jobs:
                   continue
 
               # Probe container-closing / block-interrupting constructs on matched prefix.
-              sibling_delim = (
-                  containers[matched][2]
-                  if matched < len(containers) and containers[matched][0] == "list"
-                  else None
+              at_open_list = (
+                  matched < len(containers) and containers[matched][0] == "list"
               )
               added, after_col, after_rest = parse_new_containers(
                   rest,
                   cur_col,
                   interrupting_paragraph=in_paragraph,
-                  sibling_list_delim=sibling_delim,
+                  at_open_list_level=at_open_list,
               )
               if added:
                   flush_plain()
@@ -851,12 +1115,16 @@ jobs:
                       in_paragraph = False
                       i_line += 1
                       continue
-                  if inner.startswith("<!--"):
+                  html_hit = match_html_block_start(inner, in_paragraph=False)
+                  if html_hit is not None:
+                      h_type, h_end, h_eof = html_hit
                       result.append(line)
                       in_paragraph = False
-                      if "-->" not in inner[4:]:
-                          in_html_comment = True
-                          comment_containers = list(containers)
+                      if h_end is None or not h_end.search(inner):
+                          html_block_type = h_type
+                          html_end_re = h_end
+                          html_eof_closer = h_eof
+                          html_containers = list(containers)
                       i_line += 1
                       continue
                   fm = FENCE_RE.match(inner)
@@ -876,21 +1144,13 @@ jobs:
                       in_paragraph = False
                       i_line += 1
                       continue
-                  rewritten_ref = rewrite_ref_def_in_line(line, prefix_len, inner)
-                  if rewritten_ref is not None:
-                      result.append(rewritten_ref)
+                  ref_hit = try_rewrite_ref_def(i_line, prefix_len, inner, containers)
+                  if ref_hit is not None:
+                      ref_lines, next_idx = ref_hit
+                      result.extend(ref_lines)
                       in_paragraph = False
-                      i_line += 1
+                      i_line = next_idx
                       continue
-                  if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
-                      wrapped_ref = try_rewrite_wrapped_ref_def(
-                          line, lines[i_line + 1], containers
-                      )
-                      if wrapped_ref is not None:
-                          result.extend(wrapped_ref)
-                          in_paragraph = False
-                          i_line += 2
-                          continue
                   plain_buf.append(
                       (line[:after_prefix_len], line[after_prefix_len:])
                   )
@@ -902,15 +1162,19 @@ jobs:
               inner = inner_probe
               prefix_len = len(stripped) - len(inner)
               if sp <= 3:
-                  # HTML comment block (CommonMark type 2).
-                  if inner.startswith("<!--"):
+                  # HTML blocks (CommonMark 4.6 types 1-7).
+                  html_hit = match_html_block_start(inner, in_paragraph=in_paragraph)
+                  if html_hit is not None:
+                      h_type, h_end, h_eof = html_hit
                       flush_plain()
                       containers = probe_containers
                       in_paragraph = False
                       result.append(line)
-                      if "-->" not in inner[4:]:
-                          in_html_comment = True
-                          comment_containers = list(containers)
+                      if h_end is None or not h_end.search(inner):
+                          html_block_type = h_type
+                          html_end_re = h_end
+                          html_eof_closer = h_eof
+                          html_containers = list(containers)
                       i_line += 1
                       continue
 
@@ -941,19 +1205,14 @@ jobs:
 
                   # Link reference definitions only occur outside an open paragraph.
                   if not in_paragraph:
-                      rewritten_ref = rewrite_ref_def_in_line(line, prefix_len, inner)
-                      if rewritten_ref is not None:
-                          result.append(rewritten_ref)
-                          i_line += 1
+                      ref_hit = try_rewrite_ref_def(
+                          i_line, prefix_len, inner, probe_containers
+                      )
+                      if ref_hit is not None:
+                          ref_lines, next_idx = ref_hit
+                          result.extend(ref_lines)
+                          i_line = next_idx
                           continue
-                      if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
-                          wrapped_ref = try_rewrite_wrapped_ref_def(
-                              line, lines[i_line + 1], probe_containers
-                          )
-                          if wrapped_ref is not None:
-                              result.extend(wrapped_ref)
-                              i_line += 2
-                              continue
 
               plain_buf.append(
                   (line[:container_prefix_len], line[container_prefix_len:])
@@ -967,8 +1226,8 @@ jobs:
               rendered += "\n"
           if fence_char and not fence_containers:
               rendered += (fence_char * fence_len) + "\n"
-          if in_html_comment and not comment_containers:
-              rendered += "-->\n"
+          if html_block_type and html_eof_closer and not html_containers:
+              rendered += html_eof_closer + "\n"
           sys.stdout.write(rendered)
           PY
             printf '\n## Release verification evidence\n\n'
