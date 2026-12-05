@@ -163,6 +163,63 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/contracts-venv/bin/python" -I -m unittest discover -s ci -p 'test_*.py' -v
 
+      - name: Verify tag version matches vocabularies
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          : "${TAG_NAME:?Missing TAG_NAME}"
+          python3 -I - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          m = re.fullmatch(
+              r"contracts-edge-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-r(?:[2-9]|[1-9][0-9]+))?",
+              tag,
+          )
+          if not m:
+              sys.stderr.write(
+                  f"Tag {tag!r} does not match expected contracts-edge-X.Y.Z[-rN] format.\n"
+              )
+              sys.exit(1)
+          expected = f"v{m.group(1)}"
+
+          vocab_dir = Path("vocabularies")
+          files = sorted(vocab_dir.glob("*.json"))
+          if not files:
+              sys.stderr.write("No vocabulary files found in vocabularies/.\n")
+              sys.exit(1)
+
+          errors = []
+          for path in files:
+              if path.is_symlink() or not path.is_file():
+                  errors.append(f"{path}: not a regular file")
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              if not isinstance(data, dict):
+                  errors.append(f"{path}: JSON root is not an object")
+                  continue
+              actual = data.get("edge_release")
+              if actual != expected:
+                  errors.append(f"{path}: edge_release={actual!r} (expected {expected!r})")
+
+          if errors:
+              sys.stderr.write(
+                  f"Tag {tag!r} base version {expected!r} disagrees with vocabulary pins:\n"
+                  + "\n".join(f"  - {e}" for e in errors)
+                  + "\n"
+              )
+              sys.exit(1)
+          print(
+              f"Verified all {len(files)} vocabularies match edge_release={expected!r} for tag {tag!r}."
+          )
+          PY
+
       - name: Validate
         shell: bash
         run: |
@@ -481,6 +538,8 @@ jobs:
 
           with open(source_path, encoding="utf-8", newline="") as handle:
               raw_text = handle.read()
+          if raw_text.startswith("\ufeff"):
+              fail(1, "UTF-8 BOM is not supported in release records")
           if "\r" in raw_text.replace("\r\n", "\n"):
               fail(1, "bare CR line endings are not supported")
           raw_lines = raw_text.replace("\r\n", "\n").split("\n")

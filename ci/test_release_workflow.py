@@ -221,6 +221,11 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         all_verify_runs = "\n".join(s.get("run", "") for s in verify_steps)
         self.assertIn("-I -m unittest discover -s ci -p 'test_*.py' -v", all_verify_runs)
         self.assertIn("-I ci/validate.py --fetch-openapi", all_verify_runs)
+        vocab_step = _find_step(
+            self.release["jobs"]["verify-and-validate"],
+            "Verify tag version matches vocabularies",
+        )
+        self.assertEqual(vocab_step["env"].get("TAG_NAME"), "${{ github.ref_name }}")
 
         create_step = _find_step(
             self.release["jobs"]["publish-release"], "Create GitHub Release"
@@ -438,11 +443,69 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertIn("`quote `` [also-ignored](../release-signing.md)`", notes)
         self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
 
+    def _assert_rewritten_markdown_has_no_relative_links(
+        self, text: str, label: str
+    ) -> None:
+        fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
+        close_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
+        scheme_re = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+        fence_char = ""
+        fence_len = 0
+        for line in text.split("\n"):
+            if fence_char:
+                cfm = close_fence_re.match(line)
+                if (
+                    cfm
+                    and cfm.group(1)[0] == fence_char
+                    and len(cfm.group(1)) >= fence_len
+                ):
+                    fence_char = ""
+                    fence_len = 0
+                continue
+            fm = fence_re.match(line)
+            if fm:
+                fence_char = fm.group(1)[0]
+                fence_len = len(fm.group(1))
+                continue
+            # Strip ASCII-punctuation escapes and balanced inline code spans before inspecting links.
+            plain: list[str] = []
+            i = 0
+            while i < len(line):
+                if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
+                    i += 2
+                    continue
+                if line[i] == "`":
+                    ticks = 0
+                    while i + ticks < len(line) and line[i + ticks] == "`":
+                        ticks += 1
+                    j = i + ticks
+                    closed = False
+                    while j < len(line):
+                        if line[j] == "`":
+                            run = 0
+                            while j + run < len(line) and line[j + run] == "`":
+                                run += 1
+                            if run == ticks:
+                                i = j + run
+                                closed = True
+                                break
+                            j += run
+                        else:
+                            j += 1
+                    if not closed:
+                        self.fail(f"Unclosed backtick in rewritten record {label}: {line!r}")
+                    continue
+                plain.append(line[i])
+                i += 1
+            for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
+                self.assertTrue(
+                    target.startswith(("#", "//")) or bool(scheme_re.match(target)),
+                    f"Relative link remained in {label}: {target}",
+                )
+
     def test_all_committed_release_records_pass_rewriter(self) -> None:
         records = sorted((ROOT / "docs" / "releases").glob("contracts-edge-*.md"))
         self.assertGreater(len(records), 0)
-        fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
-        close_fence_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
         for record in records:
             with self.subTest(record=record.name):
                 res = self._run_rewriter(
@@ -451,62 +514,72 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     rel_path=f"docs/releases/{record.name}",
                 )
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-                fence_char = ""
-                fence_len = 0
-                for line in res.stdout.split("\n"):
-                    if fence_char:
-                        cfm = close_fence_re.match(line)
-                        if (
-                            cfm
-                            and cfm.group(1)[0] == fence_char
-                            and len(cfm.group(1)) >= fence_len
-                        ):
-                            fence_char = ""
-                            fence_len = 0
-                        continue
-                    fm = fence_re.match(line)
-                    if fm:
-                        fence_char = fm.group(1)[0]
-                        fence_len = len(fm.group(1))
-                        continue
-                    # Strip balanced inline code spans before inspecting real links.
-                    plain: list[str] = []
-                    i = 0
-                    while i < len(line):
-                        if line[i] == "\\" and i + 1 < len(line) and line[i + 1] in string.punctuation:
-                            plain.append(line[i : i + 2])
-                            i += 2
-                            continue
-                        if line[i] == "`":
-                            ticks = 0
-                            while i + ticks < len(line) and line[i + ticks] == "`":
-                                ticks += 1
-                            j = i + ticks
-                            closed = False
-                            while j < len(line):
-                                if line[j] == "`":
-                                    run = 0
-                                    while j + run < len(line) and line[j + run] == "`":
-                                        run += 1
-                                    if run == ticks:
-                                        i = j + run
-                                        closed = True
-                                        break
-                                    j += run
-                                else:
-                                    j += 1
-                            if not closed:
-                                self.fail(
-                                    f"Unclosed backtick in rewritten record {record.name}: {line!r}"
-                                )
-                            continue
-                        plain.append(line[i])
-                        i += 1
-                    for target in re.findall(r"\]\(([^)]+)\)", "".join(plain)):
-                        self.assertTrue(
-                            target.startswith(("https://", "http://", "mailto:", "//", "#")),
-                            f"Relative link remained in {record.name}: {target}",
-                        )
+                self._assert_rewritten_markdown_has_no_relative_links(
+                    res.stdout, record.name
+                )
+
+        # Escaped bracket text and non-HTTP URI schemes accepted by the rewriter must also
+        # pass the assertion helper without false positives.
+        res_special = self._run_rewriter(
+            "Literal \\[name\\](example.md) and [archive](ftp://example.invalid/file).\n"
+        )
+        self.assertEqual(res_special.returncode, 0, res_special.stdout + res_special.stderr)
+        self.assertIn("\\[name\\](example.md)", res_special.stdout)
+        self.assertIn("[archive](ftp://example.invalid/file)", res_special.stdout)
+        self._assert_rewritten_markdown_has_no_relative_links(
+            res_special.stdout, "escaped-and-ftp"
+        )
+
+    def test_tag_version_matches_vocabularies_step(self) -> None:
+        workflow = _load_workflow(RELEASE_WORKFLOW)
+        vocab_script = _find_step(
+            workflow["jobs"]["verify-and-validate"],
+            "Verify tag version matches vocabularies",
+        )["run"]
+        current_edge_release = json.loads(
+            (ROOT / "vocabularies" / "gateway-headers.json").read_text(encoding="utf-8")
+        )["edge_release"]
+        current_ver = current_edge_release.removeprefix("v")
+
+        def run_check(tag: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+            env = {
+                "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+                "LANG": "C",
+                "TAG_NAME": tag,
+            }
+            return subprocess.run(
+                ["bash", "-c", vocab_script],
+                cwd=cwd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+
+        for ok_tag in (f"contracts-edge-{current_ver}", f"contracts-edge-{current_ver}-r2"):
+            with self.subTest(tag=ok_tag):
+                res = run_check(ok_tag, ROOT)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        # Mismatched tag version against the live repository vocabularies must fail.
+        mismatch_res = run_check("contracts-edge-999.0.0", ROOT)
+        self.assertNotEqual(mismatch_res.returncode, 0)
+        self.assertIn("disagrees with vocabulary pins", mismatch_res.stdout + mismatch_res.stderr)
+
+        # Empty vocabularies directory and single-file mismatch must both fail closed.
+        empty_repo = self.root / "empty-vocabs"
+        (empty_repo / "vocabularies").mkdir(parents=True)
+        self.assertNotEqual(run_check("contracts-edge-1.0.2", empty_repo).returncode, 0)
+
+        (empty_repo / "vocabularies" / "a.json").write_text(
+            json.dumps({"edge_release": "v1.0.2"}), encoding="utf-8"
+        )
+        (empty_repo / "vocabularies" / "b.json").write_text(
+            json.dumps({"edge_release": "v1.0.1"}), encoding="utf-8"
+        )
+        partial_res = run_check("contracts-edge-1.0.2", empty_repo)
+        self.assertNotEqual(partial_res.returncode, 0)
+        self.assertIn("b.json", partial_res.stdout + partial_res.stderr)
 
     def test_rewriter_handles_query_only_links_and_nbsp_fence_closers(self) -> None:
         blob_prefix = (
@@ -603,6 +676,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("backslash_prefixed_www_with_link_syntax", "\\www.example.invalid/[guide](../release-process.md)\n"),
             ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
+            ("utf8_bom_before_fence", "\ufeff~~~text\n[fenced](../release-signing.md)\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
             ("backslash_in_relative_path", "See [bs](..\\release-signing.md).\n"),
         )

@@ -236,7 +236,9 @@ signed `contracts-edge-*` tag automatically triggers
    fail-closed against `origin/main`'s `docs/allowed_signers` and
    `docs/revoked_signers`.
 2. Requires `docs/releases/<tag>.md` to exist as a non-empty regular file in
-   the tagged commit and runs the full validation suite
+   the tagged commit, verifies that every vocabulary in `vocabularies/*.json`
+   pins `edge_release` to the tag's base version (`vX.Y.Z`, including for
+   `-rN` revisions), and runs the full validation suite
    (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
    `python -I ci/validate.py --fetch-openapi`).
 3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md`
