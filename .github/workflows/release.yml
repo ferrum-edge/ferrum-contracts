@@ -317,9 +317,28 @@ jobs:
           ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
           SETEXT_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
           LIST_MARKER_RE = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
+          QUOTE_PREFIX_RE = re.compile(r"^[ ]{0,3}>[ ]?")
           REF_DEF_RE = re.compile(
-              r"^([ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
+              r"^((?:[ ]{0,3}>[ ]?)*[ ]{0,3}\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
+          REF_DEF_LABEL_RE = re.compile(
+              r"^(?:[ ]{0,3}>[ ]?)*[ ]{0,3}\[[^\]]+\]:[ \t]*$"
+          )
+          REF_DEF_CONT_RE = re.compile(
+              r"^((?:[ ]{0,3}>[ ]?)*[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
+          )
+
+
+          def strip_blockquotes(line: str) -> tuple[int, str]:
+              depth = 0
+              cur = line
+              while True:
+                  m = QUOTE_PREFIX_RE.match(cur)
+                  if not m:
+                      break
+                  depth += 1
+                  cur = cur[m.end() :]
+              return depth, cur
 
 
           def leading_columns(line: str) -> tuple[int, int]:
@@ -501,15 +520,21 @@ jobs:
           fence_char = ""
           fence_len = 0
           fence_container_indent = 0
+          fence_quote_depth = 0
           in_paragraph = False
           in_html_comment = False
+          comment_container_indent = 0
+          comment_quote_depth = 0
 
 
           def flush_plain() -> None:
               if not plain_buf:
                   return
               rewritten_lines: list[str] = []
-              for line in plain_buf:
+              idx = 0
+              total = len(plain_buf)
+              while idx < total:
+                  line = plain_buf[idx]
                   stripped = line.rstrip("\r\n")
                   ending = line[len(stripped) :]
                   m = REF_DEF_RE.match(stripped)
@@ -518,28 +543,46 @@ jobs:
                       rewritten_lines.append(
                           prefix + rewrite_target(target) + suffix + ending
                       )
-                  else:
-                      rewritten_lines.append(line)
+                      idx += 1
+                      continue
+                  if REF_DEF_LABEL_RE.match(stripped) and idx + 1 < total:
+                      next_line = plain_buf[idx + 1]
+                      next_stripped = next_line.rstrip("\r\n")
+                      next_ending = next_line[len(next_stripped) :]
+                      cm = REF_DEF_CONT_RE.match(next_stripped)
+                      if cm:
+                          prefix, target, suffix = cm.group(1), cm.group(2), cm.group(3) or ""
+                          rewritten_lines.append(line)
+                          rewritten_lines.append(
+                              prefix + rewrite_target(target) + suffix + next_ending
+                          )
+                          idx += 2
+                          continue
+                  rewritten_lines.append(line)
+                  idx += 1
               result.append(rewrite_inline_links("".join(rewritten_lines)))
               plain_buf.clear()
 
 
           for line in lines:
               stripped = line.rstrip("\r\n")
-              is_blank = stripped.strip() == ""
-              cols, text_idx = leading_columns(stripped)
-              rest = stripped[text_idx:]
+              quote_depth, inner = strip_blockquotes(stripped)
+              is_blank = inner.strip() == ""
+              cols, text_idx = leading_columns(inner)
+              rest = inner[text_idx:]
 
               if fence_char:
-                  if (
+                  quote_closed = quote_depth < fence_quote_depth
+                  list_closed = (
                       not is_blank
                       and fence_container_indent > 0
                       and cols < fence_container_indent
-                  ):
-                      # Containing list item ended, closing its fence per CommonMark.
+                  )
+                  if quote_closed or list_closed:
                       fence_char = ""
                       fence_len = 0
                       fence_container_indent = 0
+                      fence_quote_depth = 0
                       while list_indents and cols < list_indents[-1]:
                           list_indents.pop()
                   else:
@@ -555,13 +598,29 @@ jobs:
                               fence_char = ""
                               fence_len = 0
                               fence_container_indent = 0
+                              fence_quote_depth = 0
                       continue
 
               if in_html_comment:
-                  result.append(line)
-                  if "-->" in stripped:
+                  quote_closed = quote_depth < comment_quote_depth
+                  list_closed = (
+                      not is_blank
+                      and comment_container_indent > 0
+                      and cols < comment_container_indent
+                  )
+                  if quote_closed or list_closed:
                       in_html_comment = False
-                  continue
+                      comment_container_indent = 0
+                      comment_quote_depth = 0
+                      while list_indents and cols < list_indents[-1]:
+                          list_indents.pop()
+                  else:
+                      result.append(line)
+                      if "-->" in inner:
+                          in_html_comment = False
+                          comment_container_indent = 0
+                          comment_quote_depth = 0
+                      continue
 
               if is_blank:
                   flush_plain()
@@ -594,6 +653,8 @@ jobs:
                       result.append(line)
                       if "-->" not in rest[4:]:
                           in_html_comment = True
+                          comment_container_indent = probe_container
+                          comment_quote_depth = quote_depth
                       continue
 
                   # Setext heading underline terminates the preceding paragraph.
@@ -612,6 +673,7 @@ jobs:
                       fence_char = fm.group(1)[0]
                       fence_len = len(fm.group(1))
                       fence_container_indent = probe_container
+                      fence_quote_depth = quote_depth
                       in_paragraph = False
                       result.append(line)
                       continue
@@ -643,6 +705,7 @@ jobs:
                           fence_char = fm.group(1)[0]
                           fence_len = len(fm.group(1))
                           fence_container_indent = list_indents[-1]
+                          fence_quote_depth = quote_depth
                           in_paragraph = False
                           result.append(line)
                           continue
@@ -651,6 +714,8 @@ jobs:
                           result.append(line)
                           if "-->" not in cur_rest[4:]:
                               in_html_comment = True
+                              comment_container_indent = list_indents[-1]
+                              comment_quote_depth = quote_depth
                           continue
                       if ATX_HEADING_RE.match(cur_rest):
                           plain_buf.append(line)
@@ -677,9 +742,9 @@ jobs:
           rendered = "".join(result)
           if not rendered.endswith("\n"):
               rendered += "\n"
-          if fence_char and fence_container_indent == 0:
+          if fence_char and fence_container_indent == 0 and fence_quote_depth == 0:
               rendered += (fence_char * fence_len) + "\n"
-          if in_html_comment:
+          if in_html_comment and comment_container_indent == 0 and comment_quote_depth == 0:
               rendered += "-->\n"
           sys.stdout.write(rendered)
           PY
@@ -715,6 +780,7 @@ jobs:
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?Missing GH_TOKEN}"
+          : "${GITHUB_SERVER_URL:?Missing GITHUB_SERVER_URL}"
           : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
           : "${TAG_NAME:?Missing TAG_NAME}"
           : "${TAG_OBJECT:?Missing TAG_OBJECT}"
@@ -744,6 +810,7 @@ jobs:
             fi
             local url_file="${out_file}.url"
             if ! RELEASE_JSON_FILE="$out_file" \
+              EXPECTED_NOTES_FILE="$RELEASE_NOTES" \
               EXPECTED_TAG="$TAG_NAME" \
               EXPECTED_TAG_OBJECT="$TAG_OBJECT" \
               EXPECTED_TAG_COMMIT="$TAG_COMMIT" \
@@ -764,225 +831,76 @@ jobs:
               sys.stderr.write("Existing release tag_name does not match expected tag.\n")
               sys.exit(1)
 
-          body = data.get("body") or ""
-          fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
-          list_marker_re = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
-          ev_heading_re = re.compile(
-              r"^##[ \t]+Release verification evidence[ \t]*$"
-          )
-          any_heading_re = re.compile(r"^#{1,6}(?:[ \t]|$)")
+          with open(os.environ["EXPECTED_NOTES_FILE"], encoding="utf-8") as handle:
+              expected_body = handle.read().replace("\r\n", "\n")
 
+          actual_body = (data.get("body") or "").replace("\r\n", "\n")
+          if not actual_body.endswith("\n"):
+              actual_body += "\n"
 
-          def leading_columns(line: str) -> tuple[int, int]:
-              cols = 0
-              idx = 0
-              while idx < len(line):
-                  ch = line[idx]
-                  if ch == " ":
-                      cols += 1
-                  elif ch == "\t":
-                      cols += 4 - (cols % 4)
-                  else:
-                      break
-                  idx += 1
-              return cols, idx
+          marker = "\n## Release verification evidence\n\n"
+          if marker not in expected_body:
+              sys.stderr.write("Expected notes file lacks the verification evidence marker.\n")
+              sys.exit(1)
 
-
-          def skip_code_span(text: str, pos: int) -> int:
-              n = len(text)
-              ticks = 0
-              while pos + ticks < n and text[pos + ticks] == "`":
-                  ticks += 1
-              j = pos + ticks
-              while j < n:
-                  if text[j] == "`":
-                      run = 0
-                      while j + run < n and text[j + run] == "`":
-                          run += 1
-                      if run == ticks:
-                          return j + run
-                      j += run
-                  else:
-                      j += 1
-              return pos + ticks
-
-
-          def strip_inline_comments(text: str, in_comment: bool) -> tuple[str, bool]:
-              out: list[str] = []
-              i = 0
-              n = len(text)
-              while i < n:
-                  if in_comment:
-                      end = text.find("-->", i)
-                      if end == -1:
-                          return "".join(out), True
-                      in_comment = False
-                      i = end + 3
-                      continue
-                  if text[i] == "`":
-                      end = skip_code_span(text, i)
-                      out.append(text[i:end])
-                      i = end
-                      continue
-                  if text.startswith("<!--", i):
-                      end = text.find("-->", i + 4)
-                      if end == -1:
-                          return "".join(out), True
-                      i = end + 3
-                      continue
-                  out.append(text[i])
-                  i += 1
-              return "".join(out), False
-
-
-          lines = [line.rstrip("\r") for line in body.splitlines()]
-          list_indents: list[int] = []
-          fence_char = ""
-          fence_len = 0
-          fence_container_indent = 0
-          in_html_comment = False
-          ev_heading_idx = None
-
-          for idx, line in enumerate(lines):
-              is_blank = line.strip() == ""
-              cols, text_idx = leading_columns(line)
-              rest = line[text_idx:]
-
-              if fence_char:
-                  if (
-                      not is_blank
-                      and fence_container_indent > 0
-                      and cols < fence_container_indent
-                  ):
-                      fence_char = ""
-                      fence_len = 0
-                      fence_container_indent = 0
-                      while list_indents and cols < list_indents[-1]:
-                          list_indents.pop()
-                  else:
-                      if not is_blank and cols - fence_container_indent <= 3:
-                          fm = fence_re.match(rest)
-                          if (
-                              fm
-                              and fm.group(1)[0] == fence_char
-                              and len(fm.group(1)) >= fence_len
-                              and fm.group(2).strip() == ""
-                          ):
-                              fence_char = ""
-                              fence_len = 0
-                              fence_container_indent = 0
-                      continue
-
-              if is_blank:
-                  continue
-
-              visible, in_html_comment = strip_inline_comments(line, in_html_comment)
-              if visible.strip() == "":
-                  continue
-              vcols, vidx = leading_columns(visible)
-              vrest = visible[vidx:]
-
-              probe_list = list(list_indents)
-              while probe_list and vcols < probe_list[-1]:
-                  probe_list.pop()
-              probe_container = probe_list[-1] if probe_list else 0
-              probe_rel = vcols - probe_container
-
-              if 0 <= probe_rel <= 3:
-                  fm = fence_re.match(vrest)
-                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                      list_indents = probe_list
-                      fence_char = fm.group(1)[0]
-                      fence_len = len(fm.group(1))
-                      fence_container_indent = probe_container
-                      continue
-                  lm = list_marker_re.match(vrest)
-                  if lm:
-                      list_indents = probe_list
-                      cur_cols = vcols
-                      cur_rest = vrest
-                      while True:
-                          marker_end = cur_cols + len(lm.group(0).expandtabs(4))
-                          if not lm.group(1):
-                              marker_end += 1
-                          list_indents.append(marker_end)
-                          cur_rest = cur_rest[len(lm.group(0)) :]
-                          extra_cols, extra_idx = leading_columns(cur_rest)
-                          if extra_cols <= 3:
-                              cur_cols = marker_end + extra_cols
-                              cur_rest = cur_rest[extra_idx:]
-                              next_lm = list_marker_re.match(cur_rest)
-                              if next_lm:
-                                  lm = next_lm
-                                  continue
-                          break
-                      fm = fence_re.match(cur_rest)
-                      if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                          fence_char = fm.group(1)[0]
-                          fence_len = len(fm.group(1))
-                          fence_container_indent = list_indents[-1]
-                      continue
-                  if probe_container == 0 and ev_heading_re.match(vrest):
-                      list_indents = []
-                      ev_heading_idx = idx
-
-          if ev_heading_idx is None:
+          expected_prefix, expected_evidence = expected_body.rsplit(marker, 1)
+          if not actual_body.startswith(expected_prefix + marker):
               sys.stderr.write(
-                  "Existing release is missing a top-level '## Release verification evidence' section.\n"
+                  "Existing release body does not match the verified release record and evidence header.\n"
               )
               sys.exit(1)
 
-          plain_lines: set[str] = set()
-          fenced_lines: set[str] = set()
-          fence_char = ""
-          fence_len = 0
-          in_html_comment = False
-          for line in lines[ev_heading_idx + 1 :]:
-              cols, text_idx = leading_columns(line)
-              rest = line[text_idx:]
-              if fence_char:
-                  if cols <= 3:
-                      fm = fence_re.match(rest)
-                      if (
-                          fm
-                          and fm.group(1)[0] == fence_char
-                          and len(fm.group(1)) >= fence_len
-                          and fm.group(2).strip() == ""
-                      ):
-                          fence_char = ""
-                          fence_len = 0
-                          continue
-                  fenced_lines.add(line)
-                  continue
-              visible, in_html_comment = strip_inline_comments(line, in_html_comment)
-              if visible.strip() == "":
-                  continue
-              vcols, vidx = leading_columns(visible)
-              vrest = visible[vidx:]
-              if vcols <= 3:
-                  fm = fence_re.match(vrest)
-                  if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
-                      fence_char = fm.group(1)[0]
-                      fence_len = len(fm.group(1))
-                      continue
-                  if any_heading_re.match(vrest):
-                      break
-              plain_lines.add(visible)
+          actual_evidence = actual_body[len(expected_prefix + marker) :]
+          run_url_re = re.compile(
+              r"^- Validation and publication workflow run: "
+              + re.escape(os.environ["GITHUB_SERVER_URL"].rstrip("/"))
+              + r"/"
+              + re.escape(os.environ["GITHUB_REPOSITORY"])
+              + r"/actions/runs/[0-9]+$"
+          )
+          trust_re = re.compile(
+              r"^- Trust-policy commit \(`docs/allowed_signers`\): `[0-9a-f]{40}`$"
+          )
+          revoked_re = re.compile(
+              r"^- Revocation-policy commit \(`docs/revoked_signers`\): `[0-9a-f]{40}`$"
+          )
+          main_re = re.compile(
+              r"^- Policy evaluated at `origin/main`: `[0-9a-f]{40}`$"
+          )
 
-          expected_tag_line = f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`"
-          expected_commit_line = f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`"
-          expected_sig_line = os.environ["EXPECTED_SIG_LINE"]
 
-          missing: list[str] = []
-          if expected_tag_line not in plain_lines:
-              missing.append(expected_tag_line)
-          if expected_commit_line not in plain_lines:
-              missing.append(expected_commit_line)
-          if expected_sig_line not in fenced_lines:
-              missing.append(expected_sig_line)
+          def normalize_volatile(evidence: str) -> str:
+              out: list[str] = []
+              for line in evidence.splitlines():
+                  if trust_re.fullmatch(line):
+                      out.append("- Trust-policy commit (`docs/allowed_signers`): <sha>")
+                  elif revoked_re.fullmatch(line):
+                      out.append("- Revocation-policy commit (`docs/revoked_signers`): <sha>")
+                  elif main_re.fullmatch(line):
+                      out.append("- Policy evaluated at `origin/main`: <sha>")
+                  elif run_url_re.fullmatch(line):
+                      out.append("- Validation and publication workflow run: <run>")
+                  else:
+                      out.append(line)
+              return "\n".join(out)
+
+
+          if normalize_volatile(actual_evidence) != normalize_volatile(expected_evidence):
+              sys.stderr.write(
+                  "Existing release verification evidence does not match this verified tag.\n"
+              )
+              sys.exit(1)
+
+          actual_lines = set(actual_evidence.splitlines())
+          required_lines = (
+              f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
+              f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
+              os.environ["EXPECTED_SIG_LINE"],
+          )
+          missing = [line for line in required_lines if line not in actual_lines]
           if missing:
               sys.stderr.write(
-                  "Existing release evidence section is missing exact lines: "
+                  "Existing release evidence is missing required lines: "
                   + ", ".join(missing)
                   + "\n"
               )

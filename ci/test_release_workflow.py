@@ -525,6 +525,37 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         )
         self.assertIn("<!-- unclosed comment with [ignored](../release-signing.md)\n-->\n", out5)
 
+        # 6. List-contained unclosed HTML comment ends with the list item; no stray EOF closer.
+        out6 = run_rewriter(
+            "- item\n"
+            "  <!-- unclosed inside list with [ignored](../release-signing.md)\n"
+            "\n"
+            "After list [pinned](../release-signing.md).\n"
+        )
+        self.assertIn("  <!-- unclosed inside list with [ignored](../release-signing.md)\n", out6)
+        self.assertIn(
+            f"After list [pinned]({blob_prefix}/docs/release-signing.md).\n",
+            out6,
+        )
+        self.assertFalse(out6.rstrip("\n").endswith("-->"))
+
+        # 7. Tilde-fenced code inside a block quote stays literal; wrapped ref link is rewritten.
+        out7 = run_rewriter(
+            "> ~~~text\n"
+            "> [quoted-fenced](../release-signing.md)\n"
+            "> ~~~\n"
+            "\n"
+            "See [guide].\n"
+            "\n"
+            "[guide]:\n"
+            "  ../release-signing.md\n"
+        )
+        self.assertIn("> [quoted-fenced](../release-signing.md)\n", out7)
+        self.assertIn(
+            f"[guide]:\n  {blob_prefix}/docs/release-signing.md\n",
+            out7,
+        )
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.
@@ -682,12 +713,21 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.runner_temp = self.root / "runner_temp"
         self.runner_temp.mkdir()
         self.notes_file = self.runner_temp / f"release-notes-{WORKFLOW_FIXTURE_TAG}.md"
-        self.verified_body = (
-            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
+        self.evidence_block = (
             "## Release verification evidence\n\n"
+            f"- Release URL: https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}\n"
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
             f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"- Revocation-policy commit (`docs/revoked_signers`): `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            "- Validation and publication workflow run: https://github.com/ferrum-edge/ferrum-contracts/actions/runs/12345\n"
+            "- Signature verification (`git verify-tag`, exit status `0`):\n\n"
             f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
+        )
+        self.verified_body = (
+            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
+            + self.evidence_block
         )
         self.notes_file.write_text(self.verified_body, encoding="utf-8")
         self.log_file = self.root / "gh.log"
@@ -710,6 +750,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             "PATH": str(self.bin_dir) + os.pathsep + os.defpath + os.pathsep + os.environ.get("PATH", ""),
             "LANG": "C",
             "GH_TOKEN": "test-token",
+            "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_REPOSITORY": "ferrum-edge/ferrum-contracts",
             "TAG_NAME": tag,
             "TAG_OBJECT": tag_object,
@@ -750,21 +791,32 @@ class ReleasePublishStepTests(unittest.TestCase):
         return payload_path
 
     def test_skips_when_existing_release_has_verified_evidence(self) -> None:
-        list_fence_body = (
+        different_run_body = (
+            self.verified_body.replace("/actions/runs/12345", "/actions/runs/98765")
+            .replace(
+                f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                "- Policy evaluated at `origin/main`: `" + ("a" * 40) + "`",
+            )
+            .replace("\n", "\r\n")
+        )
+        tricky_prefix_body = (
+            "Syntax example:\n\n"
+            "    <!-- indented comment marker\n\n"
+            "Multiline `code\n<!-- span` here.\n\n"
             "- item with unclosed list fence\n"
             "  ```text\n"
             "  sample output\n\n"
-            "Inline `<!-- literal comment marker` stays visible.\n\n"
-            + self.verified_body
+            + self.evidence_block
         )
-        for label, body in (
-            ("standard", self.verified_body),
-            ("after_unclosed_list_fence", list_fence_body),
+        for label, expected_notes, existing_body in (
+            ("standard", self.verified_body, self.verified_body),
+            ("different_run_and_crlf", self.verified_body, different_run_body),
+            ("tricky_markdown_prefix", tricky_prefix_body, tricky_prefix_body),
         ):
             with self.subTest(case=label):
-                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.notes_file.write_text(expected_notes, encoding="utf-8")
                 self.log_file.write_text("", encoding="utf-8")
-                payload = self._write_release_json(body)
+                payload = self._write_release_json(existing_body)
                 self._install_fake_gh(
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
                     'if [[ "$1" == "api" ]]; then\n'
@@ -830,6 +882,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             "-->\n"
         )
         html_commented_fields = (
+            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
             "## Release verification evidence\n\n"
             "<!--\n"
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
@@ -837,6 +890,15 @@ class ReleasePublishStepTests(unittest.TestCase):
             "-->\n"
             f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
         )
+        fake_heading_after_comment = self.verified_body.replace(
+            "## Release verification evidence",
+            "<!-- comment\n--> ## Release verification evidence",
+        )
+        evidence_under_setext = self.verified_body.replace(
+            "## Release verification evidence",
+            "## Release verification evidence\n\nDifferent section\n-----------------",
+        )
+        tampered_record_prefix = "# Tampered release record\n\n" + self.evidence_block
         cases = (
             ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
             ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
@@ -848,6 +910,9 @@ class ReleasePublishStepTests(unittest.TestCase):
             ("sha_in_fence_only", sha_in_fence_only, WORKFLOW_FIXTURE_TAG, False),
             ("html_commented_evidence", html_commented_evidence, WORKFLOW_FIXTURE_TAG, False),
             ("html_commented_fields", html_commented_fields, WORKFLOW_FIXTURE_TAG, False),
+            ("fake_heading_after_comment", fake_heading_after_comment, WORKFLOW_FIXTURE_TAG, False),
+            ("evidence_under_setext", evidence_under_setext, WORKFLOW_FIXTURE_TAG, False),
+            ("tampered_record_prefix", tampered_record_prefix, WORKFLOW_FIXTURE_TAG, False),
             ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
             ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
@@ -903,20 +968,22 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
-        list_fence_body = (
+        tricky_prefix_body = (
+            "    <!-- indented comment marker\n\n"
             "- item\n"
             "  ```text\n"
             "  unclosed list fence\n\n"
-            + self.verified_body
+            + self.evidence_block
         )
-        for label, body in (
-            ("standard", self.verified_body),
-            ("after_unclosed_list_fence", list_fence_body),
+        different_run_body = tricky_prefix_body.replace("/actions/runs/12345", "/actions/runs/77777")
+        for label, expected_notes, existing_body in (
+            ("standard", self.verified_body, self.verified_body),
+            ("tricky_prefix_different_run", tricky_prefix_body, different_run_body),
         ):
             with self.subTest(case=label):
-                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.notes_file.write_text(expected_notes, encoding="utf-8")
                 state_file = self.root / f"api_calls_ok_{label}"
-                payload = self._write_release_json(body)
+                payload = self._write_release_json(existing_body)
                 self._install_fake_gh(
                     f'STATE="{state_file}"\n'
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
