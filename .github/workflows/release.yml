@@ -573,24 +573,24 @@ jobs:
               # Precompute bare scheme:// spans in linear time to avoid quadratic scanning.
               bare_urls: dict[int, int] = {}
               search_pos = 0
+              token_end = 0
               while True:
                   sep = line.find("://", search_pos)
                   if sep == -1:
                       break
                   s = sep
-                  while s > 0 and line[s - 1] in SCHEME_CHARS:
+                  while s > search_pos and line[s - 1] in SCHEME_CHARS:
                       s -= 1
                   while s < sep and line[s] not in ASCII_LETTERS:
                       s += 1
                   if s < sep:
-                      end = sep + 3
-                      while end < n and line[end] not in " \t\r\n":
-                          end += 1
-                      if end > sep + 3:
-                          bare_urls[s] = end
-                      search_pos = end
-                  else:
-                      search_pos = sep + 3
+                      if sep + 3 >= token_end:
+                          token_end = sep + 3
+                          while token_end < n and line[token_end] not in " \t\r\n":
+                              token_end += 1
+                      if token_end > sep + 3:
+                          bare_urls[s] = token_end
+                  search_pos = sep + 3
               while i < n:
                   ch = line[i]
                   if ch == "\\" and i + 1 < n and line[i + 1] in ASCII_PUNCT:

@@ -639,9 +639,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     in_html_comment = True
                     comment_min_indent = container_indent
                 continue
-            hm = heading_re.match(line)
-            if hm:
-                tags.append(hm.group(1))
+            if container_indent == 0:
+                hm = heading_re.match(line)
+                if hm:
+                    tags.append(hm.group(1))
         return tags
 
     def test_all_committed_release_records_pass_rewriter(self) -> None:
@@ -683,6 +684,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "- ```text\n"
                 "  ## [contracts-edge-9.9.4]\n"
                 "## [contracts-edge-1.0.7]\n"
+                "- Example\n"
+                "  ## [contracts-edge-9.9.3]\n"
+                "- ## [contracts-edge-9.9.2]\n"
+                "## [contracts-edge-1.0.8]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
                 "-->\n"
@@ -699,6 +704,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "contracts-edge-1.0.5",
                 "contracts-edge-1.0.6",
                 "contracts-edge-1.0.7",
+                "contracts-edge-1.0.8",
             ],
         )
 
@@ -1061,6 +1067,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("escaped_paren_in_abs_link", "See [Search](https://example.invalid/?q=foo\\)[term](bar)).\n"),
             ("backtick_in_link_target", "See [guide](weird`path).\n"),
             ("bare_url_with_link_syntax", "Visit https://example.invalid/[guide](../release-signing.md)\n"),
+            ("bare_url_after_code_span_with_link_syntax", "`https://one.invalid`https://two.invalid/[Guide](../release-signing.md)\n"),
+            ("bare_url_after_inline_link_with_link_syntax", "[a](https://one.invalid)https://two.invalid/[Guide](../release-signing.md)\n"),
             ("bare_ftp_url_with_link_syntax", "Visit ftp://example.invalid/[notes](release.md)\n"),
             ("bare_url_after_colon_with_link_syntax", "URL:https://example.invalid/[guide](../release-signing.md)\n"),
             ("bare_url_with_nbsp_and_link_syntax", "Visit https://example.invalid/\u00a0[guide](../release-signing.md)\n"),
