@@ -409,6 +409,7 @@ jobs:
           COL0_ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ ]|$)")
           INDENTED_ATX_HEADING_RE = re.compile(r"^[ ]+#{1,6}(?:[ ]|$)")
           ATX_HEADING_RE = re.compile(r"^[ ]*#{1,6}(?:[ ]|$)")
+          TASK_ITEM_RE = re.compile(r"^\[[ xX]\](?:[ ]|$)")
           HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
           BRACKETED_HOST_RE = re.compile(r"^\[([^\]]+)\](?::([0-9]+))?$")
           RAW_HTML_RE = re.compile(r"<(?:!--|\?|!|/?[A-Za-z])")
@@ -777,6 +778,8 @@ jobs:
                       fail(lineno, "blockquotes inside list items are not supported")
                   if ATX_HEADING_RE.match(cur):
                       fail(lineno, "headings inside list items are not supported")
+                  if TASK_ITEM_RE.match(cur):
+                      fail(lineno, "GFM task list items are not supported in release records")
                   if is_setext_or_hr(cur):
                       fail(lineno, "Setext heading underlines and thematic breaks inside list items are not supported")
                   if is_table_delim(cur):

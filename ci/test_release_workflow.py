@@ -580,6 +580,12 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             r"^[ ]{0,3}##[ \t]+\[(contracts-edge-[^\]]+)\](?:[ \t]+#+)?[ \t]*$"
         )
 
+        def is_thematic_break(s: str) -> bool:
+            if len(s) - len(s.lstrip(" ")) > 3:
+                return False
+            no_ws = s.replace(" ", "").replace("\t", "")
+            return len(no_ws) >= 3 and len(set(no_ws)) == 1 and no_ws[0] in "*-_"
+
         tags: list[str] = []
         fence_char = ""
         fence_len = 0
@@ -587,14 +593,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         in_html_comment = False
         comment_min_indent = 0
         list_content_indent = 0
+        list_started_empty = False
         for line in changelog_text.splitlines():
             lead_spaces = len(line) - len(line.lstrip(" "))
+            is_blank = line.strip(" \t") == ""
             if fence_char:
-                if fence_min_indent > 0 and line.strip(" \t") != "" and lead_spaces < fence_min_indent:
+                if fence_min_indent > 0 and not is_blank and lead_spaces < fence_min_indent:
                     fence_char = ""
                     fence_len = 0
                     fence_min_indent = 0
                     list_content_indent = 0
+                    list_started_empty = False
                 else:
                     inner = line[fence_min_indent:] if fence_min_indent > 0 else line
                     cfm = fence_close_re.match(inner)
@@ -604,17 +613,27 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                         fence_min_indent = 0
                     continue
             if in_html_comment:
-                if comment_min_indent > 0 and line.strip(" \t") != "" and lead_spaces < comment_min_indent:
+                if comment_min_indent > 0 and not is_blank and lead_spaces < comment_min_indent:
                     in_html_comment = False
                     comment_min_indent = 0
                     list_content_indent = 0
+                    list_started_empty = False
                 else:
                     if "-->" in line:
                         in_html_comment = False
                         comment_min_indent = 0
                     continue
-            if list_content_indent > 0 and line.strip(" \t") != "" and lead_spaces < list_content_indent:
+            if is_blank:
+                # CommonMark §5.2: an empty list item cannot continue across a blank line.
+                if list_started_empty:
+                    list_content_indent = 0
+                    list_started_empty = False
+                continue
+            if list_content_indent > 0 and lead_spaces < list_content_indent:
                 list_content_indent = 0
+                list_started_empty = False
+            if list_content_indent == 0 and is_thematic_break(line):
+                continue
 
             # Strip an opening list marker if present so same-line comments/fences are seen.
             container_indent = 0
@@ -625,11 +644,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 after = line[lm.end() :]
                 # Per CommonMark §5.2, an empty list item or 5+ spaces after the marker
                 # sets continuation indent to W + 1.
-                pad = 1 if (after.strip(" \t") == "" or len(ws) >= 5) else len(ws)
+                is_empty_item = after.strip(" \t") == ""
+                pad = 1 if (is_empty_item or len(ws) >= 5) else len(ws)
                 list_content_indent = len(lead) + len(marker) + pad
+                list_started_empty = is_empty_item
                 container_indent = list_content_indent
                 effective = line[list_content_indent:] if len(line) >= list_content_indent else ""
             elif list_content_indent > 0 and lead_spaces >= list_content_indent:
+                list_started_empty = False
                 container_indent = list_content_indent
                 effective = line[list_content_indent:]
 
@@ -697,6 +719,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "-     indented code start\n"
                 "  ## [contracts-edge-9.9.0]\n"
                 "## [contracts-edge-1.0.8]\n"
+                "-\n"
+                "\n"
+                "  ## [contracts-edge-1.0.9]\n"
+                "- - -\n"
+                "  ## [contracts-edge-1.0.10]\n"
                 "<!--\n"
                 "## [contracts-edge-9.9.8]\n"
                 "-->\n"
@@ -714,6 +741,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                 "contracts-edge-1.0.6",
                 "contracts-edge-1.0.7",
                 "contracts-edge-1.0.8",
+                "contracts-edge-1.0.9",
+                "contracts-edge-1.0.10",
             ],
         )
 
@@ -1046,6 +1075,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("list_marker_heading", "- ## Heading\n      [code](../release-signing.md)\n"),
             ("nested_list_marker_heading", "10. item\n    - ## Heading\n"),
             ("list_marker_blockquote", "- > [quoted](../release-signing.md)\n"),
+            ("gfm_task_list_unchecked", "- [ ] \n      [Guide](../release-signing.md)\n"),
+            ("gfm_task_list_checked", "- [x] \n      [Guide](../release-signing.md)\n"),
             ("empty_list_item", "-\n      [code](../release-signing.md)\n"),
             ("indented_code_after_blank", "Intro.\n\n    [code](../release-signing.md)\n"),
             ("indented_code_after_heading", "## Heading\n    [code](../release-signing.md)\n"),
