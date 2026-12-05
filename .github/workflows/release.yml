@@ -297,6 +297,16 @@ jobs:
           RELEASE_NOTES="${RUNNER_TEMP}/release-notes-${TAG_NAME}.md"
           umask 077
           {
+            printf '## Release verification evidence\n\n'
+            printf -- '- Release URL: %s/%s/releases/tag/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG_NAME"
+            printf -- '- Tag object SHA: `%s`\n' "$TAG_OBJECT"
+            printf -- '- Target commit SHA: `%s`\n' "$TAG_COMMIT"
+            printf -- '- Trust-policy commit (`docs/allowed_signers`): `%s`\n' "$ALLOWED_SIGNERS_COMMIT"
+            printf -- '- Revocation-policy commit (`docs/revoked_signers`): `%s`\n' "$REVOKED_SIGNERS_COMMIT"
+            printf -- '- Policy evaluated at `origin/main`: `%s`\n' "$ORIGIN_MAIN"
+            printf -- '- Validation and publication workflow run: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf -- '- Signature verification (`git verify-tag`, exit status `0`):\n\n'
+            printf '```text\n%s\n```\n\n---\n\n' "$VERIFY_OUTPUT"
             NOTES_SOURCE="${TRUST_DIR}/release-record.md" \
             NOTES_REL_PATH="$NOTES_FILE" \
             BASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
@@ -599,13 +609,16 @@ jobs:
                               return k + 1
                           p_depth -= 1
                       k += 1
+              had_ws = False
               while k < n and text[k] in " \t":
+                  had_ws = True
                   k += 1
               if k < n and text[k] in "\r\n":
+                  had_ws = True
                   k += 2 if text[k] == "\r" and k + 1 < n and text[k + 1] == "\n" else 1
                   while k < n and text[k] in " \t":
                       k += 1
-              if k < n and text[k] in ('"', "'", "("):
+              if had_ws and k < n and text[k] in ('"', "'", "("):
                   opener = text[k]
                   closer = ")" if opener == "(" else opener
                   k += 1
@@ -615,6 +628,12 @@ jobs:
                           continue
                       if opener == "(" and text[k] == "(":
                           return -1
+                      if text[k] == "\n":
+                          j_blank = k + 1
+                          while j_blank < n and text[j_blank] in " \t\r":
+                              j_blank += 1
+                          if j_blank < n and text[j_blank] == "\n":
+                              return -1
                       k += 1
                   if k >= n or text[k] != closer:
                       return -1
@@ -669,80 +688,47 @@ jobs:
                               continue
                           j += 1
                       if depth == 0 and j < n and chunk[j] == "(":
-                          k = j + 1
-                          while k < n and chunk[k] in " \t":
-                              k += 1
-                          if k < n and chunk[k] in "\r\n":
-                              if chunk[k] == "\r" and k + 1 < n and chunk[k + 1] == "\n":
-                                  k += 2
-                              else:
-                                  k += 1
+                          close_after = skip_inline_parens(chunk, j)
+                          if close_after != -1:
+                              k = j + 1
                               while k < n and chunk[k] in " \t":
                                   k += 1
-                          if k < n and chunk[k] == "<":
-                              end_t = chunk.find(">", k + 1)
-                              if end_t != -1 and "\n" not in chunk[k : end_t + 1]:
+                              if k < n and chunk[k] in "\r\n":
+                                  k += 2 if chunk[k] == "\r" and k + 1 < n and chunk[k + 1] == "\n" else 1
+                                  while k < n and chunk[k] in " \t":
+                                      k += 1
+                              if k < n and chunk[k] == "<":
+                                  end_t = chunk.find(">", k + 1)
                                   raw_target = chunk[k : end_t + 1]
-                                  rest = end_t + 1
-                                  newlines = 0
-                                  while rest < n and chunk[rest] != ")":
-                                      if chunk[rest] == "\\" and rest + 1 < n:
-                                          rest += 2
+                                  t_start, t_end = k, end_t + 1
+                              else:
+                                  t_start = k
+                                  p_depth = 0
+                                  while k < close_after - 1:
+                                      c = chunk[k]
+                                      if c == "\\" and k + 1 < n:
+                                          k += 2
                                           continue
-                                      if chunk[rest] == "\n":
-                                          newlines += 1
-                                          if newlines > 1:
-                                              rest = n
+                                      if c in " \t\r\n":
+                                          break
+                                      if c == "(":
+                                          p_depth += 1
+                                      elif c == ")":
+                                          if p_depth == 0:
                                               break
-                                      rest += 1
-                                  if rest < n and chunk[rest] == ")":
-                                      is_img = bool(out and out[-1] == "!")
-                                      out.append("[")
-                                      out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
-                                      out.append(chunk[j - 1 : k])
-                                      out.append(rewrite_target(raw_target, is_image=is_img))
-                                      out.append(chunk[end_t + 1 : rest + 1])
-                                      i = rest + 1
-                                      continue
-                          else:
-                              t_start = k
-                              p_depth = 0
-                              while k < n:
-                                  c = chunk[k]
-                                  if c == "\\" and k + 1 < n:
-                                      k += 2
-                                      continue
-                                  if c in " \t\r\n":
-                                      break
-                                  if c == "(":
-                                      p_depth += 1
-                                  elif c == ")":
-                                      if p_depth == 0:
-                                          break
-                                      p_depth -= 1
-                                  k += 1
-                              raw_target = chunk[t_start:k]
-                              rest = k
-                              newlines = 0
-                              while rest < n and chunk[rest] != ")":
-                                  if chunk[rest] == "\\" and rest + 1 < n:
-                                      rest += 2
-                                      continue
-                                  if chunk[rest] == "\n":
-                                      newlines += 1
-                                      if newlines > 1:
-                                          rest = n
-                                          break
-                                  rest += 1
-                              if raw_target and rest < n and chunk[rest] == ")":
-                                  is_img = bool(out and out[-1] == "!")
-                                  out.append("[")
-                                  out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
-                                  out.append(chunk[j - 1 : t_start])
+                                          p_depth -= 1
+                                      k += 1
+                                  raw_target = chunk[t_start:k]
+                                  t_end = k
+                              is_img = bool(out and out[-1] == "!")
+                              out.append("[")
+                              out.append(rewrite_inline_links(chunk[i + 1 : j - 1]))
+                              out.append(chunk[j - 1 : t_start])
+                              if raw_target:
                                   out.append(rewrite_target(raw_target, is_image=is_img))
-                                  out.append(chunk[k : rest + 1])
-                                  i = rest + 1
-                                  continue
+                              out.append(chunk[t_end:close_after])
+                              i = close_after
+                              continue
                   out.append(ch)
                   i += 1
               return "".join(out)
@@ -827,7 +813,7 @@ jobs:
                       hdr_content = plain_buf[idx][1].rstrip("\r\n")
                       delim_content = plain_buf[idx + 1][1].rstrip("\r\n")
                       if (
-                          "|" in hdr_content
+                          ("|" in delim_content or ":" in delim_content)
                           and TABLE_DELIM_RE.match(delim_content)
                           and count_table_cells(hdr_content) == count_table_cells(delim_content)
                       ):
@@ -902,7 +888,7 @@ jobs:
                           or THEMATIC_BREAK_RE.match(n_inner)
                           or QUOTE_MARKER_RE.match(n_inner)
                           or LIST_MARKER_RE.match(n_inner)
-                          or match_html_block_start(n_inner, in_paragraph=False) is not None
+                          or match_html_block_start(n_inner, in_paragraph=True) is not None
                       ):
                           return None
                   cm = REF_DEF_CONT_RE.match(n_rest)
@@ -918,62 +904,92 @@ jobs:
               else:
                   return None
 
-              # Validate optional title (single-line or multiline without blank lines).
-              end_idx = dest_idx
-              extra_title_lines: list[str] = []
-              tail_stripped = tail.lstrip(" \t")
-              if tail_stripped:
-                  opener = tail_stripped[0]
+              def scan_ref_title(
+                  title_start_idx: int,
+                  title_text: str,
+                  *,
+                  include_start_line: bool,
+              ) -> tuple[list[str], int] | None:
+                  opener = title_text[0]
                   if opener not in ('"', "'", "("):
                       return None
                   closer = ")" if opener == "(" else opener
-                  scan_pos = 1
-                  closed = False
-                  while scan_pos < len(tail_stripped):
-                      c = tail_stripped[scan_pos]
-                      if c == "\\" and scan_pos + 1 < len(tail_stripped):
-                          scan_pos += 2
+                  collected: list[str] = [lines[title_start_idx]] if include_start_line else []
+                  pos = 1
+                  while pos < len(title_text):
+                      c = title_text[pos]
+                      if c == "\\" and pos + 1 < len(title_text):
+                          pos += 2
                           continue
                       if opener == "(" and c == "(":
                           return None
                       if c == closer:
-                          if tail_stripped[scan_pos + 1 :].strip(" \t") != "":
+                          if title_text[pos + 1 :].strip(" \t") != "":
                               return None
-                          closed = True
-                          break
-                      scan_pos += 1
-                  if not closed:
-                      # Continue scanning multiline title across subsequent lines.
-                      cur_idx = dest_idx + 1
-                      while cur_idx < n_lines:
-                          t_line = lines[cur_idx]
-                          t_stripped = t_line.rstrip("\r\n")
-                          t_matched, _, t_rest = match_containers(
-                              t_stripped, active_containers
-                          )
-                          if t_matched != len(active_containers) or t_rest.strip() == "":
-                              return None
-                          extra_title_lines.append(t_line)
-                          pos = 0
-                          while pos < len(t_rest):
-                              c = t_rest[pos]
-                              if c == "\\" and pos + 1 < len(t_rest):
-                                  pos += 2
-                                  continue
-                              if opener == "(" and c == "(":
-                                  return None
-                              if c == closer:
-                                  if t_rest[pos + 1 :].strip(" \t") != "":
-                                      return None
-                                  closed = True
-                                  end_idx = cur_idx
-                                  break
-                              pos += 1
-                          if closed:
-                              break
-                          cur_idx += 1
-                      if not closed:
+                          return collected, title_start_idx
+                      pos += 1
+                  cur_idx = title_start_idx + 1
+                  while cur_idx < n_lines:
+                      t_line = lines[cur_idx]
+                      t_stripped = t_line.rstrip("\r\n")
+                      t_matched, t_col, t_rest = match_containers(
+                          t_stripped, active_containers
+                      )
+                      if t_matched != len(active_containers) or t_rest.strip() == "":
                           return None
+                      t_sp, t_idx = leading_columns(t_rest, t_col)
+                      t_inner = t_rest[t_idx:]
+                      if t_sp <= 3:
+                          t_fm = FENCE_RE.match(t_inner)
+                          if (
+                              (t_fm and not (t_fm.group(1)[0] == "`" and "`" in t_fm.group(2)))
+                              or ATX_HEADING_RE.match(t_inner)
+                              or THEMATIC_BREAK_RE.match(t_inner)
+                              or QUOTE_MARKER_RE.match(t_inner)
+                              or match_html_block_start(t_inner, in_paragraph=True) is not None
+                          ):
+                              return None
+                      collected.append(t_line)
+                      pos = 0
+                      while pos < len(t_rest):
+                          c = t_rest[pos]
+                          if c == "\\" and pos + 1 < len(t_rest):
+                              pos += 2
+                              continue
+                          if opener == "(" and c == "(":
+                              return None
+                          if c == closer:
+                              if t_rest[pos + 1 :].strip(" \t") != "":
+                                  return None
+                              return collected, cur_idx
+                          pos += 1
+                      cur_idx += 1
+                  return None
+
+              # Validate optional title on the destination line or starting on the next line.
+              end_idx = dest_idx
+              extra_title_lines: list[str] = []
+              tail_stripped = tail.lstrip(" \t")
+              if tail_stripped:
+                  title_hit = scan_ref_title(dest_idx, tail_stripped, include_start_line=False)
+                  if title_hit is None:
+                      return None
+                  extra_title_lines, end_idx = title_hit
+              elif dest_idx + 1 < n_lines:
+                  nt_line = lines[dest_idx + 1]
+                  nt_stripped = nt_line.rstrip("\r\n")
+                  nt_matched, nt_col, nt_rest = match_containers(
+                      nt_stripped, active_containers
+                  )
+                  if nt_matched == len(active_containers) and nt_rest.strip() != "":
+                      nt_sp, nt_idx = leading_columns(nt_rest, nt_col)
+                      nt_inner = nt_rest[nt_idx:]
+                      if nt_sp <= 3 and nt_inner and nt_inner[0] in ('"', "'", "("):
+                          title_hit = scan_ref_title(
+                              dest_idx + 1, nt_inner, include_start_line=True
+                          )
+                          if title_hit is not None:
+                              extra_title_lines, end_idx = title_hit
 
               out_lines.append(dest_prefix + rewrite_target(target) + tail + dest_ending)
               out_lines.extend(extra_title_lines)
@@ -1230,16 +1246,6 @@ jobs:
               rendered += html_eof_closer + "\n"
           sys.stdout.write(rendered)
           PY
-            printf '\n## Release verification evidence\n\n'
-            printf -- '- Release URL: %s/%s/releases/tag/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG_NAME"
-            printf -- '- Tag object SHA: `%s`\n' "$TAG_OBJECT"
-            printf -- '- Target commit SHA: `%s`\n' "$TAG_COMMIT"
-            printf -- '- Trust-policy commit (`docs/allowed_signers`): `%s`\n' "$ALLOWED_SIGNERS_COMMIT"
-            printf -- '- Revocation-policy commit (`docs/revoked_signers`): `%s`\n' "$REVOKED_SIGNERS_COMMIT"
-            printf -- '- Policy evaluated at `origin/main`: `%s`\n' "$ORIGIN_MAIN"
-            printf -- '- Validation and publication workflow run: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-            printf -- '- Signature verification (`git verify-tag`, exit status `0`):\n\n'
-            printf '```text\n%s\n```\n' "$VERIFY_OUTPUT"
           } > "$RELEASE_NOTES"
 
           {
@@ -1320,19 +1326,24 @@ jobs:
           if not actual_body.endswith("\n"):
               actual_body += "\n"
 
-          marker = "\n## Release verification evidence\n\n"
-          if marker not in expected_body:
-              sys.stderr.write("Expected notes file lacks the verification evidence marker.\n")
+          sep = "\n---\n\n"
+          if sep not in expected_body:
+              sys.stderr.write("Expected notes file lacks the verification evidence separator.\n")
               sys.exit(1)
 
-          expected_prefix, expected_evidence = expected_body.rsplit(marker, 1)
-          if not actual_body.startswith(expected_prefix + marker):
+          expected_evidence, expected_record = expected_body.split(sep, 1)
+          if sep not in actual_body:
               sys.stderr.write(
-                  "Existing release body does not match the verified release record and evidence header.\n"
+                  "Existing release body lacks the verification evidence separator.\n"
               )
               sys.exit(1)
 
-          actual_evidence = actual_body[len(expected_prefix + marker) :]
+          actual_evidence, actual_record = actual_body.split(sep, 1)
+          if actual_record != expected_record:
+              sys.stderr.write(
+                  "Existing release record body does not match the verified release record.\n"
+              )
+              sys.exit(1)
           run_url_re = re.compile(
               r"^- Validation and publication workflow run: "
               + re.escape(os.environ["GITHUB_SERVER_URL"].rstrip("/"))

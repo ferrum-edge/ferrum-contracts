@@ -217,7 +217,7 @@ When a signed `contracts-edge-*` tag is pushed, `.github/workflows/release.yml`
 `docs/allowed_signers` and `docs/revoked_signers`, runs the repository
 validation suite, and idempotently publishes the GitHub Release from
 `docs/releases/<tag>.md` (rewriting repository-relative Markdown links to
-commit-pinned URLs) with a `Release verification evidence` section appended.
+commit-pinned URLs) with a `Release verification evidence` section prepended.
 Each release published by this workflow therefore records: the release id and
 publication timestamp as GitHub release metadata, and in its GitHub release
 notes the release URL, tag object SHA, target commit SHA, trust-policy and

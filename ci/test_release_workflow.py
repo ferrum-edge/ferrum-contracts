@@ -716,15 +716,64 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             f'[guide]: {blob_prefix}/docs/release-signing.md "Release\nsigning guide"\n',
         )
 
-        # 24. GFM table cells keep unmatched backticks isolated per cell.
+        # 24. GFM table cells keep unmatched backticks isolated per cell (including 1-column tables).
         out24 = run_rewriter(
             "| Col A ` | Col B |\n"
             "| --- | --- |\n"
             "| [Row Link](../release-signing.md) | `code` |\n"
+            "\n"
+            "Header `\n"
+            ":---:\n"
+            "[One Col](../release-signing.md) and `code`\n"
         )
         self.assertIn(
             f"| [Row Link]({blob_prefix}/docs/release-signing.md) | `code` |\n",
             out24,
+        )
+        self.assertIn(
+            f"[One Col]({blob_prefix}/docs/release-signing.md) and `code`\n",
+            out24,
+        )
+
+        # 25. Ref-title lookahead stops at HTML block openers (does not swallow <!--).
+        out25 = run_rewriter(
+            '[x]: ../release-signing.md "unclosed\n'
+            "<!--\n"
+            '[literal](../release-signing.md) "\n'
+        )
+        self.assertIn("<!--\n[literal](../release-signing.md) \"\n-->\n", out25)
+
+        # 26. Wrapped angle-bracket destination (CommonMark example 195) is pinned.
+        out26 = run_rewriter(
+            "[Foo bar]:\n"
+            "<../release-signing.md>\n"
+            "'title'\n"
+        )
+        self.assertEqual(
+            out26,
+            f"[Foo bar]:\n<{blob_prefix}/docs/release-signing.md>\n'title'\n",
+        )
+
+        # 27. Inline link with multiline quoted title (2+ newlines) is pinned.
+        out27 = run_rewriter(
+            '[Guide](../release-signing.md\n'
+            '  "Release\n'
+            '  signing\n'
+            '  guide")\n'
+        )
+        self.assertEqual(
+            out27,
+            f'[Guide]({blob_prefix}/docs/release-signing.md\n  "Release\n  signing\n  guide")\n',
+        )
+
+        # 28. Standalone next-line reference title is preserved verbatim (not rewritten as prose).
+        out28 = run_rewriter(
+            "[guide]: ../release-signing.md\n"
+            '"See [the fixture](../fixtures/README.md)"\n'
+        )
+        self.assertEqual(
+            out28,
+            f'[guide]: {blob_prefix}/docs/release-signing.md\n"See [the fixture](../fixtures/README.md)"\n',
         )
 
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
@@ -897,8 +946,9 @@ class ReleasePublishStepTests(unittest.TestCase):
             f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
         )
         self.verified_body = (
-            f"# {WORKFLOW_FIXTURE_TAG} release record\n\n"
-            + self.evidence_block
+            self.evidence_block
+            + "\n---\n\n"
+            + f"# {WORKFLOW_FIXTURE_TAG} release record\n"
         )
         self.notes_file.write_text(self.verified_body, encoding="utf-8")
         self.log_file = self.root / "gh.log"
@@ -971,13 +1021,14 @@ class ReleasePublishStepTests(unittest.TestCase):
             .replace("\n", "\r\n")
         )
         tricky_prefix_body = (
-            "Syntax example:\n\n"
+            self.evidence_block
+            + "\n---\n\n"
+            + "Syntax example:\n\n"
             "    <!-- indented comment marker\n\n"
             "Multiline `code\n<!-- span` here.\n\n"
             "- item with unclosed list fence\n"
             "  ```text\n"
-            "  sample output\n\n"
-            + self.evidence_block
+            "  sample output\n"
         )
         for label, expected_notes, existing_body in (
             ("standard", self.verified_body, self.verified_body),
@@ -1069,7 +1120,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             "## Release verification evidence",
             "## Release verification evidence\n\nDifferent section\n-----------------",
         )
-        tampered_record_prefix = "# Tampered release record\n\n" + self.evidence_block
+        tampered_record_prefix = self.evidence_block + "\n---\n\n# Tampered release record\n"
         literal_sha_placeholder = self.verified_body.replace(
             f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
             "- Trust-policy commit (`docs/allowed_signers`): <sha>",
@@ -1155,11 +1206,12 @@ class ReleasePublishStepTests(unittest.TestCase):
 
     def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
         tricky_prefix_body = (
-            "    <!-- indented comment marker\n\n"
+            self.evidence_block
+            + "\n---\n\n"
+            + "    <!-- indented comment marker\n\n"
             "- item\n"
             "  ```text\n"
-            "  unclosed list fence\n\n"
-            + self.evidence_block
+            "  unclosed list fence\n"
         )
         different_run_body = tricky_prefix_body.replace("/actions/runs/12345", "/actions/runs/77777")
         for label, expected_notes, existing_body in (

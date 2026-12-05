@@ -15,7 +15,7 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   and `docs/revoked_signers`, runs the full validation suite, and idempotently
   publishes the GitHub Release from `docs/releases/<tag>.md` (rewriting
   repository-relative Markdown links to commit-pinned URLs and verifying
-  evidence on existing releases) with verification evidence appended.
+  evidence on existing releases) with verification evidence prepended.
 - `ci/test_release_workflow.py` and inert public fixture
   `ci/testdata/release-workflow/`: offline tests covering
   `.github/workflows/release.yml` pinning/permissions, happy-path and
