@@ -247,10 +247,14 @@ signed `contracts-edge-*` tag automatically triggers
    `Release verification evidence` section prepended (release URL,
    tag object SHA, target commit SHA, trust-policy and revocation-policy
    commits, `git verify-tag` output and exit status `0`, and workflow run URL),
-   requiring no manual `gh release create` step. If a release for the tag
+   requiring no manual `gh release create` step. Publication is serialized
+   across tags and passes `--latest` only when no higher published
+   `contracts-edge-*` version (or `-rN` revision) already exists, passing
+   `--latest=false` otherwise so out-of-order or older releases cannot move
+   GitHub's `Latest` pointer backwards. If a release for the tag
    already exists, the workflow succeeds idempotently only when that release
-   is published and already records the verified tag object SHA, target commit
-   SHA, and signature verification evidence.
+   is published (not a draft or prerelease) and already records the verified
+   tag object SHA, target commit SHA, and signature verification evidence.
 
 Verify that the `Publish release` workflow run succeeds; consumers can also
 independently verify the remote tag from a clean clone using the

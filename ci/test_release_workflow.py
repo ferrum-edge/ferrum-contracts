@@ -156,6 +156,13 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(publish_job["runs-on"], validate_runner)
         self.assertEqual(publish_job["needs"], "verify-and-validate")
         self.assertEqual(publish_job["permissions"], {"contents": "write"})
+        self.assertEqual(
+            publish_job["concurrency"],
+            {
+                "group": "publish-contracts-release",
+                "cancel-in-progress": False,
+            },
+        )
         self.assertNotIn("env", verify_job)
         self.assertNotIn("env", publish_job)
 
@@ -588,6 +595,8 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("escaped_paren_in_abs_link", "See [Search](https://example.invalid/?q=foo\\)[term](bar)).\n"),
             ("backtick_in_link_target", "See [guide](weird`path).\n"),
             ("bare_url_with_link_syntax", "Visit https://example.invalid/[guide](../release-signing.md)\n"),
+            ("bare_url_after_colon_with_link_syntax", "URL:https://example.invalid/[guide](../release-signing.md)\n"),
+            ("bare_url_with_nbsp_and_link_syntax", "Visit https://example.invalid/\u00a0[guide](../release-signing.md)\n"),
             ("bare_www_with_link_syntax", "Visit www.example.invalid/[guide](../release-signing.md)\n"),
             ("bare_cr_line_ending", "Line one\r[link](../release-signing.md)\n"),
             ("entity_in_relative_path", "See [ent](..&#47;release-signing.md).\n"),
@@ -1010,9 +1019,11 @@ class ReleasePublishStepTests(unittest.TestCase):
 
     def test_fails_closed_on_malformed_releases_list_after_404(self) -> None:
         malformed_cases = (
+            ("empty_outer_list", []),
             ("null_and_unexpected_object", [[None, {"unexpected": True}]]),
             ("unwrapped_object_page", [{"tag_name": "contracts-edge-1.0.0", "draft": False, "prerelease": False}]),
             ("published_empty_tag_name", [[{"tag_name": "", "draft": False, "prerelease": False}]]),
+            ("published_whitespace_tag_name", [[{"tag_name": "   ", "draft": False, "prerelease": False}]]),
             ("non_bool_draft", [[{"tag_name": "contracts-edge-1.0.0", "draft": "false", "prerelease": False}]]),
         )
         for label, payload_obj in malformed_cases:
@@ -1078,9 +1089,58 @@ class ReleasePublishStepTests(unittest.TestCase):
         log = self.log_file.read_text(encoding="utf-8")
         self.assertIn(
             f"release create {WORKFLOW_FIXTURE_TAG} --repo ferrum-edge/ferrum-contracts "
-            f"--verify-tag --title {WORKFLOW_FIXTURE_TAG} --notes-file {self.notes_file}",
+            f"--verify-tag --latest --title {WORKFLOW_FIXTURE_TAG} --notes-file {self.notes_file}",
             log,
         )
+
+    def test_out_of_order_publication_does_not_move_latest_backwards(self) -> None:
+        state_file = self.root / "published_releases.json"
+        state_file.write_text(json.dumps([[]]), encoding="utf-8")
+        self._install_fake_gh(
+            f'STATE="{state_file}"\n'
+            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+            '  echo "gh: Not Found (HTTP 404)" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'if [[ "$1" == "api" && "$*" == *"--paginate --slurp"* && "$*" == *"/releases?per_page=100"* ]]; then\n'
+            '  cat "$STATE"\n'
+            '  exit 0\n'
+            'fi\n'
+            'if [[ "$1" == "release" && "$2" == "create" ]]; then\n'
+            '  tag="$3"\n'
+            '  STATE="$STATE" TAG="$tag" python3 -I - <<\'PY\'\n'
+            'import json, os\n'
+            'pages = json.load(open(os.environ["STATE"], encoding="utf-8"))\n'
+            'pages[0].append({"tag_name": os.environ["TAG"], "draft": False, "prerelease": False})\n'
+            'json.dump(pages, open(os.environ["STATE"], "w", encoding="utf-8"))\n'
+            'PY\n'
+            '  echo "https://github.com/ferrum-edge/ferrum-contracts/releases/tag/${tag}"\n'
+            '  exit 0\n'
+            'fi\n'
+            'exit 99\n'
+        )
+        # Publish 1.0.2 first -> becomes Latest (--latest).
+        # Publish 1.0.1 and 1.0.1-r2 after 1.0.2 -> must pass --latest=false.
+        # Publish 1.0.2-r2 after 1.0.2 -> higher revision, becomes Latest (--latest).
+        sequence = (
+            ("contracts-edge-1.0.2", "--latest"),
+            ("contracts-edge-1.0.1", "--latest=false"),
+            ("contracts-edge-1.0.1-r2", "--latest=false"),
+            ("contracts-edge-1.0.2-r2", "--latest"),
+        )
+        for tag, expected_flag in sequence:
+            with self.subTest(tag=tag):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                res = self._run_create(tag=tag)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                log = self.log_file.read_text(encoding="utf-8")
+                self.assertIn(
+                    f"release create {tag} --repo ferrum-edge/ferrum-contracts "
+                    f"--verify-tag {expected_flag} --title {tag} --notes-file {self.notes_file}",
+                    log,
+                )
 
     def test_fails_closed_on_non_404_api_error(self) -> None:
         self._install_fake_gh(

@@ -174,6 +174,9 @@ jobs:
     needs: verify-and-validate
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    concurrency:
+      group: publish-contracts-release
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -331,7 +334,8 @@ jobs:
           tag_commit = os.environ["TAG_COMMIT"]
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-          BARE_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+          HTTP_URL_RE = re.compile(r"https?://[^ \t\r\n]+", re.IGNORECASE)
+          WWW_URL_RE = re.compile(r"www\.[^ \t\r\n]+", re.IGNORECASE)
           COL0_FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           CLOSE_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([ \t]*)$")
           INDENTED_FENCE_RE = re.compile(r"^[ ]+(?:`{3,}|~{3,})")
@@ -414,18 +418,19 @@ jobs:
                       out.append(line[i:end])
                       i = end
                       continue
-                  if i == 0 or line[i - 1] in " (*_~":
-                      um = BARE_URL_RE.match(line, i)
-                      if um:
-                          token = um.group(0)
-                          if any(bad in token for bad in "[]<`"):
-                              fail(
-                                  lineno,
-                                  f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
-                              )
-                          out.append(token)
-                          i = um.end()
-                          continue
+                  um = HTTP_URL_RE.match(line, i)
+                  if not um and (i == 0 or not line[i - 1].isalnum()):
+                      um = WWW_URL_RE.match(line, i)
+                  if um:
+                      token = um.group(0)
+                      if any(bad in token for bad in "[]<`"):
+                          fail(
+                              lineno,
+                              f"ambiguous bare URL containing Markdown syntax is not supported: {token!r}",
+                          )
+                      out.append(token)
+                      i = um.end()
+                      continue
                   if ch == "<" and RAW_HTML_RE.match(line[i:]):
                       fail(lineno, "raw HTML and HTML comments are not supported outside fenced code blocks")
                   if ch == "!" and i + 1 < n and line[i + 1] == "[":
@@ -601,29 +606,47 @@ jobs:
           trap 'rm -rf "$WORK_DIR" "$RELEASE_NOTES"' EXIT
 
           EXISTING_URL=""
+          MAKE_LATEST="false"
           check_existing_release() {
             local out_file="$1"
             local err_file="$2"
             if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
               if grep -Eq 'HTTP 404|404 Not Found' "$err_file"; then
                 # /releases/tags/{tag} returns 404 for draft releases; check the full releases list
-                # before creating so an existing draft cannot lead to a duplicate release.
+                # before creating so an existing draft cannot lead to a duplicate release and so
+                # Latest never moves backwards when an older version publishes out of order.
                 local list_out="${out_file}.list.json"
                 local list_err="${err_file}.list"
+                local latest_file="${out_file}.latest"
                 if ! gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" >"$list_out" 2>"$list_err"; then
                   cat "$list_err" >&2
                   return 1
                 fi
                 local list_rc=0
-                RELEASE_LIST_FILE="$list_out" EXPECTED_TAG="$TAG_NAME" python3 -I - <<'PY' || list_rc=$?
+                RELEASE_LIST_FILE="$list_out" EXPECTED_TAG="$TAG_NAME" LATEST_FILE="$latest_file" python3 -I - <<'PY' || list_rc=$?
+          from __future__ import annotations
+
           import json
           import os
+          import re
           import sys
+
+          TAG_VER_RE = re.compile(
+              r"^contracts-edge-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-r([2-9]|[1-9][0-9]+))?$"
+          )
+
+
+          def parse_tag_version(tag: str) -> tuple[int, int, int, int] | None:
+              m = TAG_VER_RE.fullmatch(tag)
+              if not m:
+                  return None
+              return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)) if m.group(4) else 1)
+
 
           with open(os.environ["RELEASE_LIST_FILE"], encoding="utf-8") as handle:
               pages = json.load(handle)
 
-          if not isinstance(pages, list):
+          if not isinstance(pages, list) or len(pages) == 0:
               sys.stderr.write("Unexpected response from releases list endpoint.\n")
               sys.exit(1)
 
@@ -648,12 +671,17 @@ jobs:
                       if tag_val is not None and not isinstance(tag_val, str):
                           sys.stderr.write("Malformed draft tag_name in releases list endpoint.\n")
                           sys.exit(1)
-                  elif not isinstance(tag_val, str) or not tag_val:
+                  elif not isinstance(tag_val, str) or not tag_val.strip():
                       sys.stderr.write("Malformed published tag_name in releases list endpoint.\n")
                       sys.exit(1)
                   items.append(entry)
 
           expected_tag = os.environ["EXPECTED_TAG"]
+          expected_ver = parse_tag_version(expected_tag)
+          if expected_ver is None:
+              sys.stderr.write(f"Unexpected tag version format: {expected_tag!r}\n")
+              sys.exit(1)
+
           matches = [r for r in items if r["tag_name"] == expected_tag]
           if matches:
               if (
@@ -671,6 +699,18 @@ jobs:
                   f"Existing draft, prerelease, or duplicate release(s) found for tag {expected_tag!r}: {states}\n"
               )
               sys.exit(2)
+
+          has_newer_published = False
+          for r in items:
+              if r["draft"] or r["prerelease"]:
+                  continue
+              other_ver = parse_tag_version(r["tag_name"])
+              if other_ver is not None and other_ver > expected_ver:
+                  has_newer_published = True
+                  break
+
+          with open(os.environ["LATEST_FILE"], "w", encoding="utf-8") as handle:
+              handle.write("false\n" if has_newer_published else "true\n")
           PY
                 if [[ "$list_rc" -eq 3 ]]; then
                   if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" >"$out_file" 2>"$err_file"; then
@@ -682,6 +722,11 @@ jobs:
                 elif [[ "$list_rc" -ne 0 ]]; then
                   return 1
                 else
+                  MAKE_LATEST="$(cat "$latest_file")"
+                  if [[ "$MAKE_LATEST" != "true" && "$MAKE_LATEST" != "false" ]]; then
+                    echo "::error::Invalid latest flag computed from releases list: '${MAKE_LATEST}'." >&2
+                    return 1
+                  fi
                   return 10
                 fi
               else
@@ -823,10 +868,16 @@ jobs:
             exit 1
           fi
 
+          LATEST_FLAG="--latest=false"
+          if [[ "$MAKE_LATEST" == "true" ]]; then
+            LATEST_FLAG="--latest"
+          fi
+
           CREATE_ERR="${WORK_DIR}/release-create.err"
           if ! gh release create "$TAG_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
+            "$LATEST_FLAG" \
             --title "$TAG_NAME" \
             --notes-file "$RELEASE_NOTES" 2>"$CREATE_ERR"; then
             RECHECK_OUT="${WORK_DIR}/release-recheck.json"
