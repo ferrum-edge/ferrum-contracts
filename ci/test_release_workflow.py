@@ -600,6 +600,45 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             out11,
         )
 
+        # 12. Wrapped link inside a blockquote keeps the quote prefix and pins the target.
+        out12 = run_rewriter(
+            "> [Guide](\n"
+            ">   ../release-signing.md)\n"
+        )
+        self.assertEqual(
+            out12,
+            f"> [Guide](\n>   {blob_prefix}/docs/release-signing.md)\n",
+        )
+
+        # 13. Wrapped ref candidate before a list-contained tilde fence must not consume the fence.
+        out13 = run_rewriter(
+            "- [guide]:\n"
+            "  ~~~text\n"
+            "  [literal](../release-signing.md)\n"
+            "  ~~~\n"
+        )
+        self.assertIn("  ~~~text\n  [literal](../release-signing.md)\n  ~~~\n", out13)
+
+        # 14. Ordered-list marker starting at 2 does not interrupt a paragraph / multiline code span.
+        out14 = run_rewriter(
+            "Start `code\n"
+            "2. [literal](../release-signing.md)\n"
+            "end`.\n"
+        )
+        self.assertIn("2. [literal](../release-signing.md)\n", out14)
+
+        # 15. Thematic break ends paragraph state before indented code and reference definitions.
+        out15 = run_rewriter(
+            "Intro paragraph\n"
+            "***\n"
+            "    [indented](../release-signing.md)\n"
+            "\n"
+            "***\n"
+            "[after-hr]: ../release-signing.md\n"
+        )
+        self.assertIn("    [indented](../release-signing.md)\n", out15)
+        self.assertIn(f"[after-hr]: {blob_prefix}/docs/release-signing.md\n", out15)
+
     def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.

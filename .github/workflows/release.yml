@@ -317,8 +317,14 @@ jobs:
           FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
           ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
           SETEXT_RE = re.compile(r"^(?:=+|-+)[ \t]*$")
-          LIST_MARKER_RE = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])(?:([ \t]+)|$)")
+          THEMATIC_BREAK_RE = re.compile(
+              r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$"
+          )
+          LIST_MARKER_RE = re.compile(r"^(?:([-+*])|([0-9]{1,9})([.)]))(?:([ \t]+)|$)")
           QUOTE_MARKER_RE = re.compile(r"^>[ ]?")
+          REF_TITLE_TAIL_RE = re.compile(
+              r'^(?:[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\'|\((?:\\.|[^()\\\r\n])*\)))?[ \t]*$'
+          )
           REF_DEF_RE = re.compile(
               r"^(\[[^\]]+\]:[ \t]*)(<[^>\r\n]+>|[^ \t\r\n]+)([ \t]+.*)?$"
           )
@@ -400,29 +406,43 @@ jobs:
 
 
           def parse_new_containers(
-              rest: str, cur_col: int
+              rest: str, cur_col: int, *, interrupting_paragraph: bool
           ) -> tuple[list[tuple[str, int]], int, str]:
               """Consume any new nested quote/list markers starting a block."""
               added: list[tuple[str, int]] = []
+              in_para = interrupting_paragraph
               while True:
                   sp, idx = leading_columns(rest, cur_col)
                   if sp > 3:
                       break
                   after_sp = rest[idx:]
+                  if THEMATIC_BREAK_RE.match(after_sp):
+                      break
                   qm = QUOTE_MARKER_RE.match(after_sp)
                   if qm:
                       added.append(("quote", 0))
                       cur_col = cur_col + sp + len(qm.group(0))
                       rest = after_sp[len(qm.group(0)) :]
+                      in_para = False
                       continue
                   lm = LIST_MARKER_RE.match(after_sp)
                   if lm:
+                      after_marker = after_sp[len(lm.group(0)) :]
+                      if in_para:
+                          # CommonMark 5.2: empty list items and ordered lists not
+                          # starting at 1 cannot interrupt a paragraph.
+                          if after_marker.strip() == "":
+                              break
+                          ord_digits = lm.group(2)
+                          if ord_digits is not None and ord_digits != "1":
+                              break
                       marker_w = len(lm.group(0).expandtabs(4))
-                      if not lm.group(1):
+                      if not lm.group(4):
                           marker_w += 1
                       added.append(("list", sp + marker_w))
                       cur_col = cur_col + sp + marker_w
-                      rest = after_sp[len(lm.group(0)) :]
+                      rest = after_marker
+                      in_para = False
                       continue
                   break
               return added, cur_col, rest
@@ -587,7 +607,7 @@ jobs:
               lines = handle.readlines()
 
           result: list[str] = []
-          plain_buf: list[str] = []
+          plain_buf: list[tuple[str, str]] = []
           containers: list[tuple[str, int]] = []
           fence_char = ""
           fence_len = 0
@@ -600,7 +620,22 @@ jobs:
           def flush_plain() -> None:
               if not plain_buf:
                   return
-              result.append(rewrite_inline_links("".join(plain_buf)))
+              joined = "".join(content for _, content in plain_buf)
+              rewritten = rewrite_inline_links(joined)
+              parts = rewritten.split("\n")
+              if rewritten.endswith("\n"):
+                  new_lines = [p + "\n" for p in parts[:-1]]
+              else:
+                  new_lines = [p + "\n" for p in parts[:-1]] + [parts[-1]]
+              if len(new_lines) == len(plain_buf):
+                  result.extend(
+                      prefix + new_content
+                      for (prefix, _), new_content in zip(plain_buf, new_lines)
+                  )
+              else:
+                  result.append(
+                      rewrite_inline_links("".join(p + c for p, c in plain_buf))
+                  )
               plain_buf.clear()
 
 
@@ -611,10 +646,54 @@ jobs:
               m = REF_DEF_RE.match(content)
               if not m:
                   return None
+              suffix = m.group(3) or ""
+              if suffix and not REF_TITLE_TAIL_RE.match(suffix):
+                  return None
               prefix = line[:prefix_len] + m.group(1)
               target = m.group(2)
-              suffix = m.group(3) or ""
               return prefix + rewrite_target(target) + suffix + ending
+
+
+          def try_rewrite_wrapped_ref_def(
+              line: str,
+              next_line: str,
+              active_containers: list[tuple[str, int]],
+          ) -> list[str] | None:
+              next_stripped = next_line.rstrip("\r\n")
+              next_ending = next_line[len(next_stripped) :]
+              n_matched, n_col, n_rest = match_containers(next_stripped, active_containers)
+              if n_matched != len(active_containers) or n_rest.strip() == "":
+                  return None
+              n_sp, n_idx = leading_columns(n_rest, n_col)
+              if n_sp >= 4:
+                  return None
+              n_inner = n_rest[n_idx:]
+              fm = FENCE_RE.match(n_inner)
+              if fm and not (fm.group(1)[0] == "`" and "`" in fm.group(2)):
+                  return None
+              if (
+                  ATX_HEADING_RE.match(n_inner)
+                  or THEMATIC_BREAK_RE.match(n_inner)
+                  or QUOTE_MARKER_RE.match(n_inner)
+                  or LIST_MARKER_RE.match(n_inner)
+                  or n_inner.startswith("<!--")
+              ):
+                  return None
+              cm = REF_DEF_CONT_RE.match(n_rest)
+              if not cm:
+                  return None
+              suffix = cm.group(3) or ""
+              if suffix and not REF_TITLE_TAIL_RE.match(suffix):
+                  return None
+              n_prefix_len = len(next_stripped) - len(n_rest)
+              return [
+                  line,
+                  next_line[:n_prefix_len]
+                  + cm.group(1)
+                  + rewrite_target(cm.group(2))
+                  + suffix
+                  + next_ending,
+              ]
 
 
           i_line = 0
@@ -664,6 +743,7 @@ jobs:
                       continue
 
               matched, cur_col, rest = match_containers(stripped, containers)
+              container_prefix_len = len(stripped) - len(rest)
 
               if rest.strip() == "":
                   flush_plain()
@@ -683,16 +763,52 @@ jobs:
                       i_line += 1
                       continue
 
-              # Probe container-closing / block-interrupting constructs on matched prefix.
               probe_containers = containers[:matched]
-              added, after_col, after_rest = parse_new_containers(rest, cur_col)
+              sp_probe, idx_probe = leading_columns(rest, cur_col)
+              inner_probe = rest[idx_probe:]
+
+              # Setext heading underline (CommonMark 4.3) takes precedence over thematic break
+              # and list items when directly following paragraph lines.
+              if (
+                  sp_probe <= 3
+                  and in_paragraph
+                  and matched == len(containers)
+                  and SETEXT_RE.match(inner_probe)
+              ):
+                  plain_buf.append(
+                      (line[:container_prefix_len], line[container_prefix_len:])
+                  )
+                  flush_plain()
+                  in_paragraph = False
+                  i_line += 1
+                  continue
+
+              # Thematic break (CommonMark 4.1) takes precedence over list markers.
+              if sp_probe <= 3 and THEMATIC_BREAK_RE.match(inner_probe):
+                  flush_plain()
+                  containers = probe_containers
+                  result.append(line)
+                  in_paragraph = False
+                  i_line += 1
+                  continue
+
+              # Probe container-closing / block-interrupting constructs on matched prefix.
+              added, after_col, after_rest = parse_new_containers(
+                  rest, cur_col, interrupting_paragraph=in_paragraph
+              )
               if added:
                   flush_plain()
                   containers = probe_containers + added
                   sp, idx = leading_columns(after_rest, after_col)
                   inner = after_rest[idx:]
                   prefix_len = len(stripped) - len(inner)
+                  after_prefix_len = len(stripped) - len(after_rest)
                   if sp >= 4:
+                      result.append(line)
+                      in_paragraph = False
+                      i_line += 1
+                      continue
+                  if THEMATIC_BREAK_RE.match(inner):
                       result.append(line)
                       in_paragraph = False
                       i_line += 1
@@ -715,7 +831,9 @@ jobs:
                       i_line += 1
                       continue
                   if ATX_HEADING_RE.match(inner):
-                      plain_buf.append(line)
+                      plain_buf.append(
+                          (line[:after_prefix_len], line[after_prefix_len:])
+                      )
                       flush_plain()
                       in_paragraph = False
                       i_line += 1
@@ -727,32 +845,23 @@ jobs:
                       i_line += 1
                       continue
                   if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
-                      next_line = lines[i_line + 1]
-                      next_stripped = next_line.rstrip("\r\n")
-                      next_ending = next_line[len(next_stripped) :]
-                      n_matched, _, n_rest = match_containers(next_stripped, containers)
-                      if n_matched == len(containers) and n_rest.strip() != "":
-                          cm = REF_DEF_CONT_RE.match(n_rest)
-                          if cm:
-                              n_prefix_len = len(next_stripped) - len(n_rest)
-                              result.append(line)
-                              result.append(
-                                  next_line[:n_prefix_len]
-                                  + cm.group(1)
-                                  + rewrite_target(cm.group(2))
-                                  + (cm.group(3) or "")
-                                  + next_ending
-                              )
-                              in_paragraph = False
-                              i_line += 2
-                              continue
-                  plain_buf.append(line)
+                      wrapped_ref = try_rewrite_wrapped_ref_def(
+                          line, lines[i_line + 1], containers
+                      )
+                      if wrapped_ref is not None:
+                          result.extend(wrapped_ref)
+                          in_paragraph = False
+                          i_line += 2
+                          continue
+                  plain_buf.append(
+                      (line[:after_prefix_len], line[after_prefix_len:])
+                  )
                   in_paragraph = inner.strip() != ""
                   i_line += 1
                   continue
 
-              sp, idx = leading_columns(rest, cur_col)
-              inner = rest[idx:]
+              sp, idx = sp_probe, idx_probe
+              inner = inner_probe
               prefix_len = len(stripped) - len(inner)
               if sp <= 3:
                   # HTML comment block (CommonMark type 2).
@@ -764,14 +873,6 @@ jobs:
                       if "-->" not in inner[4:]:
                           in_html_comment = True
                           comment_containers = list(containers)
-                      i_line += 1
-                      continue
-
-                  # Setext heading underline terminates the preceding paragraph.
-                  if in_paragraph and matched == len(containers) and SETEXT_RE.match(inner):
-                      plain_buf.append(line)
-                      flush_plain()
-                      in_paragraph = False
                       i_line += 1
                       continue
 
@@ -792,7 +893,9 @@ jobs:
                   if ATX_HEADING_RE.match(inner):
                       flush_plain()
                       containers = probe_containers
-                      plain_buf.append(line)
+                      plain_buf.append(
+                          (line[:container_prefix_len], line[container_prefix_len:])
+                      )
                       flush_plain()
                       in_paragraph = False
                       i_line += 1
@@ -806,28 +909,17 @@ jobs:
                           i_line += 1
                           continue
                       if REF_DEF_LABEL_RE.match(inner) and i_line + 1 < n_lines:
-                          next_line = lines[i_line + 1]
-                          next_stripped = next_line.rstrip("\r\n")
-                          next_ending = next_line[len(next_stripped) :]
-                          n_matched, _, n_rest = match_containers(
-                              next_stripped, probe_containers
+                          wrapped_ref = try_rewrite_wrapped_ref_def(
+                              line, lines[i_line + 1], probe_containers
                           )
-                          if n_matched == len(probe_containers) and n_rest.strip() != "":
-                              cm = REF_DEF_CONT_RE.match(n_rest)
-                              if cm:
-                                  n_prefix_len = len(next_stripped) - len(n_rest)
-                                  result.append(line)
-                                  result.append(
-                                      next_line[:n_prefix_len]
-                                      + cm.group(1)
-                                      + rewrite_target(cm.group(2))
-                                      + (cm.group(3) or "")
-                                      + next_ending
-                                  )
-                                  i_line += 2
-                                  continue
+                          if wrapped_ref is not None:
+                              result.extend(wrapped_ref)
+                              i_line += 2
+                              continue
 
-              plain_buf.append(line)
+              plain_buf.append(
+                  (line[:container_prefix_len], line[container_prefix_len:])
+              )
               in_paragraph = True
               i_line += 1
 
