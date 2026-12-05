@@ -1,2 +1,2 @@
 # Inert test-only signer for ci/test_release_workflow.py.
-fixture@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKp20ewwuQ3CQcnOaytveKLm2YPesKaDfkSchR5wpqC6
+fixture@example.invalid namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMFx39/pwBEtth9fd8HcM75clozj25RWOhE0vLK1BXrZ

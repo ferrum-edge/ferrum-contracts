@@ -104,6 +104,7 @@ jobs:
             exit 1
           fi
 
+          VERIFY_RC=0
           VERIFY_OUTPUT="$(
             GIT_CONFIG_NOSYSTEM=1 \
             GIT_CONFIG_GLOBAL=/dev/null \
@@ -113,8 +114,14 @@ jobs:
                 -c gpg.openpgp.program=false \
                 -c gpg.x509.program=false \
                 verify-tag "$TAG_OBJECT" 2>&1
-          )"
-          printf '%s\n' "$VERIFY_OUTPUT"
+          )" || VERIFY_RC=$?
+          if [[ -n "$VERIFY_OUTPUT" ]]; then
+            printf '%s\n' "$VERIFY_OUTPUT"
+          fi
+          if [[ "$VERIFY_RC" -ne 0 ]]; then
+            echo "::error::SSH tag signature verification failed for '${TAG_NAME}' (exit ${VERIFY_RC})."
+            exit "$VERIFY_RC"
+          fi
           if ! grep -Fq 'Good "git" signature for ' <<< "$VERIFY_OUTPUT"; then
             echo "::error::Tag signature verification did not report a good git SSH signature."
             exit 1
@@ -125,8 +132,13 @@ jobs:
             echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
             exit 1
           fi
-          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" || ! -s "$NOTES_FILE" ]]; then
-            echo "::error::Required release record '${NOTES_FILE}' is missing, empty, or a symlink."
+          git show "${TAG_COMMIT}:${NOTES_FILE}" > "${TRUST_DIR}/release-record.md"
+          if [[ ! -s "${TRUST_DIR}/release-record.md" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' in tag commit '${TAG_COMMIT}' is empty."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" ]] || ! cmp -s "${TRUST_DIR}/release-record.md" "$NOTES_FILE"; then
+            echo "::error::Working-tree release record '${NOTES_FILE}' is missing, a symlink, or differs from tag commit '${TAG_COMMIT}'."
             exit 1
           fi
 
@@ -240,6 +252,7 @@ jobs:
             exit 1
           fi
 
+          VERIFY_RC=0
           VERIFY_OUTPUT="$(
             GIT_CONFIG_NOSYSTEM=1 \
             GIT_CONFIG_GLOBAL=/dev/null \
@@ -249,10 +262,17 @@ jobs:
                 -c gpg.openpgp.program=false \
                 -c gpg.x509.program=false \
                 verify-tag "$TAG_OBJECT" 2>&1
-          )"
-          printf '%s\n' "$VERIFY_OUTPUT"
-          if ! grep -Fq 'Good "git" signature for ' <<< "$VERIFY_OUTPUT"; then
-            echo "::error::Tag signature verification did not report a good git SSH signature."
+          )" || VERIFY_RC=$?
+          if [[ -n "$VERIFY_OUTPUT" ]]; then
+            printf '%s\n' "$VERIFY_OUTPUT"
+          fi
+          if [[ "$VERIFY_RC" -ne 0 ]]; then
+            echo "::error::SSH tag signature verification failed for '${TAG_NAME}' (exit ${VERIFY_RC})."
+            exit "$VERIFY_RC"
+          fi
+          VERIFY_SIG_LINE="$(printf '%s\n' "$VERIFY_OUTPUT" | grep -Fm 1 'Good "git" signature for ' || true)"
+          if [[ ! "$VERIFY_SIG_LINE" =~ ^Good\ \"git\"\ signature\ for\ .+\ with\ .+\ key\ SHA256:[A-Za-z0-9+/=]+$ ]]; then
+            echo "::error::Tag signature verification did not report a recognized git SSH signature line."
             exit 1
           fi
 
@@ -261,8 +281,13 @@ jobs:
             echo "::error::Required release record '${NOTES_FILE}' is missing or not a regular file in tag commit '${TAG_COMMIT}'."
             exit 1
           fi
-          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" || ! -s "$NOTES_FILE" ]]; then
-            echo "::error::Required release record '${NOTES_FILE}' is missing, empty, or a symlink."
+          git show "${TAG_COMMIT}:${NOTES_FILE}" > "${TRUST_DIR}/release-record.md"
+          if [[ ! -s "${TRUST_DIR}/release-record.md" ]]; then
+            echo "::error::Required release record '${NOTES_FILE}' in tag commit '${TAG_COMMIT}' is empty."
+            exit 1
+          fi
+          if [[ -L "$NOTES_FILE" || ! -f "$NOTES_FILE" ]] || ! cmp -s "${TRUST_DIR}/release-record.md" "$NOTES_FILE"; then
+            echo "::error::Working-tree release record '${NOTES_FILE}' is missing, a symlink, or differs from tag commit '${TAG_COMMIT}'."
             exit 1
           fi
 
@@ -272,7 +297,8 @@ jobs:
           RELEASE_NOTES="${RUNNER_TEMP}/release-notes-${TAG_NAME}.md"
           umask 077
           {
-            NOTES_SOURCE="$NOTES_FILE" \
+            NOTES_SOURCE="${TRUST_DIR}/release-record.md" \
+            NOTES_REL_PATH="$NOTES_FILE" \
             BASE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             TAG_COMMIT="$TAG_COMMIT" \
             python3 -I - <<'PY'
@@ -282,9 +308,9 @@ jobs:
           import sys
 
           source_path = os.environ["NOTES_SOURCE"]
+          source_dir = posixpath.dirname(os.environ["NOTES_REL_PATH"])
           base_url = os.environ["BASE_URL"].rstrip("/")
           tag_commit = os.environ["TAG_COMMIT"]
-          source_dir = posixpath.dirname(source_path)
 
           SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
           FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
@@ -296,16 +322,32 @@ jobs:
           def rewrite_target(raw_target: str) -> str:
               wrapped = raw_target.startswith("<") and raw_target.endswith(">")
               target = raw_target[1:-1] if wrapped else raw_target
-              if not target or target.startswith(("#", "/")) or SCHEME_RE.match(target):
+              if (
+                  not target
+                  or target.startswith(("#", "//"))
+                  or SCHEME_RE.match(target)
+              ):
                   return raw_target
-              path_part, sep, frag = target.partition("#")
+
+              before_frag, frag_sep, frag = target.partition("#")
+              path_part, query_sep, query = before_frag.partition("?")
               if not path_part:
                   return raw_target
-              resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
-              if resolved in ("", ".", "..") or resolved.startswith(("../", "/")):
+              suffix = f"{query_sep}{query}{frag_sep}{frag}"
+
+              if path_part.startswith("/"):
+                  stripped = path_part.lstrip("/")
+                  resolved = "." if not stripped else posixpath.normpath(stripped)
+              else:
+                  resolved = posixpath.normpath(posixpath.join(source_dir, path_part))
+
+              if resolved == ".." or resolved.startswith(("../", "/")):
                   return raw_target
-              kind = "tree" if os.path.isdir(resolved) else "blob"
-              rewritten = f"{base_url}/{kind}/{tag_commit}/{resolved}{sep}{frag}"
+              if resolved in ("", "."):
+                  rewritten = f"{base_url}/tree/{tag_commit}{suffix}"
+              else:
+                  kind = "tree" if os.path.isdir(resolved) else "blob"
+                  rewritten = f"{base_url}/{kind}/{tag_commit}/{resolved}{suffix}"
               return f"<{rewritten}>" if wrapped else rewritten
 
 
@@ -314,10 +356,18 @@ jobs:
               ticks = 0
               while pos + ticks < n and text[pos + ticks] == "`":
                   ticks += 1
-              close = text.find("`" * ticks, pos + ticks)
-              if close == -1:
-                  return pos + ticks
-              return close + ticks
+              j = pos + ticks
+              while j < n:
+                  if text[j] == "`":
+                      run = 0
+                      while j + run < n and text[j + run] == "`":
+                          run += 1
+                      if run == ticks:
+                          return j + run
+                      j += run
+                  else:
+                      j += 1
+              return pos + ticks
 
 
           def rewrite_inline_links(chunk: str) -> str:
@@ -457,6 +507,8 @@ jobs:
           rendered = "".join(result)
           if not rendered.endswith("\n"):
               rendered += "\n"
+          if fence_char:
+              rendered += (fence_char * fence_len) + "\n"
           sys.stdout.write(rendered)
           PY
             printf '\n## Release verification evidence\n\n'
@@ -475,6 +527,7 @@ jobs:
             printf 'tag_name=%s\n' "$TAG_NAME"
             printf 'tag_object=%s\n' "$TAG_OBJECT"
             printf 'tag_commit=%s\n' "$TAG_COMMIT"
+            printf 'verify_sig_line=%s\n' "$VERIFY_SIG_LINE"
             printf 'notes_file=%s\n' "$RELEASE_NOTES"
           } >> "$GITHUB_OUTPUT"
 
@@ -485,6 +538,7 @@ jobs:
           TAG_NAME: ${{ steps.verify.outputs.tag_name }}
           TAG_OBJECT: ${{ steps.verify.outputs.tag_object }}
           TAG_COMMIT: ${{ steps.verify.outputs.tag_commit }}
+          VERIFY_SIG_LINE: ${{ steps.verify.outputs.verify_sig_line }}
           RELEASE_NOTES: ${{ steps.verify.outputs.notes_file }}
         run: |
           set -euo pipefail
@@ -493,6 +547,7 @@ jobs:
           : "${TAG_NAME:?Missing TAG_NAME}"
           : "${TAG_OBJECT:?Missing TAG_OBJECT}"
           : "${TAG_COMMIT:?Missing TAG_COMMIT}"
+          : "${VERIFY_SIG_LINE:?Missing VERIFY_SIG_LINE}"
           : "${RELEASE_NOTES:?Missing RELEASE_NOTES}"
           : "${RUNNER_TEMP:?Missing RUNNER_TEMP}"
 
@@ -520,9 +575,11 @@ jobs:
               EXPECTED_TAG="$TAG_NAME" \
               EXPECTED_TAG_OBJECT="$TAG_OBJECT" \
               EXPECTED_TAG_COMMIT="$TAG_COMMIT" \
+              EXPECTED_SIG_LINE="$VERIFY_SIG_LINE" \
               python3 -I - <<'PY'
           import json
           import os
+          import re
           import sys
 
           with open(os.environ["RELEASE_JSON_FILE"], encoding="utf-8") as handle:
@@ -536,16 +593,32 @@ jobs:
               sys.exit(1)
 
           body = data.get("body") or ""
+          heading_matches = list(
+              re.finditer(r"(?m)^## Release verification evidence[ \t]*$", body)
+          )
+          if not heading_matches:
+              sys.stderr.write(
+                  "Existing release is missing the '## Release verification evidence' section.\n"
+              )
+              sys.exit(1)
+
+          section_start = heading_matches[-1].end()
+          next_heading = re.search(r"(?m)^## ", body[section_start:])
+          evidence_section = (
+              body[section_start : section_start + next_heading.start()]
+              if next_heading
+              else body[section_start:]
+          )
+
           required = (
-              "## Release verification evidence",
               f"- Tag object SHA: `{os.environ['EXPECTED_TAG_OBJECT']}`",
               f"- Target commit SHA: `{os.environ['EXPECTED_TAG_COMMIT']}`",
-              'Good "git" signature for ',
+              os.environ["EXPECTED_SIG_LINE"],
           )
-          missing = [item for item in required if item not in body]
+          missing = [item for item in required if item not in evidence_section]
           if missing:
               sys.stderr.write(
-                  "Existing release is missing verification evidence: "
+                  "Existing release evidence section is missing: "
                   + ", ".join(missing)
                   + "\n"
               )

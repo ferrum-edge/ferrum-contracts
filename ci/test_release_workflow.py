@@ -25,10 +25,18 @@ VALIDATE_WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
 SIGNING_FIXTURE = ROOT / "ci" / "testdata" / "release-signing"
 WORKFLOW_FIXTURE = ROOT / "ci" / "testdata" / "release-workflow"
 WORKFLOW_FIXTURE_TAG = "contracts-edge-0.0.1"
-WORKFLOW_FIXTURE_TREE = "4e0e42885b45e6556521d7dbe46a996a0199ead9"
-WORKFLOW_FIXTURE_COMMIT = "44c8633226223eb9a27b55996aa18f90132c60d6"
-WORKFLOW_FIXTURE_TAG_OBJECT = "6e941ca8e4d0b6461edc51a2bcb8d8c6df075b02"
+WORKFLOW_FIXTURE_TREE = "c13242abc0faffde99f3a8112615cf6cb36aad62"
+WORKFLOW_FIXTURE_COMMIT = "3e1df75a20e93a88fa80150ed749b7899f103384"
+WORKFLOW_FIXTURE_TAG_OBJECT = "9368a97a8a5dc7b37f8778842f7bd6cb57c92786"
+WORKFLOW_FIXTURE_SIG_LINE = (
+    'Good "git" signature for fixture@example.invalid with ED25519 key '
+    "SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg"
+)
 _SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
+_HEREDOC_RE = re.compile(
+    r"python3 -I - <<'PY'\n(.*?)\nPY",
+    re.DOTALL,
+)
 
 
 def _load_yaml_module():
@@ -217,6 +225,10 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(
             create_step["env"].get("TAG_COMMIT"), "${{ steps.verify.outputs.tag_commit }}"
         )
+        self.assertEqual(
+            create_step["env"].get("VERIFY_SIG_LINE"),
+            "${{ steps.verify.outputs.verify_sig_line }}",
+        )
 
     def test_ferrum_policy_does_not_trust_workflow_fixture_key(self) -> None:
         fixture_key = (WORKFLOW_FIXTURE / "signer.pub").read_text(encoding="utf-8").split()[1]
@@ -236,6 +248,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             release["jobs"]["publish-release"],
             "Verify signed tag and assemble release notes",
         )["run"]
+        match = _HEREDOC_RE.search(cls.publish_verify_script)
+        if match is None:
+            raise AssertionError("Expected Markdown link rewriter heredoc")
+        cls.rewriter_script = match.group(1)
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -308,11 +324,11 @@ class ReleaseVerificationStepTests(unittest.TestCase):
     def test_valid_signed_tag_passes_both_steps_and_assembles_notes(self) -> None:
         res1 = self.run_verify(script=self.verify_script)
         self.assertEqual(res1.returncode, 0, res1.stdout + res1.stderr)
-        self.assertIn('Good "git" signature for fixture@example.invalid', res1.stdout)
+        self.assertIn(WORKFLOW_FIXTURE_SIG_LINE, res1.stdout)
 
         res2 = self.run_verify(script=self.publish_verify_script)
         self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
-        self.assertIn('Good "git" signature for fixture@example.invalid', res2.stdout)
+        self.assertIn(WORKFLOW_FIXTURE_SIG_LINE, res2.stdout)
 
         outputs = dict(
             line.split("=", 1)
@@ -322,6 +338,7 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         self.assertEqual(outputs["tag_name"], WORKFLOW_FIXTURE_TAG)
         self.assertEqual(outputs["tag_object"], WORKFLOW_FIXTURE_TAG_OBJECT)
         self.assertEqual(outputs["tag_commit"], WORKFLOW_FIXTURE_COMMIT)
+        self.assertEqual(outputs["verify_sig_line"], WORKFLOW_FIXTURE_SIG_LINE)
 
         notes_path = Path(outputs["notes_file"])
         self.assertTrue(notes_path.is_file())
@@ -329,8 +346,14 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         blob_prefix = (
             f"https://github.com/ferrum-edge/ferrum-contracts/blob/{WORKFLOW_FIXTURE_COMMIT}"
         )
-        # Relative links rewritten to commit-pinned URLs.
+        tree_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/tree/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+        # Relative, root-relative, repo-root, and directory-with-query links rewritten.
         self.assertIn(f"[release-signing.md]({blob_prefix}/docs/release-signing.md)", notes)
+        self.assertIn(f"[root-rel]({blob_prefix}/docs/release-signing.md)", notes)
+        self.assertIn(f"[repo-root]({tree_prefix})", notes)
+        self.assertIn(f"[docs-dir]({tree_prefix}/docs?plain=1#top)", notes)
         self.assertIn(
             f"[stability]({blob_prefix}/docs/versioning.md#stability-promise-for-contracts-edge-1)",
             notes,
@@ -343,10 +366,12 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             f"[ref-doc]: {blob_prefix}/docs/release-process.md#tagging",
             notes,
         )
-        # External links, in-page anchors, inline code, and fenced code untouched.
+        # Protocol-relative, external, anchor, inline code (including longer backtick runs), and fenced code untouched.
+        self.assertIn("[proto-rel](//example.invalid/path)", notes)
         self.assertIn("[external](https://example.invalid/docs)", notes)
         self.assertIn("[anchor](#details)", notes)
         self.assertIn("`[ignored](../release-signing.md)`", notes)
+        self.assertIn("`quote `` [also-ignored](../release-signing.md)`", notes)
         self.assertIn("```markdown\n[fenced](../release-signing.md)\n```", notes)
         # Appended verification evidence.
         self.assertIn("## Release verification evidence", notes)
@@ -372,9 +397,40 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             "- Validation and publication workflow run: https://github.com/ferrum-edge/ferrum-contracts/actions/runs/12345",
             notes,
         )
-        self.assertIn('Good "git" signature for fixture@example.invalid', notes)
+        self.assertIn(WORKFLOW_FIXTURE_SIG_LINE, notes)
 
-    def test_revoked_key_on_origin_main_fails_both_steps(self) -> None:
+    def test_rewriter_closes_unclosed_fence_and_preserves_nested_backticks(self) -> None:
+        sample = self.root / "unclosed.md"
+        sample.write_text(
+            "Inline `use `` with [kept](../release-signing.md)` and "
+            "[dir](/docs?plain=1) and [root](/)\n"
+            "````text\n"
+            "[inside-unclosed](../release-signing.md)",
+            encoding="utf-8",
+        )
+        env = dict(self.base_env)
+        env["NOTES_SOURCE"] = str(sample)
+        env["NOTES_REL_PATH"] = "docs/releases/contracts-edge-0.0.1.md"
+        env["BASE_URL"] = "https://github.com/ferrum-edge/ferrum-contracts"
+        env["TAG_COMMIT"] = WORKFLOW_FIXTURE_COMMIT
+        res = subprocess.run(
+            ["python3", "-I", "-c", self.rewriter_script],
+            cwd=self.repo,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
+        tree_prefix = (
+            f"https://github.com/ferrum-edge/ferrum-contracts/tree/{WORKFLOW_FIXTURE_COMMIT}"
+        )
+        self.assertIn("`use `` with [kept](../release-signing.md)`", res.stdout)
+        self.assertIn(f"[dir]({tree_prefix}/docs?plain=1)", res.stdout)
+        self.assertIn(f"[root]({tree_prefix})", res.stdout)
+        self.assertIn("[inside-unclosed](../release-signing.md)\n````\n", res.stdout)
+
+    def test_revoked_key_on_origin_main_fails_both_steps_with_diagnostic(self) -> None:
         # Advance origin/main with a revocation commit while keeping the tagged
         # commit (whose own revoked_signers is empty) checked out as an ancestor.
         self.git("checkout", "-q", "main")
@@ -389,11 +445,17 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         for script in (self.verify_script, self.publish_verify_script):
             res = self.run_verify(script=script)
             self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+            combined = res.stdout + res.stderr
+            self.assertIn("SSH tag signature verification failed", combined)
+            self.assertRegex(
+                combined.lower(),
+                r"(revoked|could not verify signature)",
+            )
 
-    def test_missing_empty_or_symlink_working_tree_release_record_fails(self) -> None:
+    def test_modified_missing_empty_or_symlink_working_tree_record_fails(self) -> None:
         record = self.repo / "docs" / "releases" / f"{WORKFLOW_FIXTURE_TAG}.md"
         original = record.read_bytes()
-        for mode in ("missing", "empty", "symlink"):
+        for mode in ("missing", "empty", "symlink", "modified"):
             with self.subTest(mode=mode):
                 if record.exists() or record.is_symlink():
                     record.unlink()
@@ -401,10 +463,12 @@ class ReleaseVerificationStepTests(unittest.TestCase):
                     record.write_bytes(b"")
                 elif mode == "symlink":
                     record.symlink_to("../release-signing.md")
+                elif mode == "modified":
+                    record.write_text("# Tampered working tree content\n", encoding="utf-8")
                 for script in (self.verify_script, self.publish_verify_script):
                     res = self.run_verify(script=script)
                     self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
-                    self.assertIn("missing, empty, or a symlink", res.stdout + res.stderr)
+                    self.assertIn("missing, a symlink, or differs from tag commit", res.stdout + res.stderr)
                 if record.exists() or record.is_symlink():
                     record.unlink()
                 record.write_bytes(original)
@@ -440,11 +504,12 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("not an annotated tag", res.stdout + res.stderr)
 
-    def test_rejects_unsigned_annotated_tag(self) -> None:
+    def test_rejects_unsigned_annotated_tag_with_diagnostic(self) -> None:
         self.git("tag", "-a", "contracts-edge-1.0.2", self.main_commit, "-m", "Unsigned")
         for script in (self.verify_script, self.publish_verify_script):
             res = self.run_verify(tag="contracts-edge-1.0.2", script=script)
             self.assertNotEqual(res.returncode, 0)
+            self.assertIn("SSH tag signature verification failed", res.stdout + res.stderr)
 
     def test_rejects_transplanted_signed_tag_under_wrong_name(self) -> None:
         tag_oid = self.git(
@@ -527,7 +592,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             "## Release verification evidence\n\n"
             f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
             f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
-            '```text\nGood "git" signature for fixture@example.invalid with ED25519 key SHA256:test\n```\n'
+            f"```text\n{WORKFLOW_FIXTURE_SIG_LINE}\n```\n"
         )
         self.notes_file.write_text(self.verified_body, encoding="utf-8")
         self.log_file = self.root / "gh.log"
@@ -543,6 +608,7 @@ class ReleasePublishStepTests(unittest.TestCase):
         tag: str = WORKFLOW_FIXTURE_TAG,
         tag_object: str = WORKFLOW_FIXTURE_TAG_OBJECT,
         tag_commit: str = WORKFLOW_FIXTURE_COMMIT,
+        verify_sig_line: str = WORKFLOW_FIXTURE_SIG_LINE,
         notes_file: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = {
@@ -553,6 +619,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             "TAG_NAME": tag,
             "TAG_OBJECT": tag_object,
             "TAG_COMMIT": tag_commit,
+            "VERIFY_SIG_LINE": verify_sig_line,
             "RELEASE_NOTES": str(self.notes_file if notes_file is None else notes_file),
             "RUNNER_TEMP": str(self.runner_temp),
             "GH_LOG": str(self.log_file),
@@ -566,14 +633,20 @@ class ReleasePublishStepTests(unittest.TestCase):
             text=True,
         )
 
-    def _write_release_json(self, body: str, *, draft: bool = False) -> Path:
+    def _write_release_json(
+        self,
+        body: str,
+        *,
+        tag_name: str = WORKFLOW_FIXTURE_TAG,
+        draft: bool = False,
+    ) -> Path:
         payload_path = self.root / "existing_release.json"
         payload_path.write_text(
             json.dumps(
                 {
-                    "tag_name": WORKFLOW_FIXTURE_TAG,
+                    "tag_name": tag_name,
                     "draft": draft,
-                    "html_url": f"https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{WORKFLOW_FIXTURE_TAG}",
+                    "html_url": f"https://github.com/ferrum-edge/ferrum-contracts/releases/tag/{tag_name}",
                     "body": body,
                 }
             ),
@@ -599,35 +672,43 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertIn(f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}", log)
         self.assertNotIn("release create", log)
 
-    def test_fails_when_existing_release_lacks_verification_evidence(self) -> None:
-        payload = self._write_release_json("# Unverified manual release notes\n")
-        self._install_fake_gh(
-            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
-            f'  cat "{payload}"\n'
-            '  exit 0\n'
-            'fi\n'
-            'exit 99\n'
+    def test_fails_when_existing_release_lacks_or_mismatches_evidence(self) -> None:
+        unrelated_sig = self.verified_body.replace(
+            "SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg",
+            "SHA256:UNRELATEDFINGERPRINT00000000000000000000000",
         )
-        res = self._run_create()
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
-        self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
-
-    def test_fails_when_existing_release_has_wrong_tag_object_sha(self) -> None:
-        wrong_body = self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40)
-        payload = self._write_release_json(wrong_body)
-        self._install_fake_gh(
-            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
-            f'  cat "{payload}"\n'
-            '  exit 0\n'
-            'fi\n'
-            'exit 99\n'
+        outside_section = (
+            f"- Tag object SHA: `{WORKFLOW_FIXTURE_TAG_OBJECT}`\n"
+            f"- Target commit SHA: `{WORKFLOW_FIXTURE_COMMIT}`\n"
+            f"{WORKFLOW_FIXTURE_SIG_LINE}\n\n"
+            "## Release verification evidence\n\n"
+            "Empty evidence section.\n"
         )
-        res = self._run_create()
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+        cases = (
+            ("missing_evidence", "# Unverified manual release notes\n", WORKFLOW_FIXTURE_TAG, False),
+            ("wrong_tag_object", self.verified_body.replace(WORKFLOW_FIXTURE_TAG_OBJECT, "0" * 40), WORKFLOW_FIXTURE_TAG, False),
+            ("wrong_signer_fingerprint", unrelated_sig, WORKFLOW_FIXTURE_TAG, False),
+            ("evidence_outside_section", outside_section, WORKFLOW_FIXTURE_TAG, False),
+            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
+            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
+        )
+        for label, body, tag_name, draft in cases:
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                payload = self._write_release_json(body, tag_name=tag_name, draft=draft)
+                self._install_fake_gh(
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" ]]; then\n'
+                    f'  cat "{payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'exit 99\n'
+                )
+                res = self._run_create()
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+                self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_creates_release_when_api_returns_404(self) -> None:
         self._install_fake_gh(
@@ -684,27 +765,35 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("already exists with verified evidence", res.stdout)
 
-    def test_fails_on_concurrent_creation_race_without_verified_evidence(self) -> None:
-        state_file = self.root / "api_calls"
-        payload = self._write_release_json("# Unverified race release\n")
-        self._install_fake_gh(
-            f'STATE="{state_file}"\n'
-            'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-            'if [[ "$1" == "api" ]]; then\n'
-            '  if [[ ! -f "$STATE" ]]; then\n'
-            '    touch "$STATE"\n'
-            '    echo "gh: Not Found (HTTP 404)" >&2\n'
-            '    exit 1\n'
-            '  fi\n'
-            f'  cat "{payload}"\n'
-            '  exit 0\n'
-            'fi\n'
-            'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
-            'exit 1\n'
+    def test_fails_on_concurrent_creation_race_with_invalid_existing_release(self) -> None:
+        cases = (
+            ("missing_evidence", "# Unverified race release\n", WORKFLOW_FIXTURE_TAG, False),
+            ("draft_release", self.verified_body, WORKFLOW_FIXTURE_TAG, True),
+            ("mismatched_tag_name", self.verified_body, "contracts-edge-9.9.9", False),
         )
-        res = self._run_create()
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+        for label, body, tag_name, draft in cases:
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                state_file = self.root / f"api_calls_{label}"
+                payload = self._write_release_json(body, tag_name=tag_name, draft=draft)
+                self._install_fake_gh(
+                    f'STATE="{state_file}"\n'
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" ]]; then\n'
+                    '  if [[ ! -f "$STATE" ]]; then\n'
+                    '    touch "$STATE"\n'
+                    '    echo "gh: Not Found (HTTP 404)" >&2\n'
+                    '    exit 1\n'
+                    '  fi\n'
+                    f'  cat "{payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'echo "gh: Validation Failed (HTTP 422): already_exists" >&2\n'
+                    'exit 1\n'
+                )
+                res = self._run_create()
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("lacks verified evidence", res.stdout + res.stderr)
 
     def test_fails_when_release_create_fails_and_release_does_not_exist(self) -> None:
         self._install_fake_gh(
@@ -797,6 +886,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             tag=outputs["tag_name"],
             tag_object=outputs["tag_object"],
             tag_commit=outputs["tag_commit"],
+            verify_sig_line=outputs["verify_sig_line"],
             notes_file=Path(outputs["notes_file"]),
         )
         self.assertEqual(create_res.returncode, 0, create_res.stdout + create_res.stderr)
@@ -811,6 +901,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             tag=outputs["tag_name"],
             tag_object=outputs["tag_object"],
             tag_commit=outputs["tag_commit"],
+            verify_sig_line=outputs["verify_sig_line"],
             notes_file=Path(outputs["notes_file"]),
         )
         self.assertEqual(rerun_res.returncode, 0, rerun_res.stdout + rerun_res.stderr)

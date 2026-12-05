@@ -218,12 +218,13 @@ When a signed `contracts-edge-*` tag is pushed, `.github/workflows/release.yml`
 validation suite, and idempotently publishes the GitHub Release from
 `docs/releases/<tag>.md` (rewriting repository-relative Markdown links to
 commit-pinned URLs) with a `Release verification evidence` section appended.
-Each signed release therefore records: the release id and publication timestamp
-as GitHub release metadata, and in its GitHub release notes the release URL,
-tag object SHA, target commit SHA, trust-policy and revocation-policy commits
-on `origin/main`, the `git verify-tag` output (identifying the signer principal
-and fingerprint) and exit status `0`, and the validation/publication workflow
-run URL.
+Each release published by this workflow therefore records: the release id and
+publication timestamp as GitHub release metadata, and in its GitHub release
+notes the release URL, tag object SHA, target commit SHA, trust-policy and
+revocation-policy commits on `origin/main`, the `git verify-tag` output
+(identifying the signer principal and fingerprint) and exit status `0`, and the
+validation/publication workflow run URL. (Earlier signed releases such as
+`contracts-edge-1.0.0` and `contracts-edge-1.0.1` predate this workflow.)
 
 Because GitHub loads a `push: tags` workflow from the tagged commit, `Publish
 release` is fail-closed publication automation and an accidental-publish

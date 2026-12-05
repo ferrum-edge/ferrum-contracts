@@ -4,13 +4,13 @@ These are inert public Git objects for `ci/test_release_workflow.py`, not an
 authorized Ferrum signer or release:
 
 - `tag.txt`: raw SSH-signed annotated tag `contracts-edge-0.0.1`, Git tag
-  object `6e941ca8e4d0b6461edc51a2bcb8d8c6df075b02`.
-- `commit.txt`: raw target commit `44c8633226223eb9a27b55996aa18f90132c60d6`
-  referencing tree `4e0e42885b45e6556521d7dbe46a996a0199ead9`.
+  object `9368a97a8a5dc7b37f8778842f7bd6cb57c92786`.
+- `commit.txt`: raw target commit `3e1df75a20e93a88fa80150ed749b7899f103384`
+  referencing tree `c13242abc0faffde99f3a8112615cf6cb36aad62`.
 - `allowed_signers`, `revoked_signers`, `release_record.md`: the three plain
-  blobs that reconstruct tree `4e0e42885b45e6556521d7dbe46a996a0199ead9`
+  blobs that reconstruct tree `c13242abc0faffde99f3a8112615cf6cb36aad62`
   under `docs/` and `docs/releases/contracts-edge-0.0.1.md`.
-- `signer.pub`: public Ed25519 key (`SHA256:JfYnhnw3wlKO2nSWePr5Ji9E5e7s0BzCAkCPTduFhp0`,
+- `signer.pub`: public Ed25519 key (`SHA256:D0KDCrtk6lig4typnetgH3pcZkApj2fRlG6z/MZfJzg`,
   principal `fixture@example.invalid`). The throwaway private key was discarded
   immediately after creating the inert tag object; no private key exists in
   this repository, and `ci/test_release_workflow.py` performs no key generation

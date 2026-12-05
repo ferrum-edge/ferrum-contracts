@@ -1,4 +1,5 @@
-# Validator for ci/validate.py. Installed only by .github/workflows/validate.yml:
+# Validator for ci/validate.py. Installed by .github/workflows/validate.yml and
+# .github/workflows/release.yml:
 #   python -m pip install --no-deps --only-binary=:all: --require-hashes -r ci/requirements.txt
 #
 # Every version is pinned and every file is hash-pinned. Hashes are the
