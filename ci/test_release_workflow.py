@@ -161,7 +161,10 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(verify_job["permissions"], {"contents": "read"})
         self.assertEqual(publish_job["runs-on"], validate_runner)
         self.assertEqual(publish_job["needs"], "verify-and-validate")
-        self.assertEqual(publish_job["permissions"], {"contents": "write"})
+        self.assertEqual(
+            publish_job["permissions"],
+            {"contents": "write", "actions": "read"},
+        )
         self.assertEqual(
             publish_job["concurrency"],
             {
@@ -174,6 +177,11 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("env", publish_job)
         self.assertNotIn("if", verify_job)
         self.assertNotIn("if", publish_job)
+        for job_name, job in jobs.items():
+            for step in job["steps"]:
+                with self.subTest(job=job_name, step=step.get("name") or step.get("uses")):
+                    self.assertNotIn("if", step)
+                    self.assertNotIn("continue-on-error", step)
 
     def test_actions_are_sha_pinned_and_match_validate_workflow(self) -> None:
         validate_pins: dict[str, str] = {}
@@ -219,9 +227,15 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         )
 
     def test_validation_and_publish_commands(self) -> None:
-        verify_steps = self.release["jobs"]["verify-and-validate"]["steps"]
+        verify_job = self.release["jobs"]["verify-and-validate"]
+        verify_tag_step = _find_step(
+            verify_job,
+            "Verify signed tag, main reachability, and release record",
+        )
+        self.assertIn("verify-tag", verify_tag_step["run"])
+
         install_step = _find_step(
-            self.release["jobs"]["verify-and-validate"],
+            verify_job,
             "Install the hash-pinned validator",
         )
         self.assertIn("--no-deps", install_step["run"])
@@ -229,14 +243,20 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn("--require-hashes", install_step["run"])
         self.assertIn("-r ci/requirements.txt", install_step["run"])
 
-        all_verify_runs = "\n".join(s.get("run", "") for s in verify_steps)
-        self.assertIn("-I -m unittest discover -s ci -p 'test_*.py' -v", all_verify_runs)
-        self.assertIn("-I ci/validate.py --fetch-openapi", all_verify_runs)
+        test_step = _find_step(
+            verify_job,
+            "Test bounded downloads, release signing, and release workflow",
+        )
+        self.assertIn("-I -m unittest discover -s ci -p 'test_*.py' -v", test_step["run"])
+
         vocab_step = _find_step(
-            self.release["jobs"]["verify-and-validate"],
+            verify_job,
             "Verify tag version matches vocabularies",
         )
         self.assertEqual(vocab_step["env"].get("TAG_NAME"), "${{ github.ref_name }}")
+
+        validate_step = _find_step(verify_job, "Validate")
+        self.assertIn("-I ci/validate.py --fetch-openapi", validate_step["run"])
 
         publish_verify_step = _find_step(
             self.release["jobs"]["publish-release"],
@@ -612,6 +632,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         heading_re = re.compile(
             r"^##[ ]+\[(contracts-edge-[^\]]+)\](?:[ ]+#+)?[ ]*$"
         )
+        unreleased_heading_re = re.compile(
+            r"^##[ ]+\[Unreleased\](?:[ ]+#+)?[ ]*$"
+        )
+        level2_heading_re = re.compile(r"^##(?:[ ]|$)")
 
         tags: list[str] = []
         fence_char = ""
@@ -673,6 +697,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             hm = heading_re.match(line)
             if hm:
                 tags.append(hm.group(1))
+            elif level2_heading_re.match(line) and not unreleased_heading_re.match(line):
+                raise ValueError(
+                    f"Line {lineno}: unrecognized level-2 heading in CHANGELOG.md: {line!r}"
+                )
         if fence_char:
             raise ValueError("Unclosed fenced code block in CHANGELOG.md")
         return tags
@@ -712,6 +740,9 @@ class ReleaseVerificationStepTests(unittest.TestCase):
             ("indented_fence", "- item\n  ```text\n  ## [contracts-edge-9.9.9]\n"),
             ("invalid_backtick_info", "```a`b\n## [contracts-edge-1.0.2]\n"),
             ("unclosed_fence", "```markdown\n## [contracts-edge-9.9.9]\n"),
+            ("dated_release_heading", "## [contracts-edge-1.0.1] - 2026-12-05\n"),
+            ("unbracketed_release_heading", "## contracts-edge-1.0.1\n"),
+            ("empty_level2_heading", "##\n"),
         ):
             with self.subTest(ambiguous_changelog=bad_label):
                 with self.assertRaises(ValueError):
@@ -1373,10 +1404,43 @@ class ReleasePublishStepTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
         self.bin_dir = self.root / "bin"
         self.bin_dir.mkdir()
         self.runner_temp = self.root / "runner_temp"
         self.runner_temp.mkdir()
+        self.git_env = {
+            "PATH": os.defpath + os.pathsep + os.environ.get("PATH", ""),
+            "LANG": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_AUTHOR_NAME": "Test Author",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "Test Committer",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        }
+        _populate_signed_fixture_repo(self.repo, self.git_env)
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=self.repo, env=self.git_env, check=True)
+        (self.repo / "README.md").write_text("# Fixture repo\n", encoding="utf-8")
+        subprocess.run(["git", "add", "README.md"], cwd=self.repo, env=self.git_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "Advance main"], cwd=self.repo, env=self.git_env, check=True)
+        self.newer_main_commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.git_env, text=True
+        ).strip()
+        subprocess.run(
+            ["git", "update-ref", "refs/remotes/origin/main", self.newer_main_commit],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "checkout", "-q", "--detach", WORKFLOW_FIXTURE_COMMIT],
+            cwd=self.repo,
+            env=self.git_env,
+            check=True,
+        )
         self.notes_file = self.runner_temp / f"release-notes-{WORKFLOW_FIXTURE_TAG}.md"
         self.evidence_block = (
             "## Release verification evidence\n\n"
@@ -1411,10 +1475,14 @@ class ReleasePublishStepTests(unittest.TestCase):
         tag_commit: str = WORKFLOW_FIXTURE_COMMIT,
         verify_sig_line: str = WORKFLOW_FIXTURE_SIG_LINE,
         notes_file: Path | None = None,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": str(self.bin_dir) + os.pathsep + os.defpath + os.pathsep + os.environ.get("PATH", ""),
             "LANG": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
             "GH_TOKEN": "test-token",
             "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_REPOSITORY": "ferrum-edge/ferrum-contracts",
@@ -1428,12 +1496,41 @@ class ReleasePublishStepTests(unittest.TestCase):
         }
         return subprocess.run(
             ["bash", "-c", self.create_script],
-            cwd=self.root,
+            cwd=self.repo if cwd is None else cwd,
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
+
+    def _write_run_json(
+        self,
+        run_id: object = 12345,
+        *,
+        path: str = ".github/workflows/release.yml",
+        event: str = "push",
+        head_branch: str = WORKFLOW_FIXTURE_TAG,
+        head_sha: str = WORKFLOW_FIXTURE_COMMIT,
+        status: str = "completed",
+        conclusion: str | None = "success",
+        filename: str = "workflow_run.json",
+    ) -> Path:
+        payload_path = self.root / filename
+        payload_path.write_text(
+            json.dumps(
+                {
+                    "id": run_id,
+                    "path": path,
+                    "event": event,
+                    "head_branch": head_branch,
+                    "head_sha": head_sha,
+                    "status": status,
+                    "conclusion": conclusion,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return payload_path
 
     def _write_release_json(
         self,
@@ -1463,7 +1560,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             self.verified_body.replace("/actions/runs/12345", "/actions/runs/98765")
             .replace(
                 f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
-                "- Policy evaluated at `origin/main`: `" + ("a" * 40) + "`",
+                f"- Policy evaluated at `origin/main`: `{self.newer_main_commit}`",
             )
             .replace("\n", "\r\n")
         )
@@ -1471,18 +1568,23 @@ class ReleasePublishStepTests(unittest.TestCase):
             "fixture@example.invalid",
             "former-principal@example.invalid",
         )
-        for label, expected_notes, existing_body in (
-            ("standard", self.verified_body, self.verified_body),
-            ("different_run_and_crlf", self.verified_body, different_run_body),
-            ("renamed_principal_same_fingerprint", self.verified_body, renamed_principal_body),
+        for label, expected_notes, existing_body, run_id, status, conclusion in (
+            ("standard", self.verified_body, self.verified_body, 12345, "completed", "success"),
+            ("different_run_and_crlf", self.verified_body, different_run_body, 98765, "in_progress", None),
+            ("renamed_principal_same_fingerprint", self.verified_body, renamed_principal_body, 12345, "completed", "success"),
         ):
             with self.subTest(case=label):
                 self.notes_file.write_text(expected_notes, encoding="utf-8")
                 self.log_file.write_text("", encoding="utf-8")
                 payload = self._write_release_json(existing_body)
+                run_payload = self._write_run_json(run_id, status=status, conclusion=conclusion)
                 self._install_fake_gh(
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
-                    'if [[ "$1" == "api" ]]; then\n'
+                    f'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/{run_id}" ]]; then\n'
+                    f'  cat "{run_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
                     f'  cat "{payload}"\n'
                     '  exit 0\n'
                     'fi\n'
@@ -1497,7 +1599,124 @@ class ReleasePublishStepTests(unittest.TestCase):
                     f"api repos/ferrum-edge/ferrum-contracts/releases/tags/{WORKFLOW_FIXTURE_TAG}",
                     log,
                 )
+                self.assertIn(
+                    f"api repos/ferrum-edge/ferrum-contracts/actions/runs/{run_id}",
+                    log,
+                )
                 self.assertNotIn("release create", log)
+
+    def test_fails_when_existing_release_has_fabricated_policy_or_run_provenance(self) -> None:
+        valid_run = self._write_run_json(12345, filename="valid_run.json")
+        cases: list[tuple[str, str, Path | None, int]] = [
+            (
+                "fabricated_origin_main_sha",
+                self.verified_body.replace(
+                    f"- Policy evaluated at `origin/main`: `{WORKFLOW_FIXTURE_COMMIT}`",
+                    "- Policy evaluated at `origin/main`: `" + ("1" * 40) + "`",
+                ),
+                valid_run,
+                12345,
+            ),
+            (
+                "mismatched_trust_policy_sha",
+                self.verified_body.replace(
+                    f"- Trust-policy commit (`docs/allowed_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Trust-policy commit (`docs/allowed_signers`): `{self.newer_main_commit}`",
+                ),
+                valid_run,
+                12345,
+            ),
+            (
+                "mismatched_revoked_policy_sha",
+                self.verified_body.replace(
+                    f"- Revocation-policy commit (`docs/revoked_signers`): `{WORKFLOW_FIXTURE_COMMIT}`",
+                    f"- Revocation-policy commit (`docs/revoked_signers`): `{self.newer_main_commit}`",
+                ),
+                valid_run,
+                12345,
+            ),
+            (
+                "leading_zero_run_id",
+                self.verified_body.replace("/actions/runs/12345", "/actions/runs/012345"),
+                valid_run,
+                12345,
+            ),
+            ("run_id_404", self.verified_body, None, 12345),
+            (
+                "wrong_workflow_path",
+                self.verified_body,
+                self._write_run_json(
+                    12345, path=".github/workflows/validate.yml", filename="wrong_path.json"
+                ),
+                12345,
+            ),
+            (
+                "wrong_event",
+                self.verified_body,
+                self._write_run_json(12345, event="workflow_dispatch", filename="wrong_event.json"),
+                12345,
+            ),
+            (
+                "wrong_head_branch",
+                self.verified_body,
+                self._write_run_json(12345, head_branch="main", filename="wrong_branch.json"),
+                12345,
+            ),
+            (
+                "wrong_head_sha",
+                self.verified_body,
+                self._write_run_json(
+                    12345, head_sha=self.newer_main_commit, filename="wrong_sha.json"
+                ),
+                12345,
+            ),
+            (
+                "failed_workflow_run",
+                self.verified_body,
+                self._write_run_json(
+                    12345, status="completed", conclusion="failure", filename="failed_run.json"
+                ),
+                12345,
+            ),
+            (
+                "queued_workflow_run",
+                self.verified_body,
+                self._write_run_json(
+                    12345, status="queued", conclusion=None, filename="queued_run.json"
+                ),
+                12345,
+            ),
+            (
+                "bool_run_id_coercion",
+                self.verified_body.replace("/actions/runs/12345", "/actions/runs/1"),
+                self._write_run_json(True, filename="bool_id.json"),
+                1,
+            ),
+        ]
+        for label, body, run_payload, run_id in cases:
+            with self.subTest(case=label):
+                self.notes_file.write_text(self.verified_body, encoding="utf-8")
+                self.log_file.write_text("", encoding="utf-8")
+                payload = self._write_release_json(body)
+                if run_payload is None:
+                    run_handler = '  echo "gh: Not Found (HTTP 404)" >&2\n  exit 1\n'
+                else:
+                    run_handler = f'  cat "{run_payload}"\n  exit 0\n'
+                self._install_fake_gh(
+                    'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    f'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/{run_id}" ]]; then\n'
+                    + run_handler
+                    + 'fi\n'
+                    'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
+                    f'  cat "{payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'exit 99\n'
+                )
+                res = self._run_create()
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertIn("lacks verified evidence", res.stdout + res.stderr)
+                self.assertNotIn("release create", self.log_file.read_text(encoding="utf-8"))
 
     def test_fails_when_existing_release_lacks_or_mismatches_evidence(self) -> None:
         unrelated_sig = self.verified_body.replace(
@@ -1607,9 +1826,14 @@ class ReleasePublishStepTests(unittest.TestCase):
                 self.log_file.write_text("", encoding="utf-8")
                 state_file = self.root / f"tag_race_state_{label}"
                 tag_payload = self._write_release_json(body)
+                run_payload = self._write_run_json(12345)
                 self._install_fake_gh(
                     f'STATE="{state_file}"\n'
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/12345" ]]; then\n'
+                    f'  cat "{run_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
                     'if [[ "$1" == "api" && "$*" == *"/releases/tags/"* ]]; then\n'
                     '  if [[ ! -f "$STATE" ]]; then\n'
                     '    touch "$STATE"\n'
@@ -1790,17 +2014,22 @@ class ReleasePublishStepTests(unittest.TestCase):
 
     def test_handles_concurrent_creation_race_when_evidence_matches(self) -> None:
         different_run_body = self.verified_body.replace("/actions/runs/12345", "/actions/runs/77777")
-        for label, existing_body in (
-            ("standard", self.verified_body),
-            ("different_run", different_run_body),
+        for label, existing_body, run_id, status, conclusion in (
+            ("standard", self.verified_body, 12345, "completed", "success"),
+            ("different_run", different_run_body, 77777, "in_progress", None),
         ):
             with self.subTest(case=label):
                 self.notes_file.write_text(self.verified_body, encoding="utf-8")
                 state_file = self.root / f"api_calls_ok_{label}"
                 payload = self._write_release_json(existing_body)
+                run_payload = self._write_run_json(run_id, status=status, conclusion=conclusion)
                 self._install_fake_gh(
                     f'STATE="{state_file}"\n'
                     'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+                    f'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/{run_id}" ]]; then\n'
+                    f'  cat "{run_payload}"\n'
+                    '  exit 0\n'
+                    'fi\n'
                     'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
                     '  echo "[[]]"\n'
                     '  exit 0\n'
@@ -1926,9 +2155,14 @@ class ReleasePublishStepTests(unittest.TestCase):
         )
         published_notes = Path(outputs["notes_file"]).read_text(encoding="utf-8")
         captured_json = self.root / "captured_release.json"
+        e2e_run_json = self._write_run_json(54321, filename="e2e_run.json")
 
         self._install_fake_gh(
             'printf "%s\\n" "$*" >> "$GH_LOG"\n'
+            'if [[ "$1" == "api" && "$2" == "repos/ferrum-edge/ferrum-contracts/actions/runs/54321" ]]; then\n'
+            f'  cat "{e2e_run_json}"\n'
+            '  exit 0\n'
+            'fi\n'
             'if [[ "$1" == "api" && "$*" == *"/releases?per_page=100"* ]]; then\n'
             '  echo "[[]]"\n'
             '  exit 0\n'
@@ -1964,6 +2198,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             tag_commit=outputs["tag_commit"],
             verify_sig_line=outputs["verify_sig_line"],
             notes_file=Path(outputs["notes_file"]),
+            cwd=repo,
         )
         self.assertEqual(create_res.returncode, 0, create_res.stdout + create_res.stderr)
         self.assertEqual(
@@ -1979,6 +2214,7 @@ class ReleasePublishStepTests(unittest.TestCase):
             tag_commit=outputs["tag_commit"],
             verify_sig_line=outputs["verify_sig_line"],
             notes_file=Path(outputs["notes_file"]),
+            cwd=repo,
         )
         self.assertEqual(rerun_res.returncode, 0, rerun_res.stdout + rerun_res.stderr)
         self.assertIn("already exists with verified evidence", rerun_res.stdout)

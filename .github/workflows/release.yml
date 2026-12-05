@@ -240,6 +240,7 @@ jobs:
       queue: max
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -993,6 +994,7 @@ jobs:
           import json
           import os
           import re
+          import subprocess
           import sys
 
           with open(os.environ["RELEASE_JSON_FILE"], encoding="utf-8") as handle:
@@ -1039,16 +1041,16 @@ jobs:
               + re.escape(os.environ["GITHUB_SERVER_URL"].rstrip("/"))
               + r"/"
               + re.escape(os.environ["GITHUB_REPOSITORY"])
-              + r"/actions/runs/[0-9]+$"
+              + r"/actions/runs/([1-9][0-9]*)$"
           )
           trust_re = re.compile(
-              r"^- Trust-policy commit \(`docs/allowed_signers`\): `[0-9a-f]{40}`$"
+              r"^- Trust-policy commit \(`docs/allowed_signers`\): `([0-9a-f]{40})`$"
           )
           revoked_re = re.compile(
-              r"^- Revocation-policy commit \(`docs/revoked_signers`\): `[0-9a-f]{40}`$"
+              r"^- Revocation-policy commit \(`docs/revoked_signers`\): `([0-9a-f]{40})`$"
           )
           main_re = re.compile(
-              r"^- Policy evaluated at `origin/main`: `[0-9a-f]{40}`$"
+              r"^- Policy evaluated at `origin/main`: `([0-9a-f]{40})`$"
           )
 
           sig_parse_re = re.compile(
@@ -1070,17 +1072,27 @@ jobs:
               )
               sys.exit(1)
 
-          volatile_patterns = (trust_re, revoked_re, main_re, run_url_re, sig_line_re)
+          recorded = {}
+          volatile_patterns = (
+              ("trust", trust_re),
+              ("revoked", revoked_re),
+              ("main", main_re),
+              ("run_id", run_url_re),
+              ("sig", sig_line_re),
+          )
           for actual_line, expected_line in zip(actual_lines, expected_lines):
               matched_volatile = False
-              for pattern in volatile_patterns:
+              for name, pattern in volatile_patterns:
                   if pattern.fullmatch(expected_line):
                       matched_volatile = True
-                      if not pattern.fullmatch(actual_line):
+                      am = pattern.fullmatch(actual_line)
+                      if not am:
                           sys.stderr.write(
                               f"Existing release evidence line has invalid provenance: {actual_line!r}\n"
                           )
                           sys.exit(1)
+                      if name != "sig":
+                          recorded[name] = am.group(1)
                       break
               if not matched_volatile and actual_line != expected_line:
                   sys.stderr.write(
@@ -1101,6 +1113,91 @@ jobs:
                   "Existing release evidence is missing required lines: "
                   + ", ".join(missing)
                   + "\n"
+              )
+              sys.exit(1)
+
+          for key in ("trust", "revoked", "main", "run_id"):
+              if key not in recorded:
+                  sys.stderr.write(f"Existing release evidence is missing {key} provenance.\n")
+                  sys.exit(1)
+
+          # Verify recorded policy SHAs are real commits consistent with the recorded origin/main snapshot.
+          rec_main = recorded["main"]
+          rec_trust = recorded["trust"]
+          rec_revoked = recorded["revoked"]
+          expected_commit = os.environ["EXPECTED_TAG_COMMIT"]
+          if (
+              subprocess.run(
+                  ["git", "cat-file", "-e", f"{rec_main}^{{commit}}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ).returncode
+              != 0
+              or subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", rec_main, "origin/main"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ).returncode
+              != 0
+              or subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", expected_commit, rec_main],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ).returncode
+              != 0
+          ):
+              sys.stderr.write(
+                  f"Existing release recorded origin/main commit {rec_main} is not a valid ancestor snapshot.\n"
+              )
+              sys.exit(1)
+
+          actual_trust = subprocess.check_output(
+              ["git", "log", "-n", "1", "--format=%H", rec_main, "--", "docs/allowed_signers"],
+              text=True,
+          ).strip()
+          actual_revoked = subprocess.check_output(
+              ["git", "log", "-n", "1", "--format=%H", rec_main, "--", "docs/revoked_signers"],
+              text=True,
+          ).strip()
+          if rec_trust != actual_trust or rec_revoked != actual_revoked:
+              sys.stderr.write(
+                  "Existing release recorded policy commits disagree with the recorded origin/main snapshot.\n"
+              )
+              sys.exit(1)
+
+          # Verify the recorded workflow run belongs to this tag, commit, and release workflow.
+          rec_run_id = recorded["run_id"]
+          run_proc = subprocess.run(
+              ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{rec_run_id}"],
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+          )
+          if run_proc.returncode != 0:
+              sys.stderr.write(
+                  f"Existing release recorded workflow run {rec_run_id} could not be verified: {run_proc.stderr.strip()}\n"
+              )
+              sys.exit(1)
+          try:
+              run_data = json.loads(run_proc.stdout)
+          except ValueError:
+              sys.stderr.write("Invalid JSON returned for recorded workflow run.\n")
+              sys.exit(1)
+          if (
+              not isinstance(run_data, dict)
+              or type(run_data.get("id")) is not int
+              or run_data.get("id") != int(rec_run_id)
+              or run_data.get("path") != ".github/workflows/release.yml"
+              or run_data.get("event") != "push"
+              or run_data.get("head_branch") != os.environ["EXPECTED_TAG"]
+              or run_data.get("head_sha") != expected_commit
+              or not (
+                  (run_data.get("status") == "completed" and run_data.get("conclusion") == "success")
+                  or (run_data.get("status") == "in_progress" and run_data.get("conclusion") is None)
+              )
+          ):
+              sys.stderr.write(
+                  f"Existing release recorded workflow run {rec_run_id} does not match a valid release.yml run for this tag.\n"
               )
               sys.exit(1)
 
