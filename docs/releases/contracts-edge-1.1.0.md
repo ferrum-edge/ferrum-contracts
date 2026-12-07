@@ -86,8 +86,9 @@ provenance.
   prefixes, roles, directions, availability values and `not_headers` entries
   are unchanged. `src/proxy/headers.rs`, `refresh_backend_gateway_assertion_headers`,
   the `RequestContext` identity accessors, `src/plugins/mesh/` and the cited
-  `docs/plugins.md`, `docs/admin_api.md` and `docs/plugin_execution_order.md`
-  sections are unchanged. Edge `v1.1.0` corrects `docs/load_balancing.md`
+  `docs/plugins.md` and `docs/plugin_execution_order.md` sections are
+  unchanged; `docs/admin_api.md`, cited as a whole, changes only consumer
+  credential and repeated-query-credential text, no header. Edge `v1.1.0` corrects `docs/load_balancing.md`
   for `X-Gateway-Upstream-Status` without a source change, so its
   `edge_behavior` now says that `degraded` marks a degraded initial target
   selection (the all-unhealthy fallback, or strict locality keeping an
@@ -100,9 +101,15 @@ provenance.
 - **Attribution, egress, sensitivity, reserved headers and MCP bridge**:
   `provisioned-by.json`, `backend-egress-policy.json`,
   `plugin-config-sensitivity.json`, `reserved-header-names.json` and
-  `mcp-openapi-bridge.json` are unchanged in content (their owner sources are
-  byte-identical to `v1.0.1`, and the `src/config/env_config.rs` changes add
-  admin health-probe and `FERRUM_MODE` messages, not egress policy) and repin
+  `mcp-openapi-bridge.json` are unchanged in content. The owner
+  sources of `plugin-config-sensitivity.json`, `reserved-header-names.json` and
+  `mcp-openapi-bridge.json` are byte-identical to `v1.0.1`. For
+  `provisioned-by.json` and `backend-egress-policy.json`, `src/admin/` is
+  byte-identical, the cited attribution and egress sections and OpenAPI
+  components of `docs/admin_api.md` and `openapi.yaml` are unchanged (those
+  files change consumer-credential and other description text elsewhere), and
+  the `src/config/env_config.rs` changes add admin health-probe and
+  `FERRUM_MODE` messages, not egress policy. All five repin
   `edge_release` and Edge provenance to `v1.1.0`.
 - **Canonical schemas with Edge provenance**:
   - `diagnostic-ref` v1 (`schemas/diagnostic-ref/v1.schema.json`): wire shape,
@@ -114,7 +121,8 @@ provenance.
     `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
     and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema keep
     unchanged wire shapes (`src/admin/`, the deployment stores and every
-    backup, egress and deployment OpenAPI component are unchanged) and repin
+    backup, egress and deployment OpenAPI component are unchanged apart from
+    the `BackupResponse.ferrum_version` example value) and repin
     their Edge provenance to `v1.1.0`.
   - Legacy v1 majors (`backend-egress-policy` v1,
     `vocabulary-backend-egress-policy` v1, `admin-deployment-snapshot` v1),
@@ -155,7 +163,7 @@ and
   credential name occurs in more than one `&`-separated pair is refused with
   `401` for the whole request in the authentication phase, before any
   mechanism runs and even when the owning instance is skipped by its execution
-  trigger. An `oidc_relying_party` callback that repeats `state`, `code` or
+  trigger. On native gRPC the refusal is normalized like every authentication refusal: `UNAUTHENTICATED` in an HTTP `200` response. An `oidc_relying_party` callback that repeats `state`, `code` or
   `error` is refused with `400`.
 - **`ai_rate_limiter` oversized requests** (Edge #7568): a request whose own
   reservation exceeds the effective ceiling is refused with a non-retryable
@@ -163,8 +171,9 @@ and
 - **`backend_path` join** (Edge #7567): a base path ending in `/` and a
   forwarded path starting with `/` are joined with one slash.
 - **HTTP/3 bridged `Host`** (Edge #7566): an HTTP/3 request bridged to an
-  HTTP/1.1 or HTTP/2 backend sends the selected target's authority as `Host`,
-  as the other frontends do.
+  HTTP/1.1 or HTTP/2 backend sends the selected target's host and port, with
+  the scheme's default port omitted, as `Host`, as the other frontends do.
+  With `preserve_host_header: true` the client's `Host` is still forwarded.
 - **Consumer credentials**: owner text now says lookup keys are unique per
   namespace and that a `key_auth` credential map key is stored as a custom type
   no built-in plugin reads; `src/admin/` is unchanged, so this corrects the
@@ -188,8 +197,14 @@ is never serialized), `docs/plugins.md`, `docs/admin_api.md` and
 `docs/plugin_execution_order.md` (repeated query credentials and consumer
 credential text outside the cited sections), `docs/load_balancing.md`
 (`X-Gateway-Upstream-Status`, above) and `docs/routing.md` (`backend_path`
-join and outbound `Host`; no `X-Ferrum-Hops` change). Every other listed owner
-source is byte-identical to `v1.0.1`.
+join and outbound `Host`; no `X-Ferrum-Hops` change). Listed documentation
+sources that changed outside any contract surface: `docs/cp_dp_mode.md` (DP
+refusal-reason logging, Edge #7575; the stale-failover fencing comparison of
+CP plugin rows, Edge #7571; SQLite `?mode=rwc`, Edge #7574; no egress-policy
+change), `docs/client_ip_resolution.md` (example image tag),
+`docs/upgrade_guide.md` (the `Upgrading to 1.1.0` section) and `CHANGELOG.md`
+(the `1.1.0` entry). Every other listed owner source is byte-identical to
+`v1.0.1`.
 
 ## Validation and adoption
 

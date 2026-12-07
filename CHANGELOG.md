@@ -71,7 +71,8 @@ wire-shape change. Full release details:
   `PluginConfigCreate` (the same two plugin descriptions).
 - `docs/plugin-config-admission.md` records the Edge `v1.1.0` runtime
   refusals: a repeated query credential (`key_auth`, `jwt_auth`, `jwks_auth`,
-  `oauth2_introspection`) is refused with `401` for the whole request, an
+  `oauth2_introspection`) is refused with `401` for the whole request (`UNAUTHENTICATED` in an HTTP `200` on native
+  gRPC), an
   `oidc_relying_party` callback repeating `state`, `code` or `error` with `400`,
   and an `ai_rate_limiter` request whose own reservation exceeds the ceiling
   with a non-retryable `400` instead of a `429` (Edge #7568), plus the

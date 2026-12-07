@@ -39,7 +39,7 @@ These runtime refusals and request-shaping rules change:
   `Ambiguous token query parameter`) before any mechanism runs, in either
   `auth_mode`, even when the owning instance is skipped by its execution
   trigger; no other mechanism can authenticate the request or supersede the
-  refusal. A skipped owner's challenge is left out of `WWW-Authenticate`.
+  refusal. A skipped owner's challenge is left out of `WWW-Authenticate`. On native gRPC the refusal is normalized like every authentication refusal: `UNAUTHENTICATED` in an HTTP `200` response.
   `oidc_relying_party` refuses a callback that repeats `state`, `code` or
   `error` with `400` (`Repeated callback parameter`) before it consumes the
   pending login. A product that builds requests or test traffic must send each
@@ -53,9 +53,9 @@ These runtime refusals and request-shaping rules change:
   naming the estimate and the ceiling; with `expose_headers: true` it carries
   only `x-ai-ratelimit-limit` and `x-ai-ratelimit-window`. `v1.0.1` answered it
   with a budget `429` and `Retry-After`. Ordinary budget `429`s keep their status
-  and `Retry-After`; their body now names the reservation, and
-  `x-ai-ratelimit-remaining` reports the budget actually left (`0` when a
-  centralized rollback cannot be confirmed). A compressed request whose decoded
+  and `Retry-After`; their body now names the reservation when it is nonzero,
+  and with `expose_headers: true` `x-ai-ratelimit-remaining` reports the budget
+  actually left (`0` when a centralized rollback cannot be confirmed). A compressed request whose decoded
   body is first readable at the final request-body stage is checked there
   against the window it is charged to. The `400` still counts in
   `ferrum_rate_limit_exceeded_total`.
