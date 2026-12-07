@@ -8,13 +8,67 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.0.1` pins Edge `v1.0.1` `openapi.yaml`
-(`f8f157402d2a01d3085e05e3d0be964ad66c4771616613b1c9804b6eeb8a5adf`), which
-ships every change below. The `v1.0.0`, `v0.9.21`, `v0.9.20` and `v0.9.19`
-rules below remain in force, except where a later release removes deprecated
-keys or tightens bounds. Further plugin changes are in the pinned OpenAPI and
-the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/upgrade_guide.md).
+`contracts-edge-1.1.0` pins Edge `v1.1.0` `openapi.yaml`
+(`91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754`), which
+ships every change below. The `v1.0.1`, `v1.0.0`, `v0.9.21`, `v0.9.20` and
+`v0.9.19` rules below remain in force, except where a later release removes
+deprecated keys or tightens bounds. Further plugin changes are in the pinned
+OpenAPI and the owner's
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/2835498fa6b0f270ea3e1110553fed55e2fc3c0c/docs/upgrade_guide.md#upgrading-to-110).
+
+## Edge v1.1.0 admission and config changes
+
+Source: Edge `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`). Zero plugin configuration or
+resource schema changes relative to `v1.0.1`: every `config_schema.pointer`,
+`config_required_when_enabled` and `scope_constraint` conditional in
+`PluginConfigBase` is unchanged, and the regenerated `plugin-config-schemas/`
+and `resource-schemas/` files differ from `v1.0.1` only in `description` text
+(`ai_rate_limiter`, `ai_federation` `providers[].base_url`, and, in
+`resource-schemas/`, `ProxyCreate` `backend_path`, `ConsumerCreate` credentials
+and the copies in `PluginConfigCreate`) plus `$id`, provenance and
+`x-generated.source`. A config that `v1.0.1` admits is admitted unchanged.
+These runtime refusals and request-shaping rules change:
+
+- **Repeated query credentials are refused.** When `key_auth`
+  (`query:<name>`), `jwt_auth` (`token_lookup: query:<name>`), `jwks_auth` or
+  `oauth2_introspection` (`from_params`) is configured with a query credential
+  name that occurs in more than one `&`-separated pair of a request (matched by
+  raw spelling or any percent/form decoding, including a valueless or
+  same-value repeat), the authentication phase refuses the whole request with
+  that plugin's `401` (`Ambiguous API key query parameter` or
+  `Ambiguous token query parameter`) before any mechanism runs, in either
+  `auth_mode`, even when the owning instance is skipped by its execution
+  trigger; no other mechanism can authenticate the request or supersede the
+  refusal. A skipped owner's challenge is left out of `WWW-Authenticate`.
+  `oidc_relying_party` refuses a callback that repeats `state`, `code` or
+  `error` with `400` (`Repeated callback parameter`) before it consumes the
+  pending login. A product that builds requests or test traffic must send each
+  configured query credential once.
+- **`ai_rate_limiter` refuses an oversized request with `400`** (Edge #7568).
+  A request whose own reservation (the estimate for the configured
+  `count_mode`, by default the prompt estimate plus an output cap such as
+  `max_tokens`) is larger than the effective ceiling (`token_limit`, or the
+  matching `consumer_limits` / `model_limits` entry) is refused before the
+  budget is consulted with a non-retryable `400`, no `Retry-After`, and a body
+  naming the estimate and the ceiling; with `expose_headers: true` it carries
+  only `x-ai-ratelimit-limit` and `x-ai-ratelimit-window`. `v1.0.1` answered it
+  with a budget `429` and `Retry-After`. Ordinary budget `429`s keep their status
+  and `Retry-After`; their body now names the reservation, and
+  `x-ai-ratelimit-remaining` reports the budget actually left (`0` when a
+  centralized rollback cannot be confirmed). A compressed request whose decoded
+  body is first readable at the final request-body stage is checked there
+  against the window it is charged to. The `400` still counts in
+  `ferrum_rate_limit_exceeded_total`.
+- **`backend_path` and target `path` join with one slash** (Edge #7567). A
+  base path ending in `/` joined to a forwarded path starting with `/` drops
+  one slash (`/base/` + `/x` forwards `/base/x`, not `/base//x`); a fully
+  stripped request still forwards the base path with its trailing slash. This
+  changes no admission rule, only the forwarded path.
+- **`ai_federation` `providers[].base_url`** is documented as the complete
+  request URL (Edge issue #7570, PR #7579): the plugin appends no provider path or model, so an
+  override must include the provider API path, and for `google_gemini`,
+  `google_vertex` and `aws_bedrock` it pins the entry to the model in the URL.
+  The schema, pattern and admission are unchanged.
 
 ## Edge v1.0.1 admission and config changes
 
