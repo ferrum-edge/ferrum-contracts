@@ -39,7 +39,7 @@ These runtime refusals and request-shaping rules change:
   `Ambiguous token query parameter`) before any mechanism runs, in either
   `auth_mode`, even when the owning instance is skipped by its execution
   trigger; no other mechanism can authenticate the request or supersede the
-  refusal. A skipped owner's challenge is left out of `WWW-Authenticate`. On native gRPC the refusal is normalized like every authentication refusal: `UNAUTHENTICATED` in an HTTP `200` response.
+  refusal. A skipped owner's challenge is left out of `WWW-Authenticate`. Like every authentication refusal, it is normalized by protocol: ordinary HTTP gets the `401`, native gRPC gets `UNAUTHENTICATED` in an HTTP `200` response, and gRPC-Web gets HTTP `200` with `UNAUTHENTICATED` in its trailer frame.
   `oidc_relying_party` refuses a callback that repeats `state`, `code` or
   `error` with `400` (`Repeated callback parameter`) before it consumes the
   pending login. A product that builds requests or test traffic must send each

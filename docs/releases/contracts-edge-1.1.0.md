@@ -47,7 +47,8 @@ five example version strings (`"1.0.1"` to `"1.1.0"`) and these descriptions:
 bound or `additionalProperties` changes. Every `PluginConfigBase` per-plugin
 `if`/`then` pointer, `config_required_when_enabled` and `scope_constraint`
 conditional, and every diagnostic, conditional-backup, egress, deployment and
-attribution OpenAPI component is unchanged from `v1.0.1`.
+attribution OpenAPI component is unchanged in wire shape from `v1.0.1` (the
+`BackupResponse.ferrum_version` example value aside).
 
 ## Vocabulary and schema refresh
 
@@ -87,8 +88,10 @@ provenance.
   are unchanged. `src/proxy/headers.rs`, `refresh_backend_gateway_assertion_headers`,
   the `RequestContext` identity accessors, `src/plugins/mesh/` and the cited
   `docs/plugins.md` and `docs/plugin_execution_order.md` sections are
-  unchanged; `docs/admin_api.md`, cited as a whole, changes only consumer
-  credential and repeated-query-credential text, no header. Edge `v1.1.0` corrects `docs/load_balancing.md`
+  unchanged. Of the files the vocabulary also cites as a whole,
+  `docs/admin_api.md` changes only consumer-credential text and
+  `docs/plugin_execution_order.md` adds the repeated-query-credential refusal
+  phase outside the cited header sections; neither changes a header. Edge `v1.1.0` corrects `docs/load_balancing.md`
   for `X-Gateway-Upstream-Status` without a source change, so its
   `edge_behavior` now says that `degraded` marks a degraded initial target
   selection (the all-unhealthy fallback, or strict locality keeping an
@@ -163,7 +166,7 @@ and
   credential name occurs in more than one `&`-separated pair is refused with
   `401` for the whole request in the authentication phase, before any
   mechanism runs and even when the owning instance is skipped by its execution
-  trigger. On native gRPC the refusal is normalized like every authentication refusal: `UNAUTHENTICATED` in an HTTP `200` response. An `oidc_relying_party` callback that repeats `state`, `code` or
+  trigger. Like every authentication refusal, it is normalized by protocol: ordinary HTTP gets the `401`, native gRPC gets `UNAUTHENTICATED` in an HTTP `200` response, and gRPC-Web gets HTTP `200` with `UNAUTHENTICATED` in its trailer frame. An `oidc_relying_party` callback that repeats `state`, `code` or
   `error` is refused with `400`.
 - **`ai_rate_limiter` oversized requests** (Edge #7568): a request whose own
   reservation exceeds the effective ceiling is refused with a non-retryable
@@ -173,7 +176,9 @@ and
 - **HTTP/3 bridged `Host`** (Edge #7566): an HTTP/3 request bridged to an
   HTTP/1.1 or HTTP/2 backend sends the selected target's host and port, with
   the scheme's default port omitted, as `Host`, as the other frontends do.
-  With `preserve_host_header: true` the client's `Host` is still forwarded.
+  With `preserve_host_header: true` the bridge forwards the `Host` that
+  survives request transforms (the client's, or a plugin-set value), and sends
+  the target authority only when no `Host` survives.
 - **Consumer credentials**: owner text now says lookup keys are unique per
   namespace and that a `key_auth` credential map key is stored as a custom type
   no built-in plugin reads; `src/admin/` is unchanged, so this corrects the
@@ -202,7 +207,8 @@ sources that changed outside any contract surface: `docs/cp_dp_mode.md` (DP
 refusal-reason logging, Edge #7575; the stale-failover fencing comparison of
 CP plugin rows, Edge #7571; SQLite `?mode=rwc`, Edge #7574; no egress-policy
 change), `docs/client_ip_resolution.md` (example image tag),
-`docs/upgrade_guide.md` (the `Upgrading to 1.1.0` section) and `CHANGELOG.md`
+`docs/upgrade_guide.md` (the `Upgrading to 1.1.0` section and the Compose
+volume-removal note under Operational Notes, Edge #7573) and `CHANGELOG.md`
 (the `1.1.0` entry). Every other listed owner source is byte-identical to
 `v1.0.1`.
 
