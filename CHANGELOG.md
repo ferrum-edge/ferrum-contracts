@@ -6,8 +6,18 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.1.0]
+
+`contracts-edge-1.1.0` (2026-12-07) aligns with Ferrum Edge `v1.1.0`
+(`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`, tagged `openapi.yaml` SHA-256
+`91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754`), a minor
+release on the Edge `1.x` line. It adds no schema major, vocabulary value or
+wire-shape change. Full release details:
+[release record](docs/releases/contracts-edge-1.1.0.md).
+
 ### Added
 
+- Final release record `docs/releases/contracts-edge-1.1.0.md`.
 - `.github/workflows/release.yml` (`Publish release`): triggered on pushed
   `contracts-edge-*` tags; checks out full history (`fetch-depth: 0`,
   `persist-credentials: false`), verifies `origin/main` reachability and the
@@ -25,6 +35,58 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Changed
 
+- All eight Edge-owned vocabularies (`gateway-errors`, `gateway-headers`,
+  `provisioned-by`, `plugin-catalog`, `backend-egress-policy`,
+  `plugin-config-sensitivity`, `reserved-header-names`, `mcp-openapi-bridge`),
+  the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`); the four
+  Edge-owned schemas record the unchanged wire shape in
+  `x-contract.edge_availability`. `schemas/diagnostic-ref/v1.schema.json`
+  stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+  `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` resets to Edge `main` `2835498fa6b0f270ea3e1110553fed55e2fc3c0c`.
+- `gateway-headers.json`: the `X-Gateway-Upstream-Status` `edge_behavior`
+  follows Edge `v1.1.0`'s corrected `docs/load_balancing.md`: `degraded` marks
+  a degraded initial target selection (the all-unhealthy fallback, or strict
+  locality keeping an unhealthy local target while a remote one is healthy),
+  stays when a retry is served by another target, can accompany a successful
+  response, and can be absent from responses built outside the ordinary HTTP
+  response path. Its name, direction, role and `degraded` value are unchanged.
+- `gateway-errors.json` and `plugin-catalog.json` notes record the `v1.1.0`
+  re-read: the nine tokens, 19 `ErrorClass` values, 25 reserved metric labels,
+  82 registered plugins, two removed names, parity metadata and every
+  `PluginConfigBase` pointer and conditional are unchanged.
+- **Owner configuration compatibility check (`v1.0.1` to `v1.1.0`)**: no
+  breaking changes and no compatible schema changes. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.1.0` `openapi.yaml`; beyond `$id`, the top-level
+  provenance `description` and `x-generated.source`, only `description` text
+  changes, in `ai_rate_limiter` and `ai_federation` (`providers[].base_url`)
+  and in `resource-schemas/` `ProxyCreate` (`backend_path`), `ConsumerCreate`
+  (`ConsumerCredentialsInput`, `keyauth`, `KeyAuthCredential.key`) and
+  `PluginConfigCreate` (the same two plugin descriptions).
+- `docs/plugin-config-admission.md` records the Edge `v1.1.0` runtime
+  refusals: a repeated query credential (`key_auth`, `jwt_auth`, `jwks_auth`,
+  `oauth2_introspection`) is refused with `401` for the whole request (`UNAUTHENTICATED` in an HTTP `200` on native
+  gRPC and in the trailer frame of an HTTP `200` on gRPC-Web), an
+  `oidc_relying_party` callback repeating `state`, `code` or `error` with `400`,
+  and an `ai_rate_limiter` request whose own reservation exceeds the ceiling
+  with a non-retryable `400` instead of a `429` (Edge #7568), plus the
+  single-slash `backend_path` join (Edge #7567).
+- `docs/admin-contracts.md` records Edge `v1.1.0`'s corrected consumer
+  credential descriptions (per-namespace lookup-key uniqueness, `key_auth` as a
+  custom credential type) and the `1.1.0+configsync.r10` build identity.
+- `README.md`, `docs/versioning.md`, `docs/adoption.md`,
+  `docs/admin-contracts.md`, `docs/deployment-contracts.md`,
+  `docs/plugin-config-admission.md` and `docs/ownership.md` reflect
+  `contracts-edge-1.1.0` and Edge `v1.1.0`; `docs/adoption.md` records the
+  consumer `PIN` snapshot verified on 2026-12-06 (all five on
+  `contracts-edge-1.0.1`, 294 rows) and the assertions each consumer updates
+  at its re-pin.
 - `docs/release-signing.md`, `docs/release-process.md`, and `AGENTS.md`
   document automated GitHub Release publication on signed `contracts-edge-*`
   tag pushes and optional session-scoped `ssh-agent` key loading for

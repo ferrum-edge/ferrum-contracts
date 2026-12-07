@@ -21,6 +21,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | `0.9.21` | `v0.9.21`, `f9915358c8032214f4034a17c28cdf72d14006c3` | Wire shapes unchanged; `jwks_source` TLS material, `/admin/tls/jwks` admission, cross-namespace managed TLS delete guards, conditional consumer credential `If-Match`, explicit `If-Match` refusal on `POST`/`DELETE /api-specs`, viewer-key `ETag` withholding, `/config/export` fingerprint key, `charges:collect` scope and ConfigSync revision 6 |
 | [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `300d8d064e2ebf2e1d729978f696b0d132884576` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
 | [`1.0.1`](releases/contracts-edge-1.0.1.md) | `v1.0.1`, `a2974b9f1594de32fec3722612f899946486a8ab` | Wire shapes and admin rules unchanged from `v1.0.0`; repinned to Edge `v1.0.1` (`openapi.yaml` bumps `info.version` and five example version strings `1.0.0` -> `1.0.1`; ConfigSync build identity bumps to `1.0.1+configsync.r10`) |
+| [`1.1.0`](releases/contracts-edge-1.1.0.md) | `v1.1.0`, `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` | Wire shapes and admin rules unchanged from `v1.0.1` (`src/admin/` is byte-identical); [consumer credential descriptions](#edge-v110-consumer-credential-descriptions) corrected in `openapi.yaml` and `docs/admin_api.md`; ConfigSync build identity bumps to `1.1.0+configsync.r10` |
 
 ## Admin authorization and write rules
 
@@ -329,8 +330,11 @@ keep unchanged wire shapes):
   `admin-conditional-snapshot` v1 carries only ETags, so neither changes; the
   owner's admission rules decide.
 - **ConfigSync protocol revision 10** (Edge PRs #7520, #7524, #7499, #7500).
-  The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0` (and
-  `1.0.1+configsync.r10` in Edge `v1.0.1`): revision 7 removes the two
+  The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0`,
+  `1.0.1+configsync.r10` in Edge `v1.0.1` and `1.1.0+configsync.r10` in Edge
+  `v1.1.0` (revision 10 is unchanged; mixed `1.0.1`/`1.1.0` control and data
+  planes refuse to sync, and `MeshSubscribe` refuses a peer on another
+  major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
   other nested proxy, upstream and mesh objects, revision 9 adds cross-namespace
   VirtualService destination metadata, and revision 10 adds ServiceWaypoint
@@ -346,9 +350,9 @@ keep unchanged wire shapes):
   is a fresh database populated with `POST /restore` from per-namespace
   `GET /backup` exports, validated offline with `ferrum-edge validate --backup`
   (see Edge's
-  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/admin_backup_restore.md)
+  [backup and restore guide](https://github.com/ferrum-edge/ferrum-edge/blob/2835498fa6b0f270ea3e1110553fed55e2fc3c0c/docs/admin_backup_restore.md)
   for restore-time extension admission and offline preflight, and Edge's
-  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/a2974b9f1594de32fec3722612f899946486a8ab/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
+  [rebuild procedure](https://github.com/ferrum-edge/ferrum-edge/blob/2835498fa6b0f270ea3e1110553fed55e2fc3c0c/docs/upgrade_guide.md#every-09x-database-is-rebuilt-and-restored-7523)
   for the SQL and MongoDB rebuild steps).
 - **Runtime timestamp range off `chrono`** (Edge issue #7419; PRs #7511–#7535).
   Parsed timestamps are held as UTC instants in years `-9999..=9999`, and a
@@ -358,6 +362,29 @@ keep unchanged wire shapes):
   `transaction_debugger` and `soap_ws_security`, unparseable date in
   `response_caching`, decode failure on config/backup/ConfigSync timestamps).
   Rendered in-range timestamps are byte-identical.
+
+### Edge v1.1.0 consumer credential descriptions
+
+Edge `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) changes no admin source (`src/admin/`
+is byte-identical to `v1.0.1`) and no wire shape. Its `openapi.yaml`
+(`ConsumerCredentialsInput`, `ConsumerCredentialsRedacted`, `KeyAuthCredential`) and
+`docs/admin_api.md` correct how existing behavior is described:
+
+- A credential value that serves as a lookup key (a `keyauth` `key`, an
+  `mtls_auth` `identity`) must be unique across all consumers in the
+  namespace, not globally. `POST /restore` and file-mode configuration refuse a
+  `keyauth` key or `mtls_auth` identity repeated within one array.
+- A credential map key other than the five built-in types, such as `key_auth`
+  (the plugin's name, not the `keyauth` type), is accepted with `201` and stored
+  as a custom credential type: ordinary Consumer responses omit it, no built-in
+  auth plugin reads it, and only admin-role reads such as `GET /backup` and
+  `GET /consumers/{id}/verification` return it. Earlier owner text said
+  `key_auth` was rejected. Edge documents the two-step fix: store each key under
+  `keyauth` (`PUT /consumers/{id}/credentials/keyauth` replaces the array;
+  `POST` appends), then `DELETE /consumers/{id}/credentials/key_auth`.
+
+The generated `resource-schemas/ConsumerCreate.schema.json` changes only those
+descriptions.
 
 ## Owner sources and artifact scope
 

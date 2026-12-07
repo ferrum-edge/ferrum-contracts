@@ -176,11 +176,23 @@ deployment source, OpenAPI deployment component and runtime rule byte-identical
 to `v1.0.0`. Both schemas repin their provenance to the `v1.0.1` tag; earlier
 majors and fixtures remain intact.
 
+## Edge v1.1.0: unchanged deployment envelopes
+
+Edge `v1.1.0` at `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` keeps snapshot v2 and acknowledgement
+v1 wire shapes unchanged. `src/admin/`, `src/config/deployment_mutation.rs`,
+`db_backend.rs`, `db_loader.rs`, `mongo_store.rs`, `docs/deployment_mutations.md`,
+`docs/api_specs.md` and every OpenAPI deployment component are byte-identical
+to `v1.0.1`. `src/config/types.rs` adds only a process-local
+`GatewayConfig` field that is never serialized (`#[serde(skip)]`, Edge
+#7571), and the `docs/admin_api.md` changes describe consumer credentials, not
+deployment evidence. Both schemas repin their provenance to the `v1.1.0` tag;
+earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.0.1` commit `a2974b9f1594de32fec3722612f899946486a8ab` for current schema
+`v1.1.0` commit `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` for current schema
 provenance):
 
 | Source | Contract facts |

@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.1/ai_federation.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.0/ai_federation.schema.json",
   "title": "ai_federation plugin config",
-  "description": "The `config` object of an enabled `ai_federation` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.1 (a2974b9f1594de32fec3722612f899946486a8ab), component AiFederationConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_federation` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.0 (2835498fa6b0f270ea3e1110553fed55e2fc3c0c), component AiFederationConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_federation",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.0.1",
-      "commit": "a2974b9f1594de32fec3722612f899946486a8ab",
+      "ref": "v1.1.0",
+      "commit": "2835498fa6b0f270ea3e1110553fed55e2fc3c0c",
       "path": "openapi.yaml",
-      "sha256": "f8f157402d2a01d3085e05e3d0be964ad66c4771616613b1c9804b6eeb8a5adf",
+      "sha256": "91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754",
       "pointer": "#/components/schemas/AiFederationConfig"
     },
     "config_required_when_enabled": true
@@ -163,7 +163,7 @@
                 "type": "string",
                 "format": "uri",
                 "pattern": "^https?://[^/?#@]+(?:/[^?#]*)?$",
-                "description": "Override the provider endpoint. Userinfo, query strings, and fragments are rejected. HTTPS is required unless allow_plaintext is explicitly true; literal and resolved IPs remain subject to FERRUM_BACKEND_ALLOW_IPS."
+                "description": "Override the provider endpoint with the complete request URL. The plugin appends no provider path or model, so it must include the provider API path (for example https://llm.internal.example/v1/chat/completions for an OpenAI-compatible endpoint). For google_gemini, google_vertex, and aws_bedrock the per-model path is not rendered, so a base_url pins the provider entry to the model named in the URL. Buffered calls are sent to exactly this URL with no query, so an azure_openai override receives no api-version on them; a claimed stream uses the same scheme, host, port, and path and forwards the effective backend query present when the stream is claimed (the client query after earlier plugin changes and credential strips). Userinfo, query strings, and fragments are rejected. HTTPS is required unless allow_plaintext is explicitly true; literal and resolved IPs remain subject to FERRUM_BACKEND_ALLOW_IPS."
               },
               "allow_plaintext": {
                 "type": "boolean",

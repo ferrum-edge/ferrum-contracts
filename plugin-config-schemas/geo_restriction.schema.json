@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.0.1/geo_restriction.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.0/geo_restriction.schema.json",
   "title": "geo_restriction plugin config",
-  "description": "The `config` object of an enabled `geo_restriction` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.0.1 (a2974b9f1594de32fec3722612f899946486a8ab), component GeoRestrictionConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `geo_restriction` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.0 (2835498fa6b0f270ea3e1110553fed55e2fc3c0c), component GeoRestrictionConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "geo_restriction",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.0.1",
-      "commit": "a2974b9f1594de32fec3722612f899946486a8ab",
+      "ref": "v1.1.0",
+      "commit": "2835498fa6b0f270ea3e1110553fed55e2fc3c0c",
       "path": "openapi.yaml",
-      "sha256": "f8f157402d2a01d3085e05e3d0be964ad66c4771616613b1c9804b6eeb8a5adf",
+      "sha256": "91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754",
       "pointer": "#/components/schemas/GeoRestrictionConfig"
     },
     "config_required_when_enabled": true

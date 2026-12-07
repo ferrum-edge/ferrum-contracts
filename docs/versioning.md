@@ -217,6 +217,7 @@ vocabulary or a schema's `x-contract`.
 | `v0.9.21` | `contracts-edge-0.9.21` | Refreshed plugin catalog metadata (log sinks `keep_last_known_good`, `on_ws_disconnect`, transformer body phases, `zstd`), OpenAPI repin (`jwks_source`, `weighted_splits`, `external_identity` triggers, `access_control` authority, removed obsolete keys), `circuit_breaker` alias removal, gRPC-Web `200` diagnostic-ref fixtures, WebSocket handshake and admin `If-Match`/`ETag` rules within existing majors, plus the v1 `service-manifest` and `gitforgeops-resource` tightenings and Alloy derived-ID qualification cases, from released owner `f9915358c8032214f4034a17c28cdf72d14006c3`, tagged on the merge commit of its release PR |
 | `v1.0.0` | [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) | First stable contracts release: all eight vocabularies, generated `plugin-config-schemas/` (82) and `resource-schemas/` (5), new `plugin-config-sensitivity`, `reserved-header-names` and `mcp-openapi-bridge` vocabularies, retained `main_branch_delta` anchors, Alloy `v0.1.0` owner provenance, and refreshed Edge `v1.0.0` OpenAPI and header/admin rules within existing majors from owner `300d8d064e2ebf2e1d729978f696b0d132884576` (Edge `v1.0.0` did not publish a GitHub Release or versioned container manifests due to `macos-26-arm64` runner timeouts; superseded by `v1.0.1`), tagged on the merge commit of its release PR |
 | `v1.0.1` | [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`, the `1.0` patch release cut to deliver the first `1.0` Edge binaries and containers after `v1.0.0` timed out on `macos-26-arm64` runners) with zero contract schema or vocabulary behavior changes (`openapi.yaml` bumps only `info.version` and five example version strings `1.0.0` -> `1.0.1`), tagged on the merge commit of its release PR |
+| `v1.1.0` | [`contracts-edge-1.1.0`](releases/contracts-edge-1.1.0.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) with no schema major, vocabulary value or wire-shape change; generated schemas change only `description` text, `X-Gateway-Upstream-Status` behavior text follows Edge's corrected load-balancing docs, and the repeated query credential and `ai_rate_limiter` oversized-reservation runtime refusals are recorded in [plugin-config-admission.md](plugin-config-admission.md#edge-v110-admission-and-config-changes), tagged on the merge commit of its release PR |
 
 The Alloy-owned `[agents]` section of `service-manifest` first appeared in
 `contracts-edge-0.9.9-r2`, which is otherwise identical to
@@ -242,8 +243,8 @@ An Edge release candidate is a prepared commit on Edge `main` that is validated
 before Edge tags it. While it is validated:
 
 - Consumers stay on the newest published pair: the newest published Edge tag
-  and its `contracts-edge-*` tag (for example Edge `v1.0.1` and
-  `contracts-edge-1.0.1`). The candidate gets no contracts tag, and no
+  and its `contracts-edge-*` tag (for example Edge `v1.1.0` and
+  `contracts-edge-1.1.0`). The candidate gets no contracts tag, and no
   contracts file presents it as released.
 - This repository's `main` records the candidate in the `main_branch_delta`
   of `vocabularies/plugin-catalog.json`, `vocabularies/gateway-headers.json`
