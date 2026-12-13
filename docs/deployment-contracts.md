@@ -188,11 +188,19 @@ to `v1.0.1`. `src/config/types.rs` adds only a process-local
 deployment evidence. Both schemas repin their provenance to the `v1.1.0` tag;
 earlier majors and fixtures remain intact.
 
+## Edge v1.1.1: unchanged deployment envelopes
+
+Edge `v1.1.1` at `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` keeps every
+deployment source (`src/admin/`, `src/config/`, `docs/deployment_mutations.md`,
+`docs/admin_api.md`, `docs/api_specs.md`), OpenAPI deployment component and
+runtime rule byte-identical to `v1.1.0`. Both schemas repin their provenance to
+the `v1.1.1` tag; earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.1.0` commit `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` for current schema
+`v1.1.1` commit `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` for current schema
 provenance):
 
 | Source | Contract facts |
