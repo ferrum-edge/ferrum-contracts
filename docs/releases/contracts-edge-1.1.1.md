@@ -69,12 +69,20 @@ products retain those products' recorded provenance.
   `config_schema_document` repins to Edge `v1.1.1` `openapi.yaml`
   (`b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b`).
   `main_branch_delta` syncs to Edge `main`
-  `ab8e260f3028450d6dbb025235ab663b8df7e603`, recording the post-`v1.1.1`
-  Edge `main` additions (native `pagerduty` and `opsgenie` channels and
-  sensitivity rules in `proxy_alerts` from Edge #7613, optional Istio
-  outlierDetection fields on `PassiveHealthCheck` from Edge #7609, Gateway API
+  `ab8e260f3028450d6dbb025235ab663b8df7e603` (`openapi.yaml` SHA-256
+  `9bc263570bf0073bdd5a885e4e8b06af36b18f93ecff0a0651eb6948d8adf8f7`),
+  recording the post-`v1.1.1` Edge `main` additions and admission tightenings
+  (native `pagerduty` and `opsgenie` channels and sensitivity rules in
+  `proxy_alerts` from Edge #7613, optional Istio outlierDetection fields on
+  `PassiveHealthCheck` and the `16777215` cap on
+  `MeshOutlierDetection.consecutive_errors` from Edge #7609, Gateway API
   `TLSRoute` Terminate SNI group descriptions and ConfigSync revision 11 from
-  Edge #7620, and `ServiceEntry.workloadSelector` from Edge #7618).
+  Edge #7620, `ServiceEntry.workloadSelector` endpoint selection, the `65535`
+  weight cap on `Workload.weight` / `MeshEndpoint.weight`, optional
+  `MeshEndpoint.locality` and mismatched-namespace / duplicate-port-key
+  refusals from Edge #7618, and H3 plain-bridge gRPC-Web 413/408 reject-path
+  decorators and `response_committed` observer / `request_deduplication`
+  in-flight release from Edge #7605).
 - **Gateway errors** (`vocabularies/gateway-errors.json`): all 19 `ErrorClass`
   values, nine `X-Gateway-Error` tokens, 25 reserved HTTP metric labels,
   class-to-token mapping, rejection-phase mapping and
@@ -84,9 +92,10 @@ products retain those products' recorded provenance.
   backend `Host` synthesis and deduplication (#7594). `main_branch_delta` syncs
   to Edge `main` `ab8e260f3028450d6dbb025235ab663b8df7e603`, recording the
   post-`v1.1.1` Edge `main` raw diagnostic rejection phase
-  `request_body_refused_during_dispatch` (Edge #7605, no `X-Gateway-Error`
-  token) and RFC 8441 Extended CONNECT WebSocket upgrades over h2c Unix-socket
-  backends (Edge #7622).
+  `request_body_refused_during_dispatch` and `response_committed` observer /
+  `request_deduplication` in-flight release on the two pre-wire upload
+  terminals (Edge #7605, no `X-Gateway-Error` token) and RFC 8441 Extended
+  CONNECT WebSocket upgrades over h2c Unix-socket backends (Edge #7622).
 - **Gateway headers** (`vocabularies/gateway-headers.json`): all header names,
   prefixes, roles, directions, availability values and `not_headers` entries
   are unchanged. `src/proxy/headers.rs`,
@@ -136,11 +145,17 @@ products retain those products' recorded provenance.
     tag `v1.1.0`.
   - **Alloy (`diagnostic-report` v1, `service-manifest` v1 and qualification)**:
     `contracts/diagnostics/diagnostic-report.v1.schema.json` (outside `$id` and
-    `x-contract`), `crates/ferrum-alloy-edge/src/manifest.rs` wire fields and
-    validation bounds, and the derived-ID qualification rule are unchanged
-    through Alloy `v1.0.0` (`d95e7aecd526c8973be7b1369519c342b086b3bf`), Alloy
-    `v1.1.0` (`ed228498aac649a0c8ca92a7a3e0d53e8a4fe954`) and Alloy `main`
-    (`21b118c0a48f9fb54aaa28d5461e78557ac1cd8b`). Both schemas and
+    `x-contract`) and the derived-ID qualification rule are unchanged from
+    Alloy `v0.1.0` (`c949978d7e90be33bac6a16e23744bcdd4ee3924`) through Alloy
+    `v1.0.0` (`d95e7aecd526c8973be7b1369519c342b086b3bf`), Alloy `v1.1.0`
+    (`ed228498aac649a0c8ca92a7a3e0d53e8a4fe954`) and Alloy `main`
+    (`21b118c0a48f9fb54aaa28d5461e78557ac1cd8b`);
+    `crates/ferrum-alloy-edge/src/manifest.rs` wire fields and validation
+    bounds are unchanged from Alloy `v1.0.0` through `v1.1.0` and `main`
+    (relative to `v0.1.0`, Alloy #345
+    `5de30bb2825f877edb3ccc8aa7fcaa2c1aeff431` tightened `otel_endpoint_issue`
+    to reject upper-case schemes and `@` before the first `/`, inputs the
+    shared `service-manifest` v1 schema already refused). Both schemas and
     `qualification/service-manifest/v1/derived-id-limit.json` remain
     byte-identical to `contracts-edge-1.1.0`, retaining first-released Alloy
     `v0.1.0` (`c949978d7e90be33bac6a16e23744bcdd4ee3924`) owner provenance.

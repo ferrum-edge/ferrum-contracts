@@ -28,12 +28,13 @@ and `x-generated.source` metadata. Two runtime/security fixes ship in `v1.1.1`:
 - **Native HTTP/3 backend `Host` synthesis and deduplication** (Edge #7590,
   #7594): both H3-to-H3 (`build_h3_backend_headers`) and H1/H2-to-H3
   (`build_http3_backend_headers`) backend dispatch match `host` and `:authority`
-  case-insensitively, emit a single `Host` header (exact lowercase `host`
+  case-insensitively, emit at most one `Host` header (exact lowercase `host`
   winning over other spellings and `:authority` when
   `preserve_host_header: true`), synthesize the selected backend target's
   normalized authority (default HTTPS port `443` omitted, IPv6 literals
-  bracketed) when `preserve_host_header` is `false` or a request plugin removes
-  or renames `Host`, and propagate mixed-case `Host` headers consistently to
+  bracketed) whenever `preserve_host_header` is `false` or no authority
+  survives request transforms (for example, a request plugin removes or renames
+  `Host`), and propagate mixed-case `Host` headers consistently to
   `X-Forwarded-Host` and `Forwarded`.
 - **`serde_json` updated to `1.0.157`** (Edge #7599): resolves
   `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650` and `RUSTSEC-2026-0659` with no

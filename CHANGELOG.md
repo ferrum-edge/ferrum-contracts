@@ -41,14 +41,20 @@ details: [release record](docs/releases/contracts-edge-1.1.1.md).
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
   `gateway-errors.json` syncs to Edge `main`
-  `ab8e260f3028450d6dbb025235ab663b8df7e603`, recording post-`v1.1.1` Edge
-  `main` changes (Edge #7605 H3 plain-bridge gRPC-Web 413/408 decorator and raw
-  diagnostic phase `request_body_refused_during_dispatch`, Edge #7609 optional
-  `PassiveHealthCheck` outlierDetection fields, Edge #7613 native `pagerduty`
+  `ab8e260f3028450d6dbb025235ab663b8df7e603` (`openapi.yaml` SHA-256
+  `9bc263570bf0073bdd5a885e4e8b06af36b18f93ecff0a0651eb6948d8adf8f7`), recording
+  post-`v1.1.1` Edge `main` changes (Edge #7605 H3 plain-bridge gRPC-Web
+  413/408 decorator, `response_committed` observer / `request_deduplication`
+  in-flight release and raw diagnostic phase
+  `request_body_refused_during_dispatch`, Edge #7609 optional
+  `PassiveHealthCheck` outlierDetection fields and `16777215`
+  `MeshOutlierDetection.consecutive_errors` cap, Edge #7613 native `pagerduty`
   and `opsgenie` `proxy_alerts` channels and sensitivity rules, Edge #7618
-  `ServiceEntry.workloadSelector`, Edge #7620 Gateway API `TLSRoute` Terminate
-  SNI groups and ConfigSync revision 11, and Edge #7622 RFC 8441 WebSocket over
-  h2c Unix-socket backends).
+  `ServiceEntry.workloadSelector`, `65535` weight cap, optional
+  `MeshEndpoint.weight`/`locality` and mismatched-namespace / duplicate-port-key
+  refusals, Edge #7620 Gateway API `TLSRoute` Terminate SNI groups and
+  ConfigSync revision 11, and Edge #7622 RFC 8441 WebSocket over h2c
+  Unix-socket backends).
 - **Owner configuration compatibility check (`v1.1.0` to `v1.1.1`)**: zero
   breaking, compatible or description-text changes. All 82
   `plugin-config-schemas/` files and all five `resource-schemas/` files are
