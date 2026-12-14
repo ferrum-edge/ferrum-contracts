@@ -782,6 +782,22 @@ class CompatTagTests(unittest.TestCase):
         self.assertIn(f"{self.SCHEMA}: constraints differ from {self.TAG}", errors[0])
         self.assertIn(digest, errors[0])
 
+    def test_a_released_major_demoted_to_proposed_fails(self) -> None:
+        self.edit_schema(lambda s: s["x-contract"].update(status="proposed"))
+        errors, _ = self.run_check()
+        self.assertEqual(
+            errors, [f"{self.SCHEMA}: implemented in {self.TAG}; a released major stays implemented"]
+        )
+
+    def test_true_and_1_are_different_constraints(self) -> None:
+        self.edit_schema(lambda s: s["properties"].update(flag={"const": True}))
+        self.commit()
+        _git(self.root, "tag", "contracts-edge-1.0.1")
+        self.edit_schema(lambda s: s["properties"].update(flag={"const": 1}))
+        errors, _ = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("constraints differ", errors[0])
+
     def test_a_property_named_description_is_still_compared(self) -> None:
         self.edit_schema(lambda s: s["properties"]["description"].update(maxLength=10))
         errors, _ = self.run_check()
@@ -860,12 +876,28 @@ class CompatTagTests(unittest.TestCase):
         _git(self.root, "tag", "contracts-edge-1.0.10-r2")
         _git(self.root, "tag", "contracts-edge-2.0.0")
         _git(self.root, "tag", "contracts-edge-0.9.21")
+        # Not release tags (release.yml refuses them): never a baseline.
+        _git(self.root, "tag", "contracts-edge-1.0.11-r1")
+        _git(self.root, "tag", "contracts-edge-1.01.0")
         self.commit()
         _git(self.root, "tag", "contracts-edge-1.0.9")
         # HEAD carries contracts-edge-1.0.9 (a release run): the newest other tag wins.
         self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
         self.commit()
         self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
+
+    def test_the_latest_tag_is_an_ancestor_of_head(self) -> None:
+        # Re-running an older release after a newer one: the newer tag is not
+        # in the older tree's history and is not its baseline.
+        self.commit()
+        _git(self.root, "tag", "contracts-edge-1.0.1")
+        self.commit()
+        _git(self.root, "tag", "contracts-edge-1.0.2")
+        _git(self.root, "checkout", "-q", "contracts-edge-1.0.1")
+        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+        _git(self.root, "checkout", "-q", "-b", "side", self.TAG)
+        self.commit()
+        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
 
     def test_no_released_tag(self) -> None:
         _git(self.root, "tag", "-d", self.TAG)

@@ -1797,7 +1797,10 @@ def check_openapi(
 
 
 # The released tags the stability promise covers (docs/versioning.md).
-COMPAT_TAG = re.compile(r"contracts-edge-1\.([0-9]+)\.([0-9]+)(?:-r([1-9][0-9]*))?")
+# Same form as the release workflow's tag check (.github/workflows/release.yml).
+COMPAT_TAG = re.compile(
+    r"contracts-edge-1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-r([2-9]|[1-9][0-9]+))?"
+)
 # Reviewed in-place constraint changes of released majors (check_released):
 # {tag: {"schemas/<name>/v<N>.schema.json": {"sha256": ..., "reason": ...}}}.
 COMPAT_ACKNOWLEDGEMENTS = "ci/compat-acknowledgements.json"
@@ -1867,8 +1870,10 @@ def constraint_digest(schema) -> str:
 
 
 def latest_released_tag(root: Path) -> str | None:
-    """The newest contracts-edge-1.* tag whose commit is not HEAD (so a
-    release run compares the tagged tree with the tag before it)."""
+    """The newest contracts-edge-1.* tag whose commit is an ancestor of HEAD
+    and not HEAD itself: a PR compares with the last release it builds on, a
+    release run compares the tagged tree with the release before it, and a
+    re-run of an older release never compares with a newer one."""
     head = git(root, "rev-parse", "HEAD").decode().strip()
     best = None
     for tag in git(root, "tag", "--list", "contracts-edge-1.*").decode().split():
@@ -1878,6 +1883,16 @@ def latest_released_tag(root: Path) -> str | None:
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
             continue
+        ancestor = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", commit, head],
+            capture_output=True,
+        )
+        if ancestor.returncode == 1:
+            continue
+        if ancestor.returncode != 0:
+            raise subprocess.CalledProcessError(
+                ancestor.returncode, ancestor.args, ancestor.stdout, ancestor.stderr
+            )
         key = (int(match.group(1)), int(match.group(2)), int(match.group(3) or 1))
         if best is None or key > best[0]:
             best = (key, tag)
@@ -1951,10 +1966,14 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
         if new.get("$id") != old.get("$id"):
             report.fail(rel, f"$id differs from {tag}")
             continue
-        report.ok()
-        if constraints(new) == constraints(old):
+        if new["x-contract"].get("status") != "implemented":
+            report.fail(rel, f"implemented in {tag}; a released major stays implemented")
             continue
+        report.ok()
+        # Digests, not ==: Python equality takes true for 1 and false for 0.
         digest = constraint_digest(new)
+        if digest == constraint_digest(old):
+            continue
         entry = acknowledged.get(rel)
         used.add(rel)
         if not isinstance(entry, dict) or entry.get("sha256") != digest:
