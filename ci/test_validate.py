@@ -19,6 +19,7 @@ import http.server
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -698,9 +699,18 @@ class EcmaPatternTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(validate.ecma_end_anchors(pattern), expected)
 
+    def test_the_stand_in_is_installed_in_jsonschema(self) -> None:
+        for module in (validate._jsonschema_keywords, validate._jsonschema_utils):
+            with self.subTest(module=module.__name__):
+                self.assertTrue(getattr(module.re, "ecma_end_anchors", False))
+                self.assertIsNone(module.re.search("^abc$", "abc\n"))
+                self.assertIsNotNone(module.re.search("^abc$", "abc"))
+                self.assertIs(module.re.compile, re.compile)
+
     def test_pattern_refuses_a_trailing_line_feed(self) -> None:
         schema = {"type": "string", "pattern": "^abc$"}
         self.assertEqual(self.errors(schema, "abc"), [])
+        # The message keeps the pattern as the schema writes it.
         self.assertEqual(
             self.errors(schema, "abc\n"), ["pattern at : 'abc\\n' does not match '^abc$'"]
         )
@@ -709,7 +719,7 @@ class EcmaPatternTests(unittest.TestCase):
         self.assertEqual(self.errors({"pattern": "^[$]$"}, "$"), [])
         self.assertTrue(self.errors({"pattern": "^[$]$"}, "$\n"))
 
-    def test_pattern_properties_refuse_a_trailing_line_feed(self) -> None:
+    def test_pattern_properties_and_additional_properties(self) -> None:
         schema = {
             "type": "object",
             "patternProperties": {"^[a-z]+$": {"type": "string"}},
@@ -719,14 +729,17 @@ class EcmaPatternTests(unittest.TestCase):
         self.assertEqual(
             self.errors(schema, {"abc": 1}), ["type at /abc: 1 is not of type 'string'"]
         )
-        errors = self.errors(schema, {"abc\n": "x"})
+        # "abc\n" matches no pattern, so patternProperties does not check it
+        # (no type error) and additionalProperties refuses it.
+        errors = self.errors(schema, {"abc\n": 1})
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith("additionalProperties at :"), errors)
+        self.assertIn("'^[a-z]+$'", errors[0])
 
     def test_unevaluated_properties_use_the_same_semantics(self) -> None:
         schema = {
             "type": "object",
-            "patternProperties": {"^[a-z]+$": {"type": "string"}},
+            "allOf": [{"patternProperties": {"^[a-z]+$": {"type": "string"}}}],
             "unevaluatedProperties": False,
         }
         self.assertEqual(self.errors(schema, {"abc": "x"}), [])
@@ -734,48 +747,21 @@ class EcmaPatternTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertTrue(errors[0].startswith("unevaluatedProperties at :"), errors)
 
-    def test_only_keyword_positions_are_rewritten(self) -> None:
+    def test_references_into_pattern_properties_resolve(self) -> None:
         schema = {
             "type": "object",
-            "properties": {
-                "pattern": {"type": "string", "pattern": "^p$"},
-                "literal": {"const": "a$"},
-                "listed": {"enum": ["b$"]},
-            },
-            "x-contract": {"pattern": "^keep$"},
-        }
-        rewritten = validate.ecma_patterns(schema)
-        self.assertEqual(rewritten["properties"]["pattern"]["pattern"], "^p\\Z")
-        self.assertEqual(rewritten["properties"]["literal"], {"const": "a$"})
-        self.assertEqual(rewritten["properties"]["listed"], {"enum": ["b$"]})
-        self.assertEqual(rewritten["x-contract"], {"pattern": "^keep$"})
-        self.assertEqual(schema["properties"]["pattern"]["pattern"], "^p$", "the original is unchanged")
-        self.assertEqual(self.errors(schema, {"pattern": "p", "literal": "a$", "listed": "b$"}), [])
-
-    def test_a_reference_into_pattern_properties_still_resolves(self) -> None:
-        schema = {
-            "type": "object",
-            "patternProperties": {"^foo$": {"type": "integer"}, "^a/b~$": {"type": "string"}},
+            "patternProperties": {"^foo$": {"type": "integer"}},
             "properties": {
                 "copy": {"$ref": "#/patternProperties/^foo$"},
-                "encoded": {"$ref": "#/patternProperties/%5Efoo%24"},
-                "escaped": {"$ref": "#/patternProperties/^a~1b~0$"},
+                "encoded": {"$ref": "#/%70atternProperties/%5Efoo%24"},
+                "patternProperties": {"$defs": {"x": {"type": "string"}}},
+                "named": {"$ref": "#/properties/patternProperties/$defs/x"},
             },
         }
-        self.assertEqual(self.errors(schema, {"copy": 42, "encoded": 1, "escaped": "s"}), [])
+        self.assertEqual(self.errors(schema, {"copy": 1, "encoded": 2, "named": "s"}), [])
         self.assertEqual(
             self.errors(schema, {"copy": "x"}), ["type at /copy: 'x' is not of type 'integer'"]
         )
-        self.assertEqual(
-            self.errors(schema, {"escaped": 1}), ["type at /escaped: 1 is not of type 'string'"]
-        )
-        other = {
-            "$id": f"{validate.BASE}/t/v2.schema.json",
-            "patternProperties": {"^n$": {"type": "integer"}},
-        }
-        cross = {"$ref": f"{validate.BASE}/t/v2.schema.json#/patternProperties/^n$"}
-        self.assertEqual(self.errors(cross, 1, [other]), [])
-        self.assertEqual(len(self.errors(cross, "x", [other])), 1)
 
     def test_a_referenced_pattern_uses_the_same_semantics(self) -> None:
         other = {

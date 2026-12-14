@@ -87,17 +87,19 @@ standard library and the pinned packages in ci/requirements.txt are used.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import re
 import sys
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import importlib.util
 
-from jsonschema import Draft202012Validator, ValidationError, validators
+from jsonschema import Draft202012Validator
+from jsonschema import _keywords as _jsonschema_keywords
+from jsonschema import _utils as _jsonschema_utils
 from referencing import Registry, Resource
 
 # The stdlib-only generator of plugin-config-schemas/ (run with -I, so it is
@@ -383,7 +385,7 @@ def build_registry(schemas: dict[str, dict[int, dict]]) -> Registry:
     resources = []
     for versions in schemas.values():
         for schema in versions.values():
-            resources.append((schema["$id"], Resource.from_contents(ecma_patterns(schema))))
+            resources.append((schema["$id"], Resource.from_contents(schema)))
     return Registry().with_resources(resources)
 
 
@@ -415,111 +417,42 @@ def ecma_end_anchors(pattern: str) -> str:
     return "".join(out)
 
 
-# Schema keywords whose value is a map of subschemas, one subschema, or a list
-# of subschemas (ecma_patterns walks only these, so a property that happens to
-# be named `pattern` is not taken for the keyword).
-_SUBSCHEMA_MAPS = frozenset(
-    {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
-)
-_SUBSCHEMA_VALUES = frozenset(
-    {
-        "items",
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "propertyNames",
-        "not",
-        "if",
-        "then",
-        "else",
-        "unevaluatedItems",
-        "unevaluatedProperties",
-        "contentSchema",
-    }
-)
-_SUBSCHEMA_LISTS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
-# Rewritten pattern -> the pattern as the schema writes it, for messages.
-_SCHEMA_PATTERNS: dict[str, str] = {}
+@functools.lru_cache(maxsize=None)
+def ecma_regex(pattern: str) -> re.Pattern:
+    return re.compile(ecma_end_anchors(pattern))
 
 
-def _ecma(pattern: str) -> str:
-    rewritten = ecma_end_anchors(pattern)
-    _SCHEMA_PATTERNS[rewritten] = pattern
-    return rewritten
+class _EcmaRe:
+    """Stands in for the `re` module inside jsonschema's keyword code, whose
+    `pattern`, `patternProperties`, `additionalProperties` and
+    `unevaluatedProperties` keywords all call `re.search(<schema pattern>,
+    <string>)`. Searching with ecma_end_anchors gives every one of them
+    ECMA-262 `$` semantics without changing any schema, so messages show the
+    pattern as written and every JSON Pointer into a schema still resolves.
+    Everything else is the real `re` module."""
+
+    def search(self, pattern, string, flags=0):
+        if isinstance(pattern, str) and not flags:
+            return ecma_regex(pattern).search(string)
+        return re.search(pattern, string, flags)
+
+    ecma_end_anchors = True  # marks an installed stand-in (this file may load twice)
+
+    def __getattr__(self, name):
+        return getattr(re, name)
 
 
-def _ecma_ref(ref: str) -> str:
-    """`ref` with every JSON Pointer segment that follows `patternProperties`
-    renamed as ecma_patterns renames that key, so a reference into a
-    `patternProperties` subschema still resolves in the rewritten copy."""
-    base, hash_, fragment = ref.partition("#")
-    if not hash_ or not fragment.startswith("/"):
-        return ref
-    parts = fragment.split("/")
-    for index in range(1, len(parts)):
-        if parts[index - 1] != "patternProperties":
-            continue
-        key = urllib.parse.unquote(parts[index]).replace("~1", "/").replace("~0", "~")
-        rewritten = ecma_end_anchors(key)
-        if rewritten != key:
-            parts[index] = urllib.parse.quote(
-                rewritten.replace("~", "~0").replace("/", "~1"), safe=""
-            )
-    return base + "#" + "/".join(parts)
-
-
-def ecma_patterns(schema):
-    """A copy of `schema` whose `pattern` values and `patternProperties` keys
-    have ECMA-262 end anchors under Python's `re` (ecma_end_anchors). Every
-    keyword that evaluates them (`pattern`, `patternProperties`,
-    `additionalProperties`, `unevaluatedProperties`) then reads the rewritten
-    form. Keywords are recognised by position. A `$ref` into a
-    `patternProperties` subschema follows the renamed key (_ecma_ref)."""
-    if not isinstance(schema, dict):
-        return schema
-    out = {}
-    for key, value in schema.items():
-        if key == "pattern" and isinstance(value, str):
-            out[key] = _ecma(value)
-        elif key == "$ref" and isinstance(value, str):
-            out[key] = _ecma_ref(value)
-        elif key in _SUBSCHEMA_MAPS and isinstance(value, dict):
-            out[key] = {
-                (_ecma(name) if key == "patternProperties" else name): ecma_patterns(sub)
-                for name, sub in value.items()
-            }
-        elif key in _SUBSCHEMA_LISTS and isinstance(value, list):
-            out[key] = [ecma_patterns(sub) for sub in value]
-        elif key in _SUBSCHEMA_VALUES:
-            out[key] = (
-                [ecma_patterns(sub) for sub in value]
-                if isinstance(value, list)
-                else ecma_patterns(value)
-            )
-        else:
-            out[key] = value
-    return out
-
-
-def _pattern_as_written(validator, pattern, instance, schema):
-    """jsonschema's `pattern` keyword, reporting the pattern as the schema
-    writes it rather than its ecma_patterns rewrite."""
-    if validator.is_type(instance, "string") and not re.search(pattern, instance):
-        written = _SCHEMA_PATTERNS.get(pattern, pattern)
-        yield ValidationError(f"{instance!r} does not match {written!r}")
-
-
-EcmaDraft202012Validator = validators.extend(
-    Draft202012Validator, {"pattern": _pattern_as_written}
-)
+# The pinned jsonschema (ci/requirements.txt) looks `re` up as a module global
+# in these two modules; EcmaPatternTests fails if a new version stops doing so.
+for _module in (_jsonschema_keywords, _jsonschema_utils):
+    _current = getattr(_module, "re", None)
+    if _current is not re and not getattr(_current, "ecma_end_anchors", False):
+        raise SystemExit(f"{_module.__name__} no longer uses the re module; update _EcmaRe")
+    _module.re = _EcmaRe()
 
 
 def validator(schema: dict, registry: Registry) -> Draft202012Validator:
-    """A 2020-12 validator with asserted formats and ECMA-262 pattern anchors
-    (the registry from build_registry holds rewritten copies as well)."""
-    return EcmaDraft202012Validator(
-        ecma_patterns(schema), registry=registry, format_checker=FORMAT_CHECKER
-    )
+    return Draft202012Validator(schema, registry=registry, format_checker=FORMAT_CHECKER)
 
 
 def pointer(path) -> str:
