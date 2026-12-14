@@ -6,6 +6,12 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Fixed
+
+- `ci/validate.py` requires `x-contract.version`, and a vocabulary's
+  `version`, to be the JSON integer major: `true` and `1.0` no longer pass as
+  major 1 (#108).
+
 ## [contracts-edge-1.1.1]
 
 `contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`
