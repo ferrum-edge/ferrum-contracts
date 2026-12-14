@@ -102,6 +102,7 @@ import importlib.util
 from jsonschema import Draft202012Validator
 from jsonschema_specifications import REGISTRY as SPECIFICATIONS
 from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 from referencing.exceptions import Unresolvable
 
 # The stdlib-only generator of plugin-config-schemas/ (run with -I, so it is
@@ -409,25 +410,33 @@ def _pointers(node, location: str = ""):
 
 
 ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
-META_SCHEMA_VALIDATOR = Draft202012Validator(Draft202012Validator.META_SCHEMA)
+BAD_ESCAPE = re.compile(r"~(?![01])")
+# What `Draft202012Validator.check_schema` uses, so an invalid regex is caught.
+META_SCHEMA_VALIDATOR = Draft202012Validator(
+    Draft202012Validator.META_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER
+)
 
 
 def ref_target(resolver, ref: str):
-    """The subschema `ref` names, or raise LookupError saying why not.
+    """(the subschema `ref` names, its resolver), or raise LookupError.
 
     `resolver.lookup` is lenient where a schema compiler is not: it walks a
-    JSON Pointer into arrays with Python indexing (so `-1` resolves) and
-    returns whatever value the pointer reaches. The pointer is therefore
-    walked again strictly (RFC 6901 array indices only), decoded the way
-    `referencing` decodes it (percent-decoding before splitting), and the
-    target must be a schema: valid against the 2020-12 meta-schema.
+    JSON Pointer into arrays with Python indexing (so `-1` resolves), accepts
+    a `~` that is not an RFC 6901 escape, and returns whatever value the
+    pointer reaches. The pointer is therefore walked again strictly (RFC 6901
+    escapes and array indices only), decoded the way `referencing` decodes it
+    (percent-decoding before splitting), and the target must be a schema:
+    valid against the 2020-12 meta-schema, formats asserted.
     """
     try:
-        target = resolver.lookup(ref).contents
+        resolved = resolver.lookup(ref)
+        target = resolved.contents
         url, fragment = urllib.parse.urldefrag(ref)
         if fragment.startswith("/"):
             node = resolver.lookup(f"{url}#").contents
             for raw in urllib.parse.unquote(fragment[1:]).split("/"):
+                if BAD_ESCAPE.search(raw):
+                    raise LookupError(f"{raw!r} is not an RFC 6901 reference token")
                 segment = raw.replace("~1", "/").replace("~0", "~")
                 if isinstance(node, dict) and segment in node:
                     node = node[segment]
@@ -448,7 +457,7 @@ def ref_target(resolver, ref: str):
         raise LookupError(f"it names a {type(target).__name__}, not a schema")
     if not META_SCHEMA_VALIDATOR.is_valid(target):
         raise LookupError("it names a value that is not a valid 2020-12 schema")
-    return target
+    return target, resolved.resolver
 
 
 def check_refs(schemas: dict[str, dict[int, dict]], registry: Registry, report: Report) -> bool:
@@ -459,43 +468,55 @@ def check_refs(schemas: dict[str, dict[int, dict]], registry: Registry, report: 
     that compile a schema up front (Ajv, the Rust `jsonschema` crate) refuse
     the whole schema. Subschemas are found the way `referencing` finds them
     (by keyword position, so a property named `$ref` is not a reference),
-    and each reference is resolved against its subschema's base URI, with the
-    meta-schemas jsonschema itself knows. Returns False when one does not
-    resolve, so instance checks that could reach it are not run.
+    plus every subschema a reference reaches outside those positions (under
+    `default`, say), and each reference is resolved against its subschema's
+    base URI, with the meta-schemas jsonschema itself knows. Returns False
+    when one does not resolve, so instance checks that could reach it are
+    not run.
     """
     registry = registry.combine(SPECIFICATIONS)
-    resolved = True
-    for name, versions in sorted(schemas.items()):
-        for version, schema in sorted(versions.items()):
+    locations: dict[int, tuple[str, str]] = {}
+    pending = []
+    for name, versions in sorted(schemas.items(), reverse=True):
+        for version, schema in sorted(versions.items(), reverse=True):
             where = f"schemas/{name}/v{version}.schema.json"
-            locations = dict(_pointers(schema))
-            resource = Resource.from_contents(schema)
-            pending = [(registry.resolver(base_uri=schema.get("$id", "")), resource)]
-            while pending:
-                resolver, current = pending.pop()
-                contents = current.contents
-                if isinstance(contents, dict):
-                    for keyword in ("$ref", "$dynamicRef"):
-                        ref = contents.get(keyword)
-                        if not isinstance(ref, str):
-                            continue
-                        location = locations.get(id(contents), "?")
-                        try:
-                            ref_target(resolver, ref)
-                        except LookupError as exc:
-                            resolved = False
-                            report.fail(where, f"{location}/{keyword} {ref!r} does not resolve: {exc}")
-                        else:
-                            report.ok()
-                for sub in current.subresources():
-                    try:
-                        pending.append((resolver.in_subresource(sub), sub))
-                    except (ValueError, TypeError) as exc:
-                        # An `$id` that is not a usable URI: no reference
-                        # below it can be resolved.
-                        resolved = False
-                        location = locations.get(id(sub.contents), "?")
-                        report.fail(where, f"{location} has no usable base URI: {exc}")
+            for node_id, location in _pointers(schema):
+                locations[node_id] = (where, location)
+            resolver = registry.resolver(base_uri=schema.get("$id", ""))
+            pending.append((resolver, Resource.from_contents(schema)))
+    resolved = True
+    walked: set[int] = set()
+    while pending:
+        resolver, current = pending.pop()
+        contents = current.contents
+        if id(contents) in walked:
+            continue
+        walked.add(id(contents))
+        if isinstance(contents, dict):
+            for keyword in ("$ref", "$dynamicRef"):
+                ref = contents.get(keyword)
+                if not isinstance(ref, str):
+                    continue
+                where, location = locations.get(id(contents), ("schemas", "?"))
+                try:
+                    target, target_resolver = ref_target(resolver, ref)
+                except LookupError as exc:
+                    resolved = False
+                    report.fail(where, f"{location}/{keyword} {ref!r} does not resolve: {exc}")
+                    continue
+                report.ok()
+                if isinstance(target, dict) and id(target) in locations:
+                    resource = Resource.from_contents(target, default_specification=DRAFT202012)
+                    pending.append((target_resolver, resource))
+        for sub in current.subresources():
+            try:
+                pending.append((resolver.in_subresource(sub), sub))
+            except (ValueError, TypeError) as exc:
+                # An `$id` that is not a usable URI: no reference below it
+                # can be resolved.
+                resolved = False
+                where, location = locations.get(id(sub.contents), ("schemas", "?"))
+                report.fail(where, f"{location} has no usable base URI: {exc}")
     return resolved
 
 

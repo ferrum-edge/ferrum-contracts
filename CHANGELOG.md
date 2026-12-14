@@ -12,9 +12,10 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   (#111). jsonschema looks a reference up only when an instance reaches it, so
   a dangling reference in a branch no fixture exercised passed CI while
   consumers that compile a schema up front refuse the whole schema. A
-  reference must reach a schema (an object or boolean), JSON Pointer array
-  indices follow RFC 6901, and the 2020-12 meta-schemas resolve as they do for
-  jsonschema. When a reference does not resolve, the instance checks are
+  reference must reach a valid 2020-12 schema (formats asserted), JSON
+  Pointers follow RFC 6901 (escapes and array indices), references inside a
+  referenced subschema are checked too, and the 2020-12 meta-schemas resolve
+  as they do for jsonschema. When a reference does not resolve, the instance checks are
   skipped and the run fails with a report line instead of a traceback. Tests:
   `RefResolutionTests` in `ci/test_validate.py`.
 

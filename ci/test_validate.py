@@ -1622,6 +1622,38 @@ class RefResolutionTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("/properties/x has no usable base URI", errors[0])
 
+    def test_references_inside_a_referenced_non_keyword_subschema_are_checked(self) -> None:
+        main = self.schema(
+            "main",
+            allOf=[{}],
+            default={"$ref": "#/allOf/missing"},
+            properties={"x": {"$ref": "#/default"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("/default/$ref '#/allOf/missing' does not resolve", errors[0])
+
+    def test_a_target_with_an_invalid_regex_fails(self) -> None:
+        main = self.schema(
+            "main",
+            examples=[{"pattern": "["}],
+            properties={"x": {"$ref": "#/examples/0"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("not a valid 2020-12 schema", errors[0])
+
+    def test_a_malformed_pointer_escape_fails(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"x": {"$ref": "#/$defs/part~2"}, "y": {"$ref": "#/$defs/part~02"}},
+            **{"$defs": {"part~2": {}}},
+        )
+        errors, checked = self.check(main)
+        self.assertEqual(checked, 1)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("'#/$defs/part~2' does not resolve", errors[0])
+
     def test_a_meta_schema_reference_resolves(self) -> None:
         main = self.schema(
             "main",
