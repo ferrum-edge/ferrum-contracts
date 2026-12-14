@@ -1874,8 +1874,9 @@ def latest_released_tag(root: Path) -> str | None:
     of HEAD and not HEAD itself: a PR compares with the last release it builds
     on, a release run compares the tagged tree with the release before it, and
     a re-run of an older release never compares with a newer one. Releases are
-    annotated tags (release.yml refuses anything else), so a lightweight tag
-    is never a baseline."""
+    annotated tags whose tree holds their release record docs/releases/<tag>.md
+    (release.yml refuses anything else), so a lightweight tag or a stray tag
+    without a record is never a baseline. The signature is not checked here."""
     head = git(root, "rev-parse", "HEAD").decode().strip()
     best = None
     for tag in git(root, "tag", "--list", "contracts-edge-1.*").decode().split():
@@ -1883,6 +1884,12 @@ def latest_released_tag(root: Path) -> str | None:
         if not match:
             continue
         if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
+            continue
+        record = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-e", f"refs/tags/{tag}:docs/releases/{tag}.md"],
+            capture_output=True,
+        )
+        if record.returncode != 0:
             continue
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
