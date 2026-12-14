@@ -16,6 +16,14 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   major's constraints are acknowledged in `ci/compat-acknowledgements.json`
   (#109).
 
+### Fixed
+
+- `ci/validate.py` treats a file holding JSON `null` as a document, not as a
+  read failure: a `null` vocabulary now fails as a non-object, a `null` fixture
+  is validated against its schema (so a valid one fails and an invalid one
+  must match its expectation), and a `null` or other non-object schema file
+  fails (#107).
+
 ## [contracts-edge-1.1.1]
 
 `contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`

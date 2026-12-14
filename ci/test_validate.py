@@ -3,7 +3,7 @@ schema provenance check, the gateway-headers availability check, the
 unpublished Edge tag check, the vocabulary x-contract.instance check, the
 main_branch_delta presence check, the diagnostic-ref values copied from gateway-errors, the PluginConfigBase
 parser and catalog parity check, the cross-contract fixture check, and the
-qualification case check, and the --compat-tag stability promise check.
+qualification case check, and JSON `null` documents.
 
 Run with: python -I -m unittest discover -s ci -p 'test_*.py'
 Every request goes to a loopback server this test starts; nothing leaves the
@@ -630,7 +630,7 @@ class YamlReaderParityTests(unittest.TestCase):
             path = Path(directory) / "x.json"
             path.write_text('{"maximum": Infinity}\n', encoding="utf-8")
             report = validate.Report()
-            self.assertIsNone(validate.load_json(path, report))
+            self.assertIs(validate.load_json(path, report), validate.UNREADABLE)
             self.assertEqual(len(report.errors), 1, report.errors)
 
 
@@ -669,270 +669,143 @@ class VocabularyInstanceTests(unittest.TestCase):
         )
 
 
-def _git(root: Path, *args: str) -> str:
-    import os
-    import subprocess
+class NullDocumentTests(unittest.TestCase):
+    """A file holding JSON `null` is a parsed document, not a read failure.
 
-    env = {
-        "PATH": os.environ.get("PATH", os.defpath),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.invalid",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.invalid",
-    }
-    return subprocess.run(
-        ["git", "-C", str(root), *args], check=True, capture_output=True, text=True, env=env
-    ).stdout
-
-
-class CompatTagTests(unittest.TestCase):
-    """--compat-tag: the contracts-edge-1.* stability promise against a released tag
-    (issue #109). A synthetic repository holds one tagged release."""
-
-    TAG = "contracts-edge-1.0.0"
-    SCHEMA = "schemas/thing/v1.schema.json"
+    load_json used to return None for both, so a vocabulary or a valid fixture
+    replaced by `null` was skipped and CI passed (issue #107).
+    """
 
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        _git(self.root, "init", "-q", "-b", "main")
-        self.write_schema(
-            1,
+        _write(
+            self.root / "schemas" / "thing" / "v1.schema.json",
+            _schema("thing", 1, {"type": "object", "required": ["id"]}),
+        )
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", {"id": "a"})
+        _write(self.root / "fixtures" / "thing" / "invalid" / "no-id.json", {})
+        _write(self.root / "fixtures" / "vocabulary-x" / "valid" / "x.json", {})
+        _write(self.root / "fixtures" / "vocabulary-x" / "invalid" / "array.json", [])
+        self.expectations = {
+            "thing/invalid/no-id.json": {"instance_path": "", "keyword": "required"},
+            "vocabulary-x/invalid/array.json": {"instance_path": "", "keyword": "type"},
+        }
+        schema = _schema("vocabulary-x", 1, {"type": "object"})
+        schema["x-contract"]["instance"] = "vocabularies/x.json"
+        _write(self.root / "schemas" / "vocabulary-x" / "v1.schema.json", schema)
+        _write(
+            self.root / "vocabularies" / "x.json",
             {
-                "type": "object",
-                "description": "A thing.",
-                "required": ["name"],
-                "properties": {
-                    "name": {"type": "string", "pattern": "^[a-z]{1,63}$"},
-                    "description": {"type": "string", "maxLength": 100},
-                },
+                "$schema": f"{validate.BASE}/vocabulary-x/v1.schema.json",
+                "vocabulary": "x",
+                "version": 1,
             },
         )
-        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a" * 40})
-        vocabulary = _schema("vocabulary-x", 1, {"type": "object", "required": ["vocabulary"]})
-        vocabulary["x-contract"]["status"] = "implemented"
-        _write(self.root / "schemas" / "vocabulary-x" / "v1.schema.json", vocabulary)
-        _write(self.root / "vocabularies" / "x.json", {"vocabulary": "x", "version": 1})
-        self.release(self.TAG)
-        self.acknowledgements = None
 
-    def write_schema(self, version: int, body: dict, status: str = "implemented") -> dict:
-        schema = _schema("thing", version, body)
-        schema["x-contract"]["status"] = status
-        _write(self.root / "schemas" / "thing" / f"v{version}.schema.json", schema)
-        return schema
-
-    def edit_schema(self, change) -> dict:
-        path = self.root / self.SCHEMA
-        schema = json.loads(path.read_text(encoding="utf-8"))
-        change(schema)
-        _write(path, schema)
-        return schema
-
-    def commit(self) -> None:
-        _git(self.root, "add", "-A")
-        _git(self.root, "commit", "-q", "--allow-empty", "-m", "change")
-
-    def release(self, tag: str, commit: bool = True) -> None:
-        """Commit (with the release record release.yml requires) and tag `tag`."""
-        record = self.root / "docs" / "releases" / f"{tag}.md"
-        record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(f"# {tag}\n", encoding="utf-8")
-        if commit:
-            self.commit()
-        _git(self.root, "tag", "-a", "-m", "release", tag)
-
-    def run_check(self, tag: str | None = None) -> tuple[list[str], int]:
-        if self.acknowledgements is not None:
-            _write(self.root / validate.COMPAT_ACKNOWLEDGEMENTS, self.acknowledgements)
+    def run_checks(self) -> list[str]:
+        _write(self.root / "fixtures" / validate.EXPECTATIONS, self.expectations)
         report = validate.Report()
-        schemas = validate.load_schemas(self.root, report)
-        registry = validate.build_registry(schemas)
-        report.errors.clear()
-        before = report.checked
-        validate.check_released(self.root, tag or self.TAG, schemas, registry, report)
-        return report.errors, report.checked - before
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(self.root, report)
+            registry = validate.build_registry(schemas)
+            validate.check_fixtures(self.root, schemas, registry, report)
+            validate.check_vocabularies(self.root, schemas, registry, report)
+        return report.errors
 
-    def test_an_unchanged_tree_passes(self) -> None:
-        errors, checked = self.run_check()
-        self.assertEqual(errors, [])
-        self.assertEqual(checked, 4)  # two majors, one fixture, one vocabulary
+    def test_the_synthetic_tree_passes(self) -> None:
+        self.assertEqual(self.run_checks(), [])
 
-    def test_annotation_and_x_contract_changes_pass(self) -> None:
-        def change(schema):
-            schema["description"] = "Reworded."
-            schema["properties"]["name"]["title"] = "Name"
-            schema["properties"]["name"]["$comment"] = "note"
-            schema["x-contract"]["notes"] = "provenance corrected"
-
-        self.edit_schema(change)
-        self.assertEqual(self.run_check()[0], [])
-
-    def test_a_removed_major_fails(self) -> None:
-        (self.root / self.SCHEMA).unlink()
-        self.write_schema(2, {"type": "object"})
-        errors, _ = self.run_check()
-        self.assertIn(
-            f"{self.SCHEMA}: major released in {self.TAG} is missing or invalid in the tree",
-            errors,
-        )
-
-    def test_a_narrowed_pattern_no_fixture_reaches_fails(self) -> None:
-        schema = self.edit_schema(
-            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,50}$")
-        )
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        digest = validate.constraint_digest(schema)
-        self.assertIn(f"{self.SCHEMA}: constraints differ from {self.TAG}", errors[0])
-        self.assertIn(digest, errors[0])
-
-    def test_a_released_major_demoted_to_proposed_fails(self) -> None:
-        self.edit_schema(lambda s: s["x-contract"].update(status="proposed"))
-        errors, _ = self.run_check()
-        self.assertEqual(
-            errors, [f"{self.SCHEMA}: implemented in {self.TAG}; a released major stays implemented"]
-        )
-
-    def test_true_and_1_are_different_constraints(self) -> None:
-        self.edit_schema(lambda s: s["properties"].update(flag={"const": True}))
-        self.release("contracts-edge-1.0.1")
-        self.edit_schema(lambda s: s["properties"].update(flag={"const": 1}))
-        errors, _ = self.run_check("contracts-edge-1.0.1")
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("constraints differ", errors[0])
-
-    def test_a_property_named_description_is_still_compared(self) -> None:
-        self.edit_schema(lambda s: s["properties"]["description"].update(maxLength=10))
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("constraints differ", errors[0])
-
-    def test_an_acknowledged_change_passes_and_a_stale_digest_fails(self) -> None:
-        schema = self.edit_schema(
-            lambda s: s["properties"].update(extra={"type": "string"})
-        )
-        entry = {"sha256": validate.constraint_digest(schema), "reason": "adds an optional field"}
-        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
-        self.assertEqual(self.run_check()[0], [])
-        self.edit_schema(lambda s: s["properties"]["extra"].update(maxLength=5))
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("constraints differ", errors[0])
-
-    def test_an_acknowledgement_for_another_tag_does_not_count(self) -> None:
-        schema = self.edit_schema(lambda s: s["properties"].update(extra={"type": "string"}))
-        entry = {"sha256": validate.constraint_digest(schema), "reason": "adds an optional field"}
-        self.acknowledgements = {"contracts-edge-1.0.1": {self.SCHEMA: entry}}
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("constraints differ", errors[0])
-
-    def test_an_unused_or_malformed_acknowledgement_fails(self) -> None:
-        entry = {"sha256": "0" * 64, "reason": "nothing changed"}
-        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("has no constraint change", errors[0])
-        self.acknowledgements = {self.TAG: {self.SCHEMA: {"sha256": "0" * 64, "reason": ""}}}
-        errors, _ = self.run_check()
-        self.assertTrue(any("non-empty reason" in e for e in errors), errors)
-
-    def test_a_released_valid_fixture_refused_by_the_tree_fails(self) -> None:
-        schema = self.edit_schema(
-            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,16}$")
-        )
-        # Even acknowledged, a released valid fixture must stay valid; the tree's
-        # own fixture was changed alongside, so only the tag comparison sees it.
-        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a"})
-        entry = {"sha256": validate.constraint_digest(schema), "reason": "wrongly narrowed"}
-        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
-        errors, _ = self.run_check()
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn(
-            f"fixtures/thing/valid/long-name.json: valid in {self.TAG} and refused by the "
-            "tree's thing v1: pattern at /name",
-            errors[0],
-        )
-
-    def test_a_released_fixture_with_a_non_ascii_name_is_checked(self) -> None:
-        _write(self.root / "fixtures" / "thing" / "valid" / "café.json", {"name": "b" * 40})
-        self.release("contracts-edge-1.0.1")
-        (self.root / "fixtures" / "thing" / "valid" / "café.json").unlink()
-        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a"})
-        schema = self.edit_schema(
-            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,16}$")
-        )
-        entry = {"sha256": validate.constraint_digest(schema), "reason": "wrongly narrowed"}
-        self.acknowledgements = {"contracts-edge-1.0.1": {self.SCHEMA: entry}}
-        errors, _ = self.run_check("contracts-edge-1.0.1")
-        self.assertEqual(len(errors), 2, errors)
-        self.assertTrue(any("fixtures/thing/valid/café.json: valid in" in e for e in errors))
-
-    def test_a_released_vocabulary_refused_by_the_tree_fails(self) -> None:
-        path = self.root / "schemas" / "vocabulary-x" / "v1.schema.json"
-        schema = json.loads(path.read_text(encoding="utf-8"))
-        schema["required"].append("edge_release")
-        _write(path, schema)
-        errors, _ = self.run_check()
-        self.assertTrue(
-            any("vocabularies/x.json: valid in" in e and "required" in e for e in errors), errors
-        )
-
-    def test_a_proposed_major_at_the_tag_is_outside_the_promise(self) -> None:
-        self.write_schema(2, {"type": "object"}, status="proposed")
-        self.release("contracts-edge-1.0.1")
-        (self.root / "schemas" / "thing" / "v2.schema.json").unlink()
-        errors, _ = self.run_check("contracts-edge-1.0.1")
-        self.assertEqual(errors, [])
-
-    def test_the_latest_tag_skips_head_and_orders_revisions(self) -> None:
-        self.release("contracts-edge-1.0.10")
-        self.release("contracts-edge-1.0.10-r2")
-        self.release("contracts-edge-2.0.0", commit=False)
-        self.release("contracts-edge-0.9.21", commit=False)
-        # Not release tags (release.yml refuses them): never a baseline.
-        self.release("contracts-edge-1.0.11-r1", commit=False)
-        self.release("contracts-edge-1.01.0", commit=False)
-        _git(self.root, "tag", "contracts-edge-1.9.0")  # lightweight
-        # annotated, but its tree has no docs/releases/contracts-edge-1.8.0.md
-        _git(self.root, "tag", "-a", "-m", "stray", "contracts-edge-1.8.0")
-        self.release("contracts-edge-1.0.9")
-        # HEAD carries contracts-edge-1.0.9 (a release run): the newest other tag wins.
-        self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
-        self.commit()
-        self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
-
-    def test_the_latest_tag_is_an_ancestor_of_head(self) -> None:
-        # Re-running an older release after a newer one: the newer tag is not
-        # in the older tree's history and is not its baseline.
-        self.release("contracts-edge-1.0.1")
-        self.release("contracts-edge-1.0.2")
-        _git(self.root, "checkout", "-q", "contracts-edge-1.0.1")
-        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
-        _git(self.root, "checkout", "-q", "-b", "side", self.TAG)
-        self.commit()
-        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
-
-    def test_no_released_tag(self) -> None:
-        _git(self.root, "tag", "-d", self.TAG)
-        self.assertIsNone(validate.latest_released_tag(self.root))
-
-    def test_the_repository_keeps_the_promise_of_its_latest_tag(self) -> None:
-        try:
-            tag = validate.latest_released_tag(ROOT)
-        except Exception:  # not a git checkout
-            tag = None
-        if tag is None:
-            self.skipTest("no contracts-edge-1.* tag in this checkout (shallow clone)")
+    def test_null_is_returned_as_a_document(self) -> None:
+        path = self.root / "null.json"
+        path.write_text("null\n", encoding="utf-8")
         report = validate.Report()
-        schemas = validate.load_schemas(ROOT, report)
-        registry = validate.build_registry(schemas)
-        validate.check_released(ROOT, tag, schemas, registry, report)
+        self.assertIsNone(validate.load_json(path, report))
         self.assertEqual(report.errors, [])
+
+    def test_a_null_vocabulary_fails(self) -> None:
+        _write(self.root / "vocabularies" / "x.json", None)
+        self.assertEqual(self.run_checks(), ["{}: a vocabulary is a JSON object".format(
+            self.root / "vocabularies" / "x.json")])
+
+    def test_a_null_valid_fixture_fails_its_schema(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", None)
+        errors = self.run_checks()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("thing.json: valid fixture fails thing v1 type at (root)", errors[0])
+
+    def test_a_null_invalid_fixture_is_checked_against_its_expectation(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "invalid" / "null.json", None)
+        self.expectations["thing/invalid/null.json"] = {"instance_path": "", "keyword": "type"}
+        self.assertEqual(self.run_checks(), [])
+        self.expectations["thing/invalid/null.json"] = {
+            "instance_path": "",
+            "keyword": "required",
+        }
+        errors = self.run_checks()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("null.json: expected 'required' at ''", errors[0])
+
+    def test_a_null_cross_checked_fixture_fails_the_target(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", None)
+        report = validate.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(self.root, report)
+            registry = validate.build_registry(schemas)
+            sets = validate.check_fixtures(self.root, schemas, registry, report)
+            report.errors.clear()
+            with unittest.mock.patch.object(
+                validate, "CROSS_CHECKS", [("thing", "thing", "#")]
+            ):
+                validate.check_cross(schemas, registry, sets, report)
+        self.assertEqual(len(report.errors), 1, report.errors)
+        self.assertIn("valid thing fixture fails thing# type at (root)", report.errors[0])
+
+    def test_a_null_or_non_object_schema_fails(self) -> None:
+        for doc in (None, []):
+            with self.subTest(doc=doc):
+                path = self.root / "schemas" / "thing" / "v2.schema.json"
+                _write(path, doc)
+                report = validate.Report()
+                schemas = validate.load_schemas(self.root, report)
+                self.assertEqual(report.errors, [f"{path}: a schema is a JSON object"])
+                self.assertEqual(sorted(schemas["thing"]), [1])
+
+    def test_the_issue_reproduction_fails_on_a_copy_of_the_repository(self) -> None:
+        import shutil
+        import subprocess
+        import sys
+
+        dirs = ("schemas", "fixtures", "vocabularies", "qualification",
+                "plugin-config-schemas", "resource-schemas")
+        for name in dirs:
+            shutil.copytree(ROOT / name, self.root / "repo" / name)
+        repo = self.root / "repo"
+
+        def run() -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, "-I", str(ROOT / "ci" / "validate.py"), "--root", str(repo)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        vocabulary = repo / "vocabularies" / "backend-egress-policy.json"
+        original = vocabulary.read_bytes()
+        vocabulary.write_text("null\n", encoding="utf-8")
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("backend-egress-policy.json: a vocabulary is a JSON object", result.stderr)
+        vocabulary.write_bytes(original)
+        fixtures = sorted((repo / "fixtures" / "diagnostic-finding" / "valid").glob("*.json"))
+        self.assertTrue(fixtures)
+        for path in fixtures:
+            path.write_text("null\n", encoding="utf-8")
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for path in fixtures:
+            self.assertIn(f"{path.name}: valid fixture fails diagnostic-finding", result.stderr)
 
 
 class CopiedValueTests(unittest.TestCase):
@@ -1314,6 +1187,272 @@ class PluginConfigRuleTests(unittest.TestCase):
                 errors = self.check_catalog(entry)
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn(message, errors[0])
+
+
+def _git(root: Path, *args: str) -> str:
+    import os
+    import subprocess
+
+    env = {
+        "PATH": os.environ.get("PATH", os.defpath),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }
+    return subprocess.run(
+        ["git", "-C", str(root), *args], check=True, capture_output=True, text=True, env=env
+    ).stdout
+
+
+class CompatTagTests(unittest.TestCase):
+    """--compat-tag: the contracts-edge-1.* stability promise against a released tag
+    (issue #109). A synthetic repository holds one tagged release."""
+
+    TAG = "contracts-edge-1.0.0"
+    SCHEMA = "schemas/thing/v1.schema.json"
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        _git(self.root, "init", "-q", "-b", "main")
+        self.write_schema(
+            1,
+            {
+                "type": "object",
+                "description": "A thing.",
+                "required": ["name"],
+                "properties": {
+                    "name": {"type": "string", "pattern": "^[a-z]{1,63}$"},
+                    "description": {"type": "string", "maxLength": 100},
+                },
+            },
+        )
+        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a" * 40})
+        vocabulary = _schema("vocabulary-x", 1, {"type": "object", "required": ["vocabulary"]})
+        vocabulary["x-contract"]["status"] = "implemented"
+        _write(self.root / "schemas" / "vocabulary-x" / "v1.schema.json", vocabulary)
+        _write(self.root / "vocabularies" / "x.json", {"vocabulary": "x", "version": 1})
+        self.release(self.TAG)
+        self.acknowledgements = None
+
+    def write_schema(self, version: int, body: dict, status: str = "implemented") -> dict:
+        schema = _schema("thing", version, body)
+        schema["x-contract"]["status"] = status
+        _write(self.root / "schemas" / "thing" / f"v{version}.schema.json", schema)
+        return schema
+
+    def edit_schema(self, change) -> dict:
+        path = self.root / self.SCHEMA
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        change(schema)
+        _write(path, schema)
+        return schema
+
+    def commit(self) -> None:
+        _git(self.root, "add", "-A")
+        _git(self.root, "commit", "-q", "--allow-empty", "-m", "change")
+
+    def release(self, tag: str, commit: bool = True) -> None:
+        """Commit (with the release record release.yml requires) and tag `tag`."""
+        record = self.root / "docs" / "releases" / f"{tag}.md"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(f"# {tag}\n", encoding="utf-8")
+        if commit:
+            self.commit()
+        _git(self.root, "tag", "-a", "-m", "release", tag)
+
+    def run_check(self, tag: str | None = None) -> tuple[list[str], int]:
+        if self.acknowledgements is not None:
+            _write(self.root / validate.COMPAT_ACKNOWLEDGEMENTS, self.acknowledgements)
+        report = validate.Report()
+        schemas = validate.load_schemas(self.root, report)
+        registry = validate.build_registry(schemas)
+        report.errors.clear()
+        before = report.checked
+        validate.check_released(self.root, tag or self.TAG, schemas, registry, report)
+        return report.errors, report.checked - before
+
+    def test_an_unchanged_tree_passes(self) -> None:
+        errors, checked = self.run_check()
+        self.assertEqual(errors, [])
+        self.assertEqual(checked, 4)  # two majors, one fixture, one vocabulary
+
+    def test_annotation_and_x_contract_changes_pass(self) -> None:
+        def change(schema):
+            schema["description"] = "Reworded."
+            schema["properties"]["name"]["title"] = "Name"
+            schema["properties"]["name"]["$comment"] = "note"
+            schema["x-contract"]["notes"] = "provenance corrected"
+
+        self.edit_schema(change)
+        self.assertEqual(self.run_check()[0], [])
+
+    def test_a_removed_major_fails(self) -> None:
+        (self.root / self.SCHEMA).unlink()
+        self.write_schema(2, {"type": "object"})
+        errors, _ = self.run_check()
+        self.assertIn(
+            f"{self.SCHEMA}: major released in {self.TAG} is missing or invalid in the tree",
+            errors,
+        )
+
+    def test_a_narrowed_pattern_no_fixture_reaches_fails(self) -> None:
+        schema = self.edit_schema(
+            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,50}$")
+        )
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        digest = validate.constraint_digest(schema)
+        self.assertIn(f"{self.SCHEMA}: constraints differ from {self.TAG}", errors[0])
+        self.assertIn(digest, errors[0])
+
+    def test_a_released_major_demoted_to_proposed_fails(self) -> None:
+        self.edit_schema(lambda s: s["x-contract"].update(status="proposed"))
+        errors, _ = self.run_check()
+        self.assertEqual(
+            errors, [f"{self.SCHEMA}: implemented in {self.TAG}; a released major stays implemented"]
+        )
+
+    def test_true_and_1_are_different_constraints(self) -> None:
+        self.edit_schema(lambda s: s["properties"].update(flag={"const": True}))
+        self.release("contracts-edge-1.0.1")
+        self.edit_schema(lambda s: s["properties"].update(flag={"const": 1}))
+        errors, _ = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("constraints differ", errors[0])
+
+    def test_a_property_named_description_is_still_compared(self) -> None:
+        self.edit_schema(lambda s: s["properties"]["description"].update(maxLength=10))
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("constraints differ", errors[0])
+
+    def test_an_acknowledged_change_passes_and_a_stale_digest_fails(self) -> None:
+        schema = self.edit_schema(
+            lambda s: s["properties"].update(extra={"type": "string"})
+        )
+        entry = {"sha256": validate.constraint_digest(schema), "reason": "adds an optional field"}
+        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
+        self.assertEqual(self.run_check()[0], [])
+        self.edit_schema(lambda s: s["properties"]["extra"].update(maxLength=5))
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("constraints differ", errors[0])
+
+    def test_an_acknowledgement_for_another_tag_does_not_count(self) -> None:
+        schema = self.edit_schema(lambda s: s["properties"].update(extra={"type": "string"}))
+        entry = {"sha256": validate.constraint_digest(schema), "reason": "adds an optional field"}
+        self.acknowledgements = {"contracts-edge-1.0.1": {self.SCHEMA: entry}}
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("constraints differ", errors[0])
+
+    def test_an_unused_or_malformed_acknowledgement_fails(self) -> None:
+        entry = {"sha256": "0" * 64, "reason": "nothing changed"}
+        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("has no constraint change", errors[0])
+        self.acknowledgements = {self.TAG: {self.SCHEMA: {"sha256": "0" * 64, "reason": ""}}}
+        errors, _ = self.run_check()
+        self.assertTrue(any("non-empty reason" in e for e in errors), errors)
+
+    def test_a_released_valid_fixture_refused_by_the_tree_fails(self) -> None:
+        schema = self.edit_schema(
+            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,16}$")
+        )
+        # Even acknowledged, a released valid fixture must stay valid; the tree's
+        # own fixture was changed alongside, so only the tag comparison sees it.
+        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a"})
+        entry = {"sha256": validate.constraint_digest(schema), "reason": "wrongly narrowed"}
+        self.acknowledgements = {self.TAG: {self.SCHEMA: entry}}
+        errors, _ = self.run_check()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(
+            f"fixtures/thing/valid/long-name.json: valid in {self.TAG} and refused by the "
+            "tree's thing v1: pattern at /name",
+            errors[0],
+        )
+
+    def test_a_released_fixture_with_a_non_ascii_name_is_checked(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "café.json", {"name": "b" * 40})
+        self.release("contracts-edge-1.0.1")
+        (self.root / "fixtures" / "thing" / "valid" / "café.json").unlink()
+        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a"})
+        schema = self.edit_schema(
+            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,16}$")
+        )
+        entry = {"sha256": validate.constraint_digest(schema), "reason": "wrongly narrowed"}
+        self.acknowledgements = {"contracts-edge-1.0.1": {self.SCHEMA: entry}}
+        errors, _ = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(any("fixtures/thing/valid/café.json: valid in" in e for e in errors))
+
+    def test_a_released_vocabulary_refused_by_the_tree_fails(self) -> None:
+        path = self.root / "schemas" / "vocabulary-x" / "v1.schema.json"
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        schema["required"].append("edge_release")
+        _write(path, schema)
+        errors, _ = self.run_check()
+        self.assertTrue(
+            any("vocabularies/x.json: valid in" in e and "required" in e for e in errors), errors
+        )
+
+    def test_a_proposed_major_at_the_tag_is_outside_the_promise(self) -> None:
+        self.write_schema(2, {"type": "object"}, status="proposed")
+        self.release("contracts-edge-1.0.1")
+        (self.root / "schemas" / "thing" / "v2.schema.json").unlink()
+        errors, _ = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual(errors, [])
+
+    def test_the_latest_tag_skips_head_and_orders_revisions(self) -> None:
+        self.release("contracts-edge-1.0.10")
+        self.release("contracts-edge-1.0.10-r2")
+        self.release("contracts-edge-2.0.0", commit=False)
+        self.release("contracts-edge-0.9.21", commit=False)
+        # Not release tags (release.yml refuses them): never a baseline.
+        self.release("contracts-edge-1.0.11-r1", commit=False)
+        self.release("contracts-edge-1.01.0", commit=False)
+        _git(self.root, "tag", "contracts-edge-1.9.0")  # lightweight
+        # annotated, but its tree has no docs/releases/contracts-edge-1.8.0.md
+        _git(self.root, "tag", "-a", "-m", "stray", "contracts-edge-1.8.0")
+        self.release("contracts-edge-1.0.9")
+        # HEAD carries contracts-edge-1.0.9 (a release run): the newest other tag wins.
+        self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
+        self.commit()
+        self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
+
+    def test_the_latest_tag_is_an_ancestor_of_head(self) -> None:
+        # Re-running an older release after a newer one: the newer tag is not
+        # in the older tree's history and is not its baseline.
+        self.release("contracts-edge-1.0.1")
+        self.release("contracts-edge-1.0.2")
+        _git(self.root, "checkout", "-q", "contracts-edge-1.0.1")
+        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+        _git(self.root, "checkout", "-q", "-b", "side", self.TAG)
+        self.commit()
+        self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+
+    def test_no_released_tag(self) -> None:
+        _git(self.root, "tag", "-d", self.TAG)
+        self.assertIsNone(validate.latest_released_tag(self.root))
+
+    def test_the_repository_keeps_the_promise_of_its_latest_tag(self) -> None:
+        try:
+            tag = validate.latest_released_tag(ROOT)
+        except Exception:  # not a git checkout
+            tag = None
+        if tag is None:
+            self.skipTest("no contracts-edge-1.* tag in this checkout (shallow clone)")
+        report = validate.Report()
+        schemas = validate.load_schemas(ROOT, report)
+        registry = validate.build_registry(schemas)
+        validate.check_released(ROOT, tag, schemas, registry, report)
+        self.assertEqual(report.errors, [])
 
 
 class CrossCheckTests(unittest.TestCase):
