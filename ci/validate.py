@@ -96,7 +96,7 @@ from pathlib import Path
 
 import importlib.util
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError, validators
 from referencing import Registry, Resource
 
 # The stdlib-only generator of plugin-config-schemas/ (run with -I, so it is
@@ -382,12 +382,120 @@ def build_registry(schemas: dict[str, dict[int, dict]]) -> Registry:
     resources = []
     for versions in schemas.values():
         for schema in versions.values():
-            resources.append((schema["$id"], Resource.from_contents(schema)))
+            resources.append((schema["$id"], Resource.from_contents(ecma_patterns(schema))))
     return Registry().with_resources(resources)
 
 
+def ecma_end_anchors(pattern: str) -> str:
+    """A Python `re` pattern with ECMA-262 end anchors.
+
+    JSON Schema patterns are ECMA-262 regular expressions, where `$` (without
+    the `m` flag) matches only at the end of the input. Python's `$` also
+    matches before a final line feed, so `^[a-z]+$` would accept "abc\\n",
+    which Ajv and the Rust `jsonschema` crate refuse. Every unescaped `$`
+    outside a character class becomes `\\Z`; escapes (`\\$`) and class
+    members (`[$]`) are left alone.
+    """
+    out, i, in_class = [], 0, False
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            out.append(pattern[i : i + 2])
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch == "$":
+            ch = "\\Z"
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+# Schema keywords whose value is a map of subschemas, one subschema, or a list
+# of subschemas (ecma_patterns walks only these, so a property that happens to
+# be named `pattern` is not taken for the keyword).
+_SUBSCHEMA_MAPS = frozenset(
+    {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
+)
+_SUBSCHEMA_VALUES = frozenset(
+    {
+        "items",
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "propertyNames",
+        "not",
+        "if",
+        "then",
+        "else",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "contentSchema",
+    }
+)
+_SUBSCHEMA_LISTS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+# Rewritten pattern -> the pattern as the schema writes it, for messages.
+_SCHEMA_PATTERNS: dict[str, str] = {}
+
+
+def _ecma(pattern: str) -> str:
+    rewritten = ecma_end_anchors(pattern)
+    _SCHEMA_PATTERNS[rewritten] = pattern
+    return rewritten
+
+
+def ecma_patterns(schema):
+    """A copy of `schema` whose `pattern` values and `patternProperties` keys
+    have ECMA-262 end anchors under Python's `re` (ecma_end_anchors). Every
+    keyword that evaluates them (`pattern`, `patternProperties`,
+    `additionalProperties`, `unevaluatedProperties`) then reads the rewritten
+    form. Keywords are recognised by position."""
+    if not isinstance(schema, dict):
+        return schema
+    out = {}
+    for key, value in schema.items():
+        if key == "pattern" and isinstance(value, str):
+            out[key] = _ecma(value)
+        elif key in _SUBSCHEMA_MAPS and isinstance(value, dict):
+            out[key] = {
+                (_ecma(name) if key == "patternProperties" else name): ecma_patterns(sub)
+                for name, sub in value.items()
+            }
+        elif key in _SUBSCHEMA_LISTS and isinstance(value, list):
+            out[key] = [ecma_patterns(sub) for sub in value]
+        elif key in _SUBSCHEMA_VALUES:
+            out[key] = (
+                [ecma_patterns(sub) for sub in value]
+                if isinstance(value, list)
+                else ecma_patterns(value)
+            )
+        else:
+            out[key] = value
+    return out
+
+
+def _pattern_as_written(validator, pattern, instance, schema):
+    """jsonschema's `pattern` keyword, reporting the pattern as the schema
+    writes it rather than its ecma_patterns rewrite."""
+    if validator.is_type(instance, "string") and not re.search(pattern, instance):
+        written = _SCHEMA_PATTERNS.get(pattern, pattern)
+        yield ValidationError(f"{instance!r} does not match {written!r}")
+
+
+EcmaDraft202012Validator = validators.extend(
+    Draft202012Validator, {"pattern": _pattern_as_written}
+)
+
+
 def validator(schema: dict, registry: Registry) -> Draft202012Validator:
-    return Draft202012Validator(schema, registry=registry, format_checker=FORMAT_CHECKER)
+    """A 2020-12 validator with asserted formats and ECMA-262 pattern anchors
+    (the registry from build_registry holds rewritten copies as well)."""
+    return EcmaDraft202012Validator(
+        ecma_patterns(schema), registry=registry, format_checker=FORMAT_CHECKER
+    )
 
 
 def pointer(path) -> str:
