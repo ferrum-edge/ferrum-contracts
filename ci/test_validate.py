@@ -669,6 +669,62 @@ class VocabularyInstanceTests(unittest.TestCase):
         )
 
 
+class SchemaVersionTypeTests(unittest.TestCase):
+    """x-contract.version and a vocabulary's version are the integer major;
+    Python's == took `true` (and 1.0) for 1 (issue #108)."""
+
+    def schema_errors(self, value) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            schema = _schema("thing", 1, {"type": "object"})
+            schema["x-contract"]["version"] = value
+            _write(root / "schemas" / "thing" / "v1.schema.json", schema)
+            report = validate.Report()
+            validate.load_schemas(root, report)
+            return [e.removeprefix(f"{root}/") for e in report.errors]
+
+    def test_the_integer_major_passes(self) -> None:
+        self.assertEqual(self.schema_errors(1), [])
+
+    def test_anything_but_the_integer_major_fails(self) -> None:
+        for value in (True, "1", 2, 1.0, None):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self.schema_errors(value),
+                    ["schemas/thing/v1.schema.json: x-contract.version must be the integer 1"],
+                )
+
+    def vocabulary_errors(self, value) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            schema = _schema("vocabulary-x", 1, {"type": "object"})
+            schema["x-contract"]["instance"] = "vocabularies/x.json"
+            _write(root / "schemas" / "vocabulary-x" / "v1.schema.json", schema)
+            _write(
+                root / "vocabularies" / "x.json",
+                {
+                    "$schema": f"{validate.BASE}/vocabulary-x/v1.schema.json",
+                    "vocabulary": "x",
+                    "version": value,
+                },
+            )
+            report = validate.Report()
+            with contextlib.redirect_stdout(io.StringIO()):
+                schemas = validate.load_schemas(root, report)
+                registry = validate.build_registry(schemas)
+                validate.check_vocabularies(root, schemas, registry, report)
+            return [e.removeprefix(f"{root}/") for e in report.errors]
+
+    def test_a_vocabulary_version_must_be_the_integer_major(self) -> None:
+        self.assertEqual(self.vocabulary_errors(1), [])
+        for value in (True, 1.0):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self.vocabulary_errors(value),
+                    [f"vocabularies/x.json: no schema vocabulary-x v{value}"],
+                )
+
+
 class NullDocumentTests(unittest.TestCase):
     """A file holding JSON `null` is a parsed document, not a read failure.
 

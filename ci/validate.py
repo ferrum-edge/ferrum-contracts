@@ -243,6 +243,12 @@ def first_error(validator: Draft202012Validator, instance) -> str | None:
     return describe(errors) if errors else None
 
 
+def same_major(value, major: int) -> bool:
+    """`value` is the JSON integer `major`. Python's == takes `true` for 1 and
+    `1.0` for 1; a typed consumer reads neither as an integer version."""
+    return type(value) is int and value == major
+
+
 def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
     schemas: dict[str, dict[int, dict]] = {}
     schema_root = root / "schemas"
@@ -276,8 +282,8 @@ def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
             else:
                 if contract.get("name") != name:
                     report.fail(path, f"x-contract.name must be {name!r}")
-                if contract.get("version") != version:
-                    report.fail(path, f"x-contract.version must be {version}")
+                if not same_major(contract.get("version"), version):
+                    report.fail(path, f"x-contract.version must be the integer {version}")
                 if contract.get("status") not in ("implemented", "proposed"):
                     report.fail(path, "x-contract.status must be implemented or proposed")
                 if not contract.get("owner"):
@@ -886,7 +892,9 @@ def check_vocabularies(root: Path, schemas, registry, report: Report) -> dict[st
             continue
         schema_name = f"vocabulary-{name}"
         version = doc.get("version")
-        if schema_name not in schemas or version not in schemas[schema_name]:
+        if schema_name not in schemas or not any(
+            same_major(version, major) for major in schemas[schema_name]
+        ):
             report.fail(path, f"no schema {schema_name} v{version}")
             continue
         schema = schemas[schema_name][version]

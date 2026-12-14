@@ -13,6 +13,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   is validated against its schema (so a valid one fails and an invalid one
   must match its expectation), and a `null` or other non-object schema file
   fails (#107).
+- `ci/validate.py` requires `x-contract.version`, and a vocabulary's
+  `version`, to be the JSON integer major: `true` and `1.0` no longer pass as
+  major 1 (#108).
 
 ## [contracts-edge-1.1.1]
 
