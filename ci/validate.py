@@ -8,7 +8,9 @@ Checks, in order:
    <name> and <N>, a status and an owner. A schema whose owner is not this
    repository also lists its `provenance`: repo, path and full commit SHA.
    No Edge `ref` in `x-contract` names an unpublished Edge tag.
-2. Every schema is valid against the JSON Schema 2020-12 meta-schema.
+2. Every schema is valid against the JSON Schema 2020-12 meta-schema, and
+   every `$ref` / `$dynamicRef` in it resolves (not only those a fixture
+   reaches).
 3. Fixtures: every file under fixtures/<name>/valid/ must validate against
    schema <name>, and every file under fixtures/<name>/invalid/ must fail it
    with exactly one top-level error whose instance path and keyword (or
@@ -92,6 +94,7 @@ import hashlib
 import json
 import re
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -101,6 +104,9 @@ from jsonschema import Draft202012Validator
 from jsonschema import _keywords as _jsonschema_keywords
 from jsonschema import _utils as _jsonschema_utils
 from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
+from referencing.exceptions import Unresolvable
+from jsonschema_specifications import REGISTRY as SPECIFICATIONS
 
 # The stdlib-only generator of plugin-config-schemas/ (run with -I, so it is
 # loaded by path rather than from sys.path).
@@ -242,7 +248,10 @@ def describe(errors) -> str:
 
 
 def first_error(validator: Draft202012Validator, instance) -> str | None:
-    errors = list(validator.iter_errors(instance))
+    try:
+        errors = list(validator.iter_errors(instance))
+    except Unresolvable as exc:  # reported by check_refs as well
+        return f"$ref does not resolve: {exc}"
     return describe(errors) if errors else None
 
 
@@ -483,6 +492,131 @@ def error_tree(error):
         yield from error_tree(child)
 
 
+def _pointers(node, location: str = ""):
+    """(id of each JSON object or array, its JSON Pointer) in `node`."""
+    yield id(node), location
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(value, (dict, list)):
+                escaped = str(key).replace("~", "~0").replace("/", "~1")
+                yield from _pointers(value, f"{location}/{escaped}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            if isinstance(value, (dict, list)):
+                yield from _pointers(value, f"{location}/{index}")
+
+
+ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
+BAD_ESCAPE = re.compile(r"~(?![01])")
+# What `Draft202012Validator.check_schema` uses, so an invalid regex is caught.
+META_SCHEMA_VALIDATOR = Draft202012Validator(
+    Draft202012Validator.META_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER
+)
+
+
+def ref_target(resolver, ref: str):
+    """(the subschema `ref` names, its resolver), or raise LookupError.
+
+    `resolver.lookup` is lenient where a schema compiler is not: it walks a
+    JSON Pointer into arrays with Python indexing (so `-1` resolves), accepts
+    a `~` that is not an RFC 6901 escape, and returns whatever value the
+    pointer reaches. The pointer is therefore walked again strictly (RFC 6901
+    escapes and array indices only), decoded the way `referencing` decodes it
+    (percent-decoding before splitting), and the target must be a schema:
+    valid against the 2020-12 meta-schema, formats asserted.
+    """
+    try:
+        resolved = resolver.lookup(ref)
+        target = resolved.contents
+        url, fragment = urllib.parse.urldefrag(ref)
+        if fragment.startswith("/"):
+            node = resolver.lookup(f"{url}#").contents
+            for raw in urllib.parse.unquote(fragment[1:]).split("/"):
+                if BAD_ESCAPE.search(raw):
+                    raise LookupError(f"{raw!r} is not an RFC 6901 reference token")
+                segment = raw.replace("~1", "/").replace("~0", "~")
+                if isinstance(node, dict) and segment in node:
+                    node = node[segment]
+                elif (
+                    isinstance(node, list)
+                    and ARRAY_INDEX.fullmatch(segment)
+                    and int(segment) < len(node)
+                ):
+                    node = node[int(segment)]
+                else:
+                    raise LookupError(f"no {segment!r} along the pointer")
+            target = node
+    except Unresolvable as exc:
+        raise LookupError(type(exc).__name__) from exc
+    except (ValueError, TypeError, IndexError, KeyError) as exc:
+        raise LookupError(f"{type(exc).__name__}: {exc}") from exc
+    if not isinstance(target, (dict, bool)):
+        raise LookupError(f"it names a {type(target).__name__}, not a schema")
+    if not META_SCHEMA_VALIDATOR.is_valid(target):
+        raise LookupError("it names a value that is not a valid 2020-12 schema")
+    return target, resolved.resolver
+
+
+def check_refs(schemas: dict[str, dict[int, dict]], registry: Registry, report: Report) -> bool:
+    """Every `$ref` and `$dynamicRef` in every schema resolves to a schema.
+
+    jsonschema resolves a reference only when an instance reaches it, so one
+    in a branch no fixture exercises was never looked up, while consumers
+    that compile a schema up front (Ajv, the Rust `jsonschema` crate) refuse
+    the whole schema. Subschemas are found the way `referencing` finds them
+    (by keyword position, so a property named `$ref` is not a reference),
+    plus every subschema a reference reaches outside those positions (under
+    `default`, say), and each reference is resolved against its subschema's
+    base URI, with the meta-schemas jsonschema itself knows. Returns False
+    when one does not resolve, so instance checks that could reach it are
+    not run.
+    """
+    registry = registry.combine(SPECIFICATIONS)
+    locations: dict[int, tuple[str, str]] = {}
+    pending = []
+    for name, versions in sorted(schemas.items(), reverse=True):
+        for version, schema in sorted(versions.items(), reverse=True):
+            where = f"schemas/{name}/v{version}.schema.json"
+            for node_id, location in _pointers(schema):
+                locations[node_id] = (where, location)
+            resolver = registry.resolver(base_uri=schema.get("$id", ""))
+            pending.append((resolver, Resource.from_contents(schema)))
+    resolved = True
+    walked: set[int] = set()
+    while pending:
+        resolver, current = pending.pop()
+        contents = current.contents
+        if id(contents) in walked:
+            continue
+        walked.add(id(contents))
+        if isinstance(contents, dict):
+            for keyword in ("$ref", "$dynamicRef"):
+                ref = contents.get(keyword)
+                if not isinstance(ref, str):
+                    continue
+                where, location = locations.get(id(contents), ("schemas", "?"))
+                try:
+                    target, target_resolver = ref_target(resolver, ref)
+                except LookupError as exc:
+                    resolved = False
+                    report.fail(where, f"{location}/{keyword} {ref!r} does not resolve: {exc}")
+                    continue
+                report.ok()
+                if isinstance(target, dict) and id(target) in locations:
+                    resource = Resource.from_contents(target, default_specification=DRAFT202012)
+                    pending.append((target_resolver, resource))
+        for sub in current.subresources():
+            try:
+                pending.append((resolver.in_subresource(sub), sub))
+            except (ValueError, TypeError) as exc:
+                # An `$id` that is not a usable URI: no reference below it
+                # can be resolved.
+                resolved = False
+                where, location = locations.get(id(sub.contents), ("schemas", "?"))
+                report.fail(where, f"{location} has no usable base URI: {exc}")
+    return resolved
+
+
 def load_expectations(root: Path, report: Report) -> dict[str, dict]:
     path = root / "fixtures" / EXPECTATIONS
     data = load_json(path, report) if path.is_file() else None
@@ -593,8 +727,14 @@ def check_fixture_dir(
             instance = load_json(path, report)
             if instance is UNREADABLE:
                 continue
-            errors = list(v.iter_errors(instance))
             rel = path.relative_to(fixture_root).as_posix()
+            try:
+                errors = list(v.iter_errors(instance))
+            except Unresolvable as exc:  # reported by check_refs as well
+                report.fail(path, f"{kind} fixture reaches a $ref that does not resolve: {exc}")
+                if kind == "invalid":
+                    used.add(rel)
+                continue
             if kind == "valid":
                 if errors:
                     detail = describe(errors)
@@ -1889,6 +2029,12 @@ def main() -> int:
     schemas = load_schemas(root, report)
     check_formats(schemas, report)
     registry = build_registry(schemas)
+    if not check_refs(schemas, registry, report):
+        # An unresolvable reference can abort jsonschema mid-validation (a
+        # bad array index raises ValueError, a non-schema target
+        # AttributeError), so nothing that validates instances runs.
+        print("instance checks skipped: a schema reference does not resolve", file=sys.stderr)
+        return finish(report)
     print("fixtures")
     fixture_sets_by_name = check_fixtures(root, schemas, registry, report)
     print("cross-contract fixtures")
@@ -1920,6 +2066,10 @@ def main() -> int:
             check_yaml_reader(label, data, report)
             check_plugin_config_schema_generation(root, label, data, vocabularies, report)
 
+    return finish(report)
+
+
+def finish(report: Report) -> int:
     if report.errors:
         print(f"\n{len(report.errors)} problem(s):", file=sys.stderr)
         for error in report.errors:

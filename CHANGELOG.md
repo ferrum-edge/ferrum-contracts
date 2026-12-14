@@ -23,6 +23,17 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   `version`, to be the JSON integer major: `true` and `1.0` no longer pass as
   major 1 (#108).
 
+- `ci/validate.py` resolves every `$ref` and `$dynamicRef` in every schema
+  (#111). jsonschema looks a reference up only when an instance reaches it, so
+  a dangling reference in a branch no fixture exercised passed CI while
+  consumers that compile a schema up front refuse the whole schema. A
+  reference must reach a valid 2020-12 schema (formats asserted), JSON
+  Pointers follow RFC 6901 (escapes and array indices), references inside a
+  referenced subschema are checked too, and the 2020-12 meta-schemas resolve
+  as they do for jsonschema. When a reference does not resolve, the instance checks are
+  skipped and the run fails with a report line instead of a traceback. Tests:
+  `RefResolutionTests` in `ci/test_validate.py`.
+
 ## [contracts-edge-1.1.1]
 
 `contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`

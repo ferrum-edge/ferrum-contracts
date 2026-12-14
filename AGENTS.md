@@ -104,7 +104,7 @@ completed).
 ## CI and supply chain
 
 - The `Validate contracts` workflow is the gate: schemas against the 2020-12
-  meta-schema, `$id`/version/file-name consistency, provenance of schemas
+  meta-schema with every `$ref` / `$dynamicRef` resolving, `$id`/version/file-name consistency, provenance of schemas
   owned by another repository, fixtures (valid pass,
   invalid fail with the expected path and keyword, formats asserted), vocabularies against their schemas plus cross-reference
   checks and the gateway-headers `availability` rule (a published Edge
