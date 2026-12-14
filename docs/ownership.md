@@ -41,25 +41,30 @@ reviewed, versioned form that every other product pins.
 | Plugin config sensitivity | `vocabularies/plugin-config-sensitivity.json` | ferrum-edge | `src/admin/plugin_config_projection.rs` (`PLUGIN_SENSITIVITY_SCHEMAS`, `KAFKA_SAFE_PRODUCER_PROPERTIES`), `src/plugins/utils/metadata_redaction.rs` (placeholders) | implemented; tables read by Foundry and GitForgeOps, placeholders also by Nexus and Alloy |
 | Reserved header names | `vocabularies/reserved-header-names.json` | ferrum-edge | `src/plugins/correlation_id.rs` (`RESERVED_HEADER_NAMES`) | implemented; read by Nexus |
 | MCP OpenAPI bridge admission (`x-ferrum-mcp`) | `vocabularies/mcp-openapi-bridge.json` | ferrum-edge | `src/admin/api_specs/extractor.rs` (`X_FERRUM_MCP_*`), `src/plugins/mcp_openapi_bridge.rs` (bounds, `ANNOTATION_KEYS`, `RESERVED_BRIDGE_HEADER_*`) | implemented; read by Alloy |
-| `ferrum.diagnostic_ref.v1` | `schemas/diagnostic-ref/v1.schema.json` | ferrum-edge | `openapi.yaml` (`DiagnosticRefLookup`), `src/diagnostic_ref.rs` | released in Edge v0.9.9; v0.9.17 adds the mirrored `loop_detected` vocabulary token within v1; raw rejection phases stay open labels; re-checked unchanged through v1.1.0 with frozen canonical bytes |
-| Conditional backup metadata | `schemas/admin-conditional-snapshot/v1.schema.json` | ferrum-edge | `openapi.yaml` (`ConditionalBackupMetadata`, `ResourceETagMap`), `src/admin/conditional_snapshots.rs`, `preconditions.rs`, `backup.rs` | released in Edge v0.9.11; wire shape unchanged through v1.1.0 |
-| Backend egress policy response and vocabulary | `schemas/backend-egress-policy/v1.schema.json`, `v2.schema.json`, `vocabularies/backend-egress-policy.json` | ferrum-edge | `openapi.yaml` (`BackendEgressPolicyResponse`, `DataPlaneEgressAttestation`), `src/admin/backend_egress_policy.rs`, `src/grpc/backend_egress_attestation.rs`, `src/config/env_config.rs` | v1 emitted by Edge v0.9.11 and v0.9.12, [legacy](versioning.md#legacy-majors); v2 released in Edge v0.9.13, with optional CP `data_plane_attestation` from v0.9.14; unchanged through v1.1.0 |
-| Deployment snapshot | `schemas/admin-deployment-snapshot/v1.schema.json`, `v2.schema.json` | ferrum-edge | `openapi.yaml` (`DeploymentSnapshot`, `StoredContentDigest`), `src/admin/deployment_mutations.rs`, `src/config/deployment_mutation.rs`, `db_backend.rs`, `db_loader.rs`, `mongo_store.rs` | v1 emitted by Edge v0.9.12, [legacy](versioning.md#legacy-majors); v2 released in Edge v0.9.13; v0.9.17 derives inspection lists from canonical evidence; shape retained through v1.1.0 |
-| Deployment mutation acknowledgement | `schemas/admin-deployment-mutation-acknowledgement/v1.schema.json` | ferrum-edge | `openapi.yaml` (`DeploymentMutationAcknowledgement`, `NamespaceSnapshotTooLarge`), `src/admin/deployment_mutations.rs`, `src/config/deployment_mutation.rs` | released in Edge v0.9.12; shape unchanged through v1.1.0; v0.9.14 narrows the `durable: unknown` outcome |
-| `DiagnosticFinding` | `schemas/diagnostic-finding/v1.schema.json` | ferrum-anvil | `contracts/schemas/DiagnosticFinding.schema.json` (generated from Rust) | implemented |
-| `ferrum.diagnostic_report` v1 | `schemas/diagnostic-report/v1.schema.json` | ferrum-alloy | `contracts/diagnostics/diagnostic-report.v1.schema.json` | implemented in Alloy; EXISTING shared v1 since `contracts-edge-0.9.11`; owner released in Alloy `v0.1.0` |
-| `ferrum.service_manifest` v1 | `schemas/service-manifest/v1.schema.json` | ferrum-alloy | `crates/ferrum-alloy-edge/src/manifest.rs` | implemented; EXISTING shared v1 since `contracts-edge-0.9.11`; owner released in Alloy `v0.1.0` |
-| GitForgeOps resource file envelope (`kind` + `spec`) | `schemas/gitforgeops-resource/v1.schema.json` | ferrum-edge-git-forge-ops | `src/config/schema.rs` (`Resource`) | implemented |
+| `ferrum.diagnostic_ref.v1` | `schemas/diagnostic-ref/v1.schema.json` | ferrum-edge | `openapi.yaml` (`DiagnosticRefLookup`), `src/diagnostic_ref.rs` | released in Edge v0.9.9; v0.9.17 adds the mirrored `loop_detected` vocabulary token within v1; raw rejection phases stay open labels; re-checked unchanged through v1.1.1 with frozen canonical bytes |
+| Conditional backup metadata | `schemas/admin-conditional-snapshot/v1.schema.json` | ferrum-edge | `openapi.yaml` (`ConditionalBackupMetadata`, `ResourceETagMap`), `src/admin/conditional_snapshots.rs`, `preconditions.rs`, `backup.rs` | released in Edge v0.9.11; wire shape unchanged through v1.1.1 |
+| Backend egress policy response and vocabulary | `schemas/backend-egress-policy/v1.schema.json`, `v2.schema.json`, `vocabularies/backend-egress-policy.json` | ferrum-edge | `openapi.yaml` (`BackendEgressPolicyResponse`, `DataPlaneEgressAttestation`), `src/admin/backend_egress_policy.rs`, `src/grpc/backend_egress_attestation.rs`, `src/config/env_config.rs` | v1 emitted by Edge v0.9.11 and v0.9.12, [legacy](versioning.md#legacy-majors); v2 released in Edge v0.9.13, with optional CP `data_plane_attestation` from v0.9.14; unchanged through v1.1.1 |
+| Deployment snapshot | `schemas/admin-deployment-snapshot/v1.schema.json`, `v2.schema.json` | ferrum-edge | `openapi.yaml` (`DeploymentSnapshot`, `StoredContentDigest`), `src/admin/deployment_mutations.rs`, `src/config/deployment_mutation.rs`, `db_backend.rs`, `db_loader.rs`, `mongo_store.rs` | v1 emitted by Edge v0.9.12, [legacy](versioning.md#legacy-majors); v2 released in Edge v0.9.13; v0.9.17 derives inspection lists from canonical evidence; shape retained through v1.1.1 |
+| Deployment mutation acknowledgement | `schemas/admin-deployment-mutation-acknowledgement/v1.schema.json` | ferrum-edge | `openapi.yaml` (`DeploymentMutationAcknowledgement`, `NamespaceSnapshotTooLarge`), `src/admin/deployment_mutations.rs`, `src/config/deployment_mutation.rs` | released in Edge v0.9.12; shape unchanged through v1.1.1; v0.9.14 narrows the `durable: unknown` outcome |
+| `DiagnosticFinding` | `schemas/diagnostic-finding/v1.schema.json` | ferrum-anvil | `contracts/schemas/DiagnosticFinding.schema.json` (generated from Rust) | implemented; re-checked unchanged at Anvil `anvil-v1.1.0` |
+| `ferrum.diagnostic_report` v1 | `schemas/diagnostic-report/v1.schema.json` | ferrum-alloy | `contracts/diagnostics/diagnostic-report.v1.schema.json` | implemented in Alloy; EXISTING shared v1 since `contracts-edge-0.9.11`; first released in Alloy `v0.1.0`, unchanged through Alloy `v1.1.0` |
+| `ferrum.service_manifest` v1 | `schemas/service-manifest/v1.schema.json` | ferrum-alloy | `crates/ferrum-alloy-edge/src/manifest.rs` | implemented; EXISTING shared v1 since `contracts-edge-0.9.11`; first released in Alloy `v0.1.0`, unchanged through Alloy `v1.1.0` |
+| GitForgeOps resource file envelope (`kind` + `spec`) | `schemas/gitforgeops-resource/v1.schema.json` | ferrum-edge-git-forge-ops | `src/config/schema.rs` (`Resource`), `src/config/strict.rs` | implemented; refreshed at GitForgeOps `v1.1.0` |
 
 Owner implementation, shared freeze and publication are separate facts. Both
 Alloy contracts have `x-contract.status: implemented` and **EXISTING** shared v1
 status since `contracts-edge-0.9.11`. That
-status did not release Alloy. Alloy released both owner sources from Git in
-`v0.1.0` (a lightweight tag on `c949978d7e90be33bac6a16e23744bcdd4ee3924`), so their provenance reads
-`ref: v0.1.0`, `availability: released`, with the qualified owner commit
-`81cbb410d34ff5fba1f3d54cfd2e7ebccaed397e` kept in
-`x-contract.coordinated_release`; `publish = false` keeps Alloy off crates.io,
-and no separate crate publishing approval is implied.
+status did not release Alloy. Alloy first released both owner sources from Git
+in `v0.1.0` (a lightweight tag on `c949978d7e90be33bac6a16e23744bcdd4ee3924`),
+so their provenance retains `ref: v0.1.0`, `availability: released`, with the
+qualified owner commit `81cbb410d34ff5fba1f3d54cfd2e7ebccaed397e` kept in
+`x-contract.coordinated_release`. Alloy has since released `v1.0.0`
+(`d95e7aecd526c8973be7b1369519c342b086b3bf`, Git-only) and `v1.1.0`
+(`ed228498aac649a0c8ca92a7a3e0d53e8a4fe954`, 2026-12-07), with both v1 wire
+contracts unchanged; from `v1.1.0` (`ferrum-alloy#375`, owner decision
+2026-12-05), Alloy's five library and CLI crates (`ferrum-alloy`,
+`ferrum-alloy-telemetry`, `ferrum-alloy-edge`, `ferrum-alloy-diagnostics` and
+`ferrum-alloy-cli`) have `publish = true` and are published to crates.io.
 Diagnostic-report pairing covers every description outside `$id`/`x-contract`,
 so the copy keeps the owner's historical PROPOSED wording; current shared status
 is recorded in `x-contract`. The manifest schema is a transcription of owner

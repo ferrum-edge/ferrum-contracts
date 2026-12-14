@@ -6,6 +6,88 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.1.1]
+
+`contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`
+(`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`, tagged `openapi.yaml` SHA-256
+`b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b`), a patch
+release on the Edge `1.1` line, refreshes Anvil and GitForgeOps owner schema
+provenance to their `1.1.0` releases, adds GitForgeOps `MeshConfig`
+`virtual_service_http_routes` validation within v1, and syncs Edge `main` delta
+anchors to Edge `main` `ab8e260f3028450d6dbb025235ab663b8df7e603`. Full release
+details: [release record](docs/releases/contracts-edge-1.1.1.md).
+
+### Added
+
+- Final release record `docs/releases/contracts-edge-1.1.1.md`.
+- Invalid fixture
+  `fixtures/gitforgeops-resource/invalid/mesh-null-virtual-service-http-routes.json`
+  (with expectation in `fixtures/invalid-expectations.json` and description in
+  `fixtures/README.md`) covering `MeshConfig.spec.virtual_service_http_routes`.
+
+### Changed
+
+- All eight Edge-owned vocabularies (`gateway-errors`, `gateway-headers`,
+  `provisioned-by`, `plugin-catalog`, `backend-egress-policy`,
+  `plugin-config-sensitivity`, `reserved-header-names`, `mcp-openapi-bridge`),
+  the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.1.1`
+  (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`); the four Edge-owned schemas
+  record the unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` syncs to Edge `main`
+  `ab8e260f3028450d6dbb025235ab663b8df7e603` (`openapi.yaml` SHA-256
+  `9bc263570bf0073bdd5a885e4e8b06af36b18f93ecff0a0651eb6948d8adf8f7`), recording
+  post-`v1.1.1` Edge `main` changes (Edge #7605 H3 plain-bridge gRPC-Web
+  413/408 decorator, `response_committed` observer / `request_deduplication`
+  in-flight release and raw diagnostic phase
+  `request_body_refused_during_dispatch`, Edge #7609 optional
+  `PassiveHealthCheck` outlierDetection fields and `16777215`
+  `MeshOutlierDetection.consecutive_errors` cap, Edge #7613 native `pagerduty`
+  and `opsgenie` `proxy_alerts` channels and sensitivity rules, Edge #7618
+  `ServiceEntry.workloadSelector`, `65535` weight cap, optional
+  `MeshEndpoint.weight`/`locality` and mismatched-namespace / duplicate-port-key
+  refusals, Edge #7620 Gateway API `TLSRoute` Terminate SNI groups and
+  ConfigSync revision 11, and Edge #7622 RFC 8441 WebSocket over h2c
+  Unix-socket backends).
+- **Owner configuration compatibility check (`v1.1.0` to `v1.1.1`)**: zero
+  breaking, compatible or description-text changes. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.1.1` `openapi.yaml` (which bumps only
+  `info.version` and five example version strings `1.1.0` to `1.1.1`) and
+  update only `$id`, top-level provenance `description` and
+  `x-generated.source` pin metadata.
+- `schemas/diagnostic-finding/v1.schema.json` updates `x-contract.provenance`
+  to released Ferrum Anvil `anvil-v1.1.0`
+  (`d1b05166e9e4e2d7eaebfd8fad7d088537a050b9`, `availability: "released"`,
+  schema unchanged from `c401a320dcc5d52f707a5d5c27e333587b7a5d86` and on Anvil
+  `main` at `78fcf6582ab0999bb61f4338521b3a41f2715dbb`).
+- `schemas/gitforgeops-resource/v1.schema.json` adds optional
+  `virtual_service_http_routes` (`type: "array"`) under `MeshConfig`
+  `spec.properties` (matching GitForgeOps's `MeshConfigSpec`, which refused
+  non-array values at and before `contracts-edge-1.0.0` and ever since) and
+  updates `x-contract.source_version` and `x-contract.provenance` to released
+  GitForgeOps `v1.1.0` (`ca9ed735b8c15b1101657cdd08bff8fff7613f47`,
+  `availability: "released"`, unchanged on `main` at
+  `448ca00b532673c9ad95c64a092fa11e29d06070`).
+- `docs/plugin-config-admission.md` records the Edge `v1.1.1` native HTTP/3
+  backend `Host` synthesis/deduplication fix (Edge #7590, #7594) and
+  `serde_json` `1.0.157` update (Edge #7599).
+- `docs/admin-contracts.md` and `docs/deployment-contracts.md` reflect Edge
+  `v1.1.1` and the `1.1.1+configsync.r10` build identity.
+- `README.md`, `docs/versioning.md`, `docs/ownership.md`, `docs/adoption.md`
+  and `resource-schemas/README.md` reflect `contracts-edge-1.1.1`, Edge
+  `v1.1.1`, Alloy `v1.0.0`/`v1.1.0` and crates.io publication of Alloy's five
+  library and CLI crates (`ferrum-alloy#375`), `ferrum-migration`'s
+  `src/ferrum_migration/matching.py`, the consumer `PIN` snapshot verified on
+  2026-12-13 (all five on `contracts-edge-1.1.0`, 294 rows), and the assertions
+  each consumer updates at its re-pin.
+
 ## [contracts-edge-1.1.0]
 
 `contracts-edge-1.1.0` (2026-12-07) aligns with Ferrum Edge `v1.1.0`

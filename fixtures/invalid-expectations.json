@@ -448,6 +448,10 @@
     "instance_path": "/kind",
     "keyword": "enum"
   },
+  "gitforgeops-resource/invalid/mesh-null-virtual-service-http-routes.json": {
+    "instance_path": "/spec/virtual_service_http_routes",
+    "keyword": "type"
+  },
   "gitforgeops-resource/invalid/missing-spec.json": {
     "instance_path": "",
     "keyword": "required"

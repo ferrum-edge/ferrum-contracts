@@ -284,6 +284,7 @@ traffic. Both fixtures represent `all`-mode references with no gateway token.
 | `gitforgeops-resource/invalid/proxy-with-id.json` | From `valid/quickstart-proxy.json`: add only the wrapper key `id: orders`; `id` is MeshConfig-only, and GitForgeOps' strict loader refuses `.id` on any other kind |
 | `gitforgeops-resource/invalid/upstream-null-id.json` | From `valid/quickstart-upstream.json`: add only `id: null`; the strict loader refuses the key on a non-MeshConfig kind whatever its value |
 | `gitforgeops-resource/invalid/proxy-unknown-wrapper-key.json` | From `valid/quickstart-proxy.json`: add only the wrapper key `metadata`; the envelope is closed, as GitForgeOps' strict loader refuses `.metadata` |
+| `gitforgeops-resource/invalid/mesh-null-virtual-service-http-routes.json` | From `valid/mesh-minimal.json`: add only `spec.virtual_service_http_routes: null`; `MeshConfigSpec.virtual_service_http_routes` is `Vec<serde_json::Value>`, which serde refuses when null |
 | `vocabulary-gateway-errors/invalid/token-without-meaning.json` | a token without `meaning` |
 | `vocabulary-gateway-errors/invalid/class-not-snake-case.json` | an error class spelled as its Rust variant |
 | `vocabulary-gateway-errors/invalid/wrong-version.json` | `version` `2` against the v1 shape |

@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.0/request_termination.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/request_termination.schema.json",
   "title": "request_termination plugin config",
-  "description": "The `config` object of an enabled `request_termination` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.0 (2835498fa6b0f270ea3e1110553fed55e2fc3c0c), component RequestTerminationConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `request_termination` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component RequestTerminationConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "request_termination",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.0",
-      "commit": "2835498fa6b0f270ea3e1110553fed55e2fc3c0c",
+      "ref": "v1.1.1",
+      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
       "path": "openapi.yaml",
-      "sha256": "91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754",
+      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
       "pointer": "#/components/schemas/RequestTerminationConfig"
     },
     "config_required_when_enabled": true

@@ -22,6 +22,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.0.0`](releases/contracts-edge-1.0.0.md) | `v1.0.0`, `300d8d064e2ebf2e1d729978f696b0d132884576` | Wire shapes unchanged; closed nested proxy/upstream/trust/mesh and admin request objects, `PassiveHealthCheck` field removals, conditional managed TLS/ACME `ETag`/`If-Match`, list search/bulk-IDs/effective plugin policy/revisions, backup `namespace_registry`, restore-time API-spec extension admission and offline `validate --backup`, SQL `V001` baseline rebuild, MongoDB index plan, UTC timestamp range `-9999..=9999` off `chrono`, Admin API OpenAPI alignments and ConfigSync revision 10 |
 | [`1.0.1`](releases/contracts-edge-1.0.1.md) | `v1.0.1`, `a2974b9f1594de32fec3722612f899946486a8ab` | Wire shapes and admin rules unchanged from `v1.0.0`; repinned to Edge `v1.0.1` (`openapi.yaml` bumps `info.version` and five example version strings `1.0.0` -> `1.0.1`; ConfigSync build identity bumps to `1.0.1+configsync.r10`) |
 | [`1.1.0`](releases/contracts-edge-1.1.0.md) | `v1.1.0`, `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` | Wire shapes and admin rules unchanged from `v1.0.1` (`src/admin/` is byte-identical); [consumer credential descriptions](#edge-v110-consumer-credential-descriptions) corrected in `openapi.yaml` and `docs/admin_api.md`; ConfigSync build identity bumps to `1.1.0+configsync.r10` |
+| [`1.1.1`](releases/contracts-edge-1.1.1.md) | `v1.1.1`, `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` | Wire shapes and admin rules unchanged from `v1.1.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`; ConfigSync build identity bumps to `1.1.1+configsync.r10` |
 
 ## Admin authorization and write rules
 
@@ -331,8 +332,9 @@ keep unchanged wire shapes):
   owner's admission rules decide.
 - **ConfigSync protocol revision 10** (Edge PRs #7520, #7524, #7499, #7500).
   The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0`,
-  `1.0.1+configsync.r10` in Edge `v1.0.1` and `1.1.0+configsync.r10` in Edge
-  `v1.1.0` (revision 10 is unchanged; mixed `1.0.1`/`1.1.0` control and data
+  `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
+  `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
+  unchanged across the `1.0`/`1.1` releases; mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the

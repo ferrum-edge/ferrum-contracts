@@ -8,13 +8,37 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.1.0` pins Edge `v1.1.0` `openapi.yaml`
-(`91352fd2cd92ed8bc0158ae6f2d8700466e2e1332537212e4f0824b79de5b754`), which
-ships every change below. The `v1.0.1`, `v1.0.0`, `v0.9.21`, `v0.9.20` and
-`v0.9.19` rules below remain in force, except where a later release removes
+`contracts-edge-1.1.1` pins Edge `v1.1.1` `openapi.yaml`
+(`b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b`), which
+ships every change below. The `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`, `v0.9.20`
+and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/2835498fa6b0f270ea3e1110553fed55e2fc3c0c/docs/upgrade_guide.md#upgrading-to-110).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/ff9cd8e0fc4a1456505d378d922773e9b3fbdb13/docs/upgrade_guide.md#upgrading-to-111).
+
+## Edge v1.1.1 admission and config changes
+
+Source: Edge `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`). Zero plugin
+configuration, resource schema or admission changes relative to `v1.1.0`:
+`openapi.yaml` bumps only `info.version` and five example version strings
+(`1.1.0` to `1.1.1`), and all 82 `plugin-config-schemas/` files and five
+`resource-schemas/` files update only `$id`, top-level provenance `description`
+and `x-generated.source` metadata. Two runtime/security fixes ship in `v1.1.1`:
+
+- **Native HTTP/3 backend `Host` synthesis and deduplication** (Edge #7590,
+  #7594): both H3-to-H3 (`build_h3_backend_headers`) and H1/H2-to-H3
+  (`build_http3_backend_headers`) backend dispatch match `host` and `:authority`
+  case-insensitively, emit at most one `Host` header (exact lowercase `host`
+  winning over other spellings and `:authority` when
+  `preserve_host_header: true`), synthesize the selected backend target's
+  normalized authority (default HTTPS port `443` omitted, IPv6 literals
+  bracketed) whenever `preserve_host_header` is `false` or no authority
+  survives request transforms (for example, a request plugin removes or renames
+  `Host`), and propagate mixed-case `Host` headers consistently to
+  `X-Forwarded-Host` and `Forwarded`.
+- **`serde_json` updated to `1.0.157`** (Edge #7599): resolves
+  `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650` and `RUSTSEC-2026-0659` with no
+  configuration or admission changes.
 
 ## Edge v1.1.0 admission and config changes
 
