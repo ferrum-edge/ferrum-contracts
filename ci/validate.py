@@ -409,6 +409,7 @@ def _pointers(node, location: str = ""):
 
 
 ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
+META_SCHEMA_VALIDATOR = Draft202012Validator(Draft202012Validator.META_SCHEMA)
 
 
 def ref_target(resolver, ref: str):
@@ -417,16 +418,17 @@ def ref_target(resolver, ref: str):
     `resolver.lookup` is lenient where a schema compiler is not: it walks a
     JSON Pointer into arrays with Python indexing (so `-1` resolves) and
     returns whatever value the pointer reaches. The pointer is therefore
-    walked again strictly (RFC 6901 array indices only), and the target must
-    be a schema: an object or a boolean.
+    walked again strictly (RFC 6901 array indices only), decoded the way
+    `referencing` decodes it (percent-decoding before splitting), and the
+    target must be a schema: valid against the 2020-12 meta-schema.
     """
     try:
         target = resolver.lookup(ref).contents
         url, fragment = urllib.parse.urldefrag(ref)
         if fragment.startswith("/"):
             node = resolver.lookup(f"{url}#").contents
-            for raw in fragment[1:].split("/"):
-                segment = urllib.parse.unquote(raw).replace("~1", "/").replace("~0", "~")
+            for raw in urllib.parse.unquote(fragment[1:]).split("/"):
+                segment = raw.replace("~1", "/").replace("~0", "~")
                 if isinstance(node, dict) and segment in node:
                     node = node[segment]
                 elif (
@@ -444,6 +446,8 @@ def ref_target(resolver, ref: str):
         raise LookupError(f"{type(exc).__name__}: {exc}") from exc
     if not isinstance(target, (dict, bool)):
         raise LookupError(f"it names a {type(target).__name__}, not a schema")
+    if not META_SCHEMA_VALIDATOR.is_valid(target):
+        raise LookupError("it names a value that is not a valid 2020-12 schema")
     return target
 
 
@@ -484,7 +488,14 @@ def check_refs(schemas: dict[str, dict[int, dict]], registry: Registry, report: 
                         else:
                             report.ok()
                 for sub in current.subresources():
-                    pending.append((resolver.in_subresource(sub), sub))
+                    try:
+                        pending.append((resolver.in_subresource(sub), sub))
+                    except (ValueError, TypeError) as exc:
+                        # An `$id` that is not a usable URI: no reference
+                        # below it can be resolved.
+                        resolved = False
+                        location = locations.get(id(sub.contents), "?")
+                        report.fail(where, f"{location} has no usable base URI: {exc}")
     return resolved
 
 

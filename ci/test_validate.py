@@ -1592,6 +1592,36 @@ class RefResolutionTests(unittest.TestCase):
         main["properties"]["x/y"] = {}
         self.assertEqual(self.check(main), ([], 2))
 
+    def test_a_reference_to_an_object_that_is_not_a_schema_fails(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"type": {"type": "string"}, "x": {"$ref": "#/properties"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("'#/properties' does not resolve", errors[0])
+        self.assertIn("not a valid 2020-12 schema", errors[0])
+
+    def test_a_pointer_is_percent_decoded_before_it_is_split(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"x": {"$ref": "#/$defs/a%2Ftype"}, "y": {"$ref": "#/$defs%2Fb"}},
+            **{"$defs": {"a": {"type": "string"}, "a/type": {}, "b": {}}},
+        )
+        errors, checked = self.check(main)
+        self.assertEqual(checked, 1)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("'#/$defs/a%2Ftype' does not resolve", errors[0])
+
+    def test_an_unusable_embedded_id_is_reported(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"x": {"$id": "https://[broken", "$ref": "#/missing"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("/properties/x has no usable base URI", errors[0])
+
     def test_a_meta_schema_reference_resolves(self) -> None:
         main = self.schema(
             "main",
