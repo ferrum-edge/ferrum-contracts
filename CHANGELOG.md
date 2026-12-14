@@ -8,6 +8,12 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Fixed
 
+- `ci/validate.py` treats a file holding JSON `null` as a document, not as a
+  read failure: a `null` vocabulary now fails as a non-object, a `null` fixture
+  is validated against its schema (so a valid one fails and an invalid one
+  must match its expectation), and a `null` or other non-object schema file
+  fails (#107).
+
 - `ci/validate.py` resolves every `$ref` and `$dynamicRef` in every schema
   (#111). jsonschema looks a reference up only when an instance reaches it, so
   a dangling reference in a branch no fixture exercised passed CI while
