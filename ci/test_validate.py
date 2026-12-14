@@ -19,6 +19,7 @@ import http.server
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -862,6 +863,136 @@ class NullDocumentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         for path in fixtures:
             self.assertIn(f"{path.name}: valid fixture fails diagnostic-finding", result.stderr)
+
+
+class EcmaPatternTests(unittest.TestCase):
+    """Schema patterns use ECMA-262 `$` semantics: only the end of the input,
+    never before a final line feed as in Python (issue #110)."""
+
+    def errors(self, schema: dict, instance, extra: list[dict] | None = None) -> list[str]:
+        schemas = {
+            "t": {1: {"$schema": validate.META, "$id": f"{validate.BASE}/t/v1.schema.json", **schema}}
+        }
+        for index, other in enumerate(extra or [], start=2):
+            schemas["t"][index] = {"$schema": validate.META, **other}
+        registry = validate.build_registry(schemas)
+        v = validate.validator(schemas["t"][1], registry)
+        return [f"{e.validator} at {validate.pointer(e.absolute_path)}: {e.message}"
+                for e in v.iter_errors(instance)]
+
+    def test_end_anchor_rewrite(self) -> None:
+        cases = {
+            "^abc$": "^abc\\Z",
+            "^a\\$b$": "^a\\$b\\Z",
+            "^[$]+$": "^[$]+\\Z",
+            "^[a\\]$]$": "^[a\\]$]\\Z",
+            "^(a|b$)c$": "^(a|b\\Z)c\\Z",
+            "^x(?![\\s\\S])": "^x(?![\\s\\S])",
+            "no-anchor": "no-anchor",
+        }
+        for pattern, expected in cases.items():
+            with self.subTest(pattern=pattern):
+                self.assertEqual(validate.ecma_end_anchors(pattern), expected)
+
+    def test_the_stand_in_is_installed_in_jsonschema(self) -> None:
+        for module in (validate._jsonschema_keywords, validate._jsonschema_utils):
+            with self.subTest(module=module.__name__):
+                self.assertTrue(getattr(module.re, "ecma_end_anchors", False))
+                self.assertIsNone(module.re.search("^abc$", "abc\n"))
+                self.assertIsNotNone(module.re.search("^abc$", "abc"))
+                self.assertIs(module.re.compile, re.compile)
+
+    def test_pattern_refuses_a_trailing_line_feed(self) -> None:
+        schema = {"type": "string", "pattern": "^abc$"}
+        self.assertEqual(self.errors(schema, "abc"), [])
+        # The message keeps the pattern as the schema writes it.
+        self.assertEqual(
+            self.errors(schema, "abc\n"), ["pattern at : 'abc\\n' does not match '^abc$'"]
+        )
+        # An escaped dollar and a dollar in a class stay literal.
+        self.assertEqual(self.errors({"pattern": "^a\\$$"}, "a$"), [])
+        self.assertEqual(self.errors({"pattern": "^[$]$"}, "$"), [])
+        self.assertTrue(self.errors({"pattern": "^[$]$"}, "$\n"))
+
+    def test_pattern_properties_and_additional_properties(self) -> None:
+        schema = {
+            "type": "object",
+            "patternProperties": {"^[a-z]+$": {"type": "string"}},
+            "additionalProperties": False,
+        }
+        self.assertEqual(self.errors(schema, {"abc": "x"}), [])
+        self.assertEqual(
+            self.errors(schema, {"abc": 1}), ["type at /abc: 1 is not of type 'string'"]
+        )
+        # "abc\n" matches no pattern, so patternProperties does not check it
+        # (no type error) and additionalProperties refuses it.
+        errors = self.errors(schema, {"abc\n": 1})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertTrue(errors[0].startswith("additionalProperties at :"), errors)
+        self.assertIn("'^[a-z]+$'", errors[0])
+
+    def test_unevaluated_properties_use_the_same_semantics(self) -> None:
+        schema = {
+            "type": "object",
+            "allOf": [{"patternProperties": {"^[a-z]+$": {"type": "string"}}}],
+            "unevaluatedProperties": False,
+        }
+        self.assertEqual(self.errors(schema, {"abc": "x"}), [])
+        errors = self.errors(schema, {"abc\n": "x"})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertTrue(errors[0].startswith("unevaluatedProperties at :"), errors)
+
+    def test_references_into_pattern_properties_resolve(self) -> None:
+        schema = {
+            "type": "object",
+            "patternProperties": {"^foo$": {"type": "integer"}},
+            "properties": {
+                "copy": {"$ref": "#/patternProperties/^foo$"},
+                "encoded": {"$ref": "#/%70atternProperties/%5Efoo%24"},
+                "patternProperties": {"$defs": {"x": {"type": "string"}}},
+                "named": {"$ref": "#/properties/patternProperties/$defs/x"},
+            },
+        }
+        self.assertEqual(self.errors(schema, {"copy": 1, "encoded": 2, "named": "s"}), [])
+        self.assertEqual(
+            self.errors(schema, {"copy": "x"}), ["type at /copy: 'x' is not of type 'integer'"]
+        )
+
+    def test_a_referenced_pattern_uses_the_same_semantics(self) -> None:
+        other = {
+            "$id": f"{validate.BASE}/t/v2.schema.json",
+            "$defs": {"Name": {"type": "string", "pattern": "^[a-z]+$"}},
+        }
+        schema = {"$ref": f"{validate.BASE}/t/v2.schema.json#/$defs/Name"}
+        self.assertEqual(self.errors(schema, "abc", [other]), [])
+        self.assertEqual(len(self.errors(schema, "abc\n", [other])), 1)
+
+    def repository(self):
+        report = validate.Report()
+        schemas = validate.load_schemas(ROOT, report)
+        self.assertEqual(report.errors, [])
+        return schemas, validate.build_registry(schemas)
+
+    def test_an_unpublished_edge_tag_with_a_line_feed_fails_the_vocabulary_schema(self) -> None:
+        schemas, registry = self.repository()
+        doc = json.loads((ROOT / "vocabularies" / "gateway-headers.json").read_text(encoding="utf-8"))
+        schema = schemas["vocabulary-gateway-headers"][doc["version"]]
+        self.assertIsNone(validate.first_error(validate.validator(schema, registry), doc))
+        doc["headers"][0]["availability"] = "v0.9.16\n"
+        error = validate.first_error(validate.validator(schema, registry), doc)
+        self.assertIsNotNone(error)
+        self.assertTrue(error.startswith("pattern at /headers/0/availability:"), error)
+
+    def test_a_valid_fixture_with_a_line_feed_in_a_pattern_field_fails(self) -> None:
+        schemas, registry = self.repository()
+        fixture = ROOT / "fixtures" / "service-manifest" / "valid" / "plain-http.json"
+        doc = json.loads(fixture.read_text(encoding="utf-8"))
+        v = validate.validator(schemas["service-manifest"][1], registry)
+        self.assertIsNone(validate.first_error(v, doc))
+        doc["service"]["name"] += "\n"
+        error = validate.first_error(v, doc)
+        self.assertIsNotNone(error)
+        self.assertTrue(error.startswith("pattern at /service/name:"), error)
 
 
 class CopiedValueTests(unittest.TestCase):

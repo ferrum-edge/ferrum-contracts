@@ -87,6 +87,7 @@ standard library and the pinned packages in ci/requirements.txt are used.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import re
@@ -97,6 +98,8 @@ from pathlib import Path
 import importlib.util
 
 from jsonschema import Draft202012Validator
+from jsonschema import _keywords as _jsonschema_keywords
+from jsonschema import _utils as _jsonschema_utils
 from referencing import Registry, Resource
 
 # The stdlib-only generator of plugin-config-schemas/ (run with -I, so it is
@@ -401,6 +404,68 @@ def build_registry(schemas: dict[str, dict[int, dict]]) -> Registry:
         for schema in versions.values():
             resources.append((schema["$id"], Resource.from_contents(schema)))
     return Registry().with_resources(resources)
+
+
+def ecma_end_anchors(pattern: str) -> str:
+    """A Python `re` pattern with ECMA-262 end anchors.
+
+    JSON Schema patterns are ECMA-262 regular expressions, where `$` (without
+    the `m` flag) matches only at the end of the input. Python's `$` also
+    matches before a final line feed, so `^[a-z]+$` would accept "abc\\n",
+    which Ajv and the Rust `jsonschema` crate refuse. Every unescaped `$`
+    outside a character class becomes `\\Z`; escapes (`\\$`) and class
+    members (`[$]`) are left alone.
+    """
+    out, i, in_class = [], 0, False
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\":
+            out.append(pattern[i : i + 2])
+            i += 2
+            continue
+        if in_class:
+            in_class = ch != "]"
+        elif ch == "[":
+            in_class = True
+        elif ch == "$":
+            ch = "\\Z"
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+@functools.lru_cache(maxsize=None)
+def ecma_regex(pattern: str) -> re.Pattern:
+    return re.compile(ecma_end_anchors(pattern))
+
+
+class _EcmaRe:
+    """Stands in for the `re` module inside jsonschema's keyword code, whose
+    `pattern`, `patternProperties`, `additionalProperties` and
+    `unevaluatedProperties` keywords all call `re.search(<schema pattern>,
+    <string>)`. Searching with ecma_end_anchors gives every one of them
+    ECMA-262 `$` semantics without changing any schema, so messages show the
+    pattern as written and every JSON Pointer into a schema still resolves.
+    Everything else is the real `re` module."""
+
+    def search(self, pattern, string, flags=0):
+        if isinstance(pattern, str) and not flags:
+            return ecma_regex(pattern).search(string)
+        return re.search(pattern, string, flags)
+
+    ecma_end_anchors = True  # marks an installed stand-in (this file may load twice)
+
+    def __getattr__(self, name):
+        return getattr(re, name)
+
+
+# The pinned jsonschema (ci/requirements.txt) looks `re` up as a module global
+# in these two modules; EcmaPatternTests fails if a new version stops doing so.
+for _module in (_jsonschema_keywords, _jsonschema_utils):
+    _current = getattr(_module, "re", None)
+    if _current is not re and not getattr(_current, "ecma_end_anchors", False):
+        raise SystemExit(f"{_module.__name__} no longer uses the re module; update _EcmaRe")
+    _module.re = _EcmaRe()
 
 
 def validator(schema: dict, registry: Registry) -> Draft202012Validator:

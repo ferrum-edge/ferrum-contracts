@@ -8,6 +8,12 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Fixed
 
+- `ci/validate.py` evaluates schema `pattern` and `patternProperties`
+  regular expressions with ECMA-262 end anchors, as JSON Schema specifies:
+  `$` matches only at the end of the input, so a value with a trailing line
+  feed (for example a `gateway-headers` `availability` of `"v0.9.16\n"`, or a
+  valid fixture's `service.name`) is refused as Ajv and the Rust `jsonschema`
+  crate refuse it. Python's `$` also matched before a final line feed (#110).
 - `ci/validate.py` treats a file holding JSON `null` as a document, not as a
   read failure: a `null` vocabulary now fails as a non-object, a `null` fixture
   is validated against its schema (so a valid one fails and an invalid one

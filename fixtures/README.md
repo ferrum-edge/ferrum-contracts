@@ -300,7 +300,7 @@ traffic. Both fixtures represent `all`-mode references with no gateway token.
 | `vocabulary-plugin-config-sensitivity/invalid/unknown-sensitivity.json` | From `valid/edge-0.9.21-subset.json`: the first `otel_tracing` rule's `sensitivity` is `Hidden`, which is not an Edge `FieldSensitivity` variant |
 | `vocabulary-plugin-config-sensitivity/invalid/empty-rule-path.json` | From `valid/edge-0.9.21-subset.json`: the `rate_limiting` `redis_url` rule's `path` is empty, so it addresses no config value |
 | `vocabulary-reserved-header-names/invalid/uppercase-name.json` | From `valid/correlation-id.json`: `authorization` spelled `Authorization`; the set holds lowercase names, as Edge compares them |
-| `vocabulary-reserved-header-names/invalid/trailing-newline.json` | From `valid/correlation-id.json`: `authorization` followed by a newline, which is not an HTTP field name; a `$`-anchored pattern would accept it |
+| `vocabulary-reserved-header-names/invalid/trailing-newline.json` | From `valid/correlation-id.json`: `authorization` followed by a newline, which is not an HTTP field name; a `$`-anchored pattern would accept it under Python `re` semantics (ECMA-262 `$` refuses it, and `ci/validate.py` applies ECMA-262 `$`) |
 | `vocabulary-reserved-header-names/invalid/missing-also-refused.json` | From `valid/correlation-id.json`: the set drops `also_refused`, which says which gateway-owned names the same Edge check refuses outside the set |
 | `vocabulary-plugin-catalog/invalid/unknown-protocol.json` | protocol `http2`; the catalog uses Edge's five protocol families |
 | `vocabulary-plugin-catalog/invalid/unknown-websocket-framing-plugin.json` | `websocket_framing_plugins` contains a name not declared by Edge |
