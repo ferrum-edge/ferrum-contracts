@@ -91,6 +91,7 @@ import hashlib
 import json
 import re
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -447,18 +448,41 @@ def _ecma(pattern: str) -> str:
     return rewritten
 
 
+def _ecma_ref(ref: str) -> str:
+    """`ref` with every JSON Pointer segment that follows `patternProperties`
+    renamed as ecma_patterns renames that key, so a reference into a
+    `patternProperties` subschema still resolves in the rewritten copy."""
+    base, hash_, fragment = ref.partition("#")
+    if not hash_ or not fragment.startswith("/"):
+        return ref
+    parts = fragment.split("/")
+    for index in range(1, len(parts)):
+        if parts[index - 1] != "patternProperties":
+            continue
+        key = urllib.parse.unquote(parts[index]).replace("~1", "/").replace("~0", "~")
+        rewritten = ecma_end_anchors(key)
+        if rewritten != key:
+            parts[index] = urllib.parse.quote(
+                rewritten.replace("~", "~0").replace("/", "~1"), safe=""
+            )
+    return base + "#" + "/".join(parts)
+
+
 def ecma_patterns(schema):
     """A copy of `schema` whose `pattern` values and `patternProperties` keys
     have ECMA-262 end anchors under Python's `re` (ecma_end_anchors). Every
     keyword that evaluates them (`pattern`, `patternProperties`,
     `additionalProperties`, `unevaluatedProperties`) then reads the rewritten
-    form. Keywords are recognised by position."""
+    form. Keywords are recognised by position. A `$ref` into a
+    `patternProperties` subschema follows the renamed key (_ecma_ref)."""
     if not isinstance(schema, dict):
         return schema
     out = {}
     for key, value in schema.items():
         if key == "pattern" and isinstance(value, str):
             out[key] = _ecma(value)
+        elif key == "$ref" and isinstance(value, str):
+            out[key] = _ecma_ref(value)
         elif key in _SUBSCHEMA_MAPS and isinstance(value, dict):
             out[key] = {
                 (_ecma(name) if key == "patternProperties" else name): ecma_patterns(sub)

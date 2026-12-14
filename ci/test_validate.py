@@ -752,6 +752,31 @@ class EcmaPatternTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["pattern"]["pattern"], "^p$", "the original is unchanged")
         self.assertEqual(self.errors(schema, {"pattern": "p", "literal": "a$", "listed": "b$"}), [])
 
+    def test_a_reference_into_pattern_properties_still_resolves(self) -> None:
+        schema = {
+            "type": "object",
+            "patternProperties": {"^foo$": {"type": "integer"}, "^a/b~$": {"type": "string"}},
+            "properties": {
+                "copy": {"$ref": "#/patternProperties/^foo$"},
+                "encoded": {"$ref": "#/patternProperties/%5Efoo%24"},
+                "escaped": {"$ref": "#/patternProperties/^a~1b~0$"},
+            },
+        }
+        self.assertEqual(self.errors(schema, {"copy": 42, "encoded": 1, "escaped": "s"}), [])
+        self.assertEqual(
+            self.errors(schema, {"copy": "x"}), ["type at /copy: 'x' is not of type 'integer'"]
+        )
+        self.assertEqual(
+            self.errors(schema, {"escaped": 1}), ["type at /escaped: 1 is not of type 'string'"]
+        )
+        other = {
+            "$id": f"{validate.BASE}/t/v2.schema.json",
+            "patternProperties": {"^n$": {"type": "integer"}},
+        }
+        cross = {"$ref": f"{validate.BASE}/t/v2.schema.json#/patternProperties/^n$"}
+        self.assertEqual(self.errors(cross, 1, [other]), [])
+        self.assertEqual(len(self.errors(cross, "x", [other])), 1)
+
     def test_a_referenced_pattern_uses_the_same_semantics(self) -> None:
         other = {
             "$id": f"{validate.BASE}/t/v2.schema.json",
