@@ -227,7 +227,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi --compat-tag latest
 
   publish-release:
     name: Publish GitHub Release

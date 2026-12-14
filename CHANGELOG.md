@@ -6,6 +6,16 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Added
+
+- `ci/validate.py --compat-tag latest`, run by `validate.yml` (now with
+  `fetch-depth: 0`) and `release.yml`, checks the `contracts-edge-1.*`
+  stability promise against the newest released tag: every released major
+  is still present with the same `$id`, every released valid fixture and
+  vocabulary still passes the tree's schema of that major, and a changed
+  major's constraints are acknowledged in `ci/compat-acknowledgements.json`
+  (#109).
+
 ## [contracts-edge-1.1.1]
 
 `contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`

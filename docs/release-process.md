@@ -285,7 +285,9 @@ signed `contracts-edge-*` tag automatically triggers
    pins `edge_release` to the tag's base version (`vX.Y.Z`, including for
    `-rN` revisions), and runs the full validation suite
    (`python -I -m unittest discover -s ci -p 'test_*.py' -v` and
-   `python -I ci/validate.py --fetch-openapi`).
+   `python -I ci/validate.py --fetch-openapi --compat-tag latest`, which
+   compares the tagged tree with the previous `contracts-edge-1.*` tag; see
+   [the stability promise](versioning.md#stability-promise-for-contracts-edge-1)).
 3. Idempotently publishes the GitHub Release from `docs/releases/<tag>.md`
    (rewriting single-line repository-relative `[label](target)` links to
    commit-pinned URLs and failing closed on unsupported Markdown such as raw
