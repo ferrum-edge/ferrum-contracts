@@ -1,0 +1,8 @@
+{
+  "contracts-edge-1.1.0": {
+    "schemas/gitforgeops-resource/v1.schema.json": {
+      "sha256": "0793a1675e6abe511bc67747b759b9103a8adf96dcec22023102b42c117e92a9",
+      "reason": "contracts-edge-1.1.1 adds MeshConfig spec.virtual_service_http_routes (type: array). GitForgeOps has refused non-array values for it at and before contracts-edge-1.0.0 and ever since (the schema's x-contract note), so the major still accepts everything the owner accepted."
+    }
+  }
+}

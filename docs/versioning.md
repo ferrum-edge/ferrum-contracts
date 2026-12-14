@@ -344,6 +344,17 @@ Outside the promise:
 - This repository's `main` branch between tags, and its tooling (`ci/`,
   `.agents/`, `.claude/`). Consumers pin tags.
 
+CI checks rules 1 and 2 against the newest `contracts-edge-1.*` tag that is
+not the commit being checked (`ci/validate.py --compat-tag latest`, in
+`validate.yml` and `release.yml`). Every `implemented` major at that tag must
+still be in the tree with the same `$id`; every valid fixture and vocabulary
+published at the tag must still pass the tree's schema of the same major; and
+a major whose constraints differ from the tag (anything but `title`,
+`description` and `$comment` annotations and the root `x-contract`) needs an
+entry under that tag in `ci/compat-acknowledgements.json`: the sha256 the
+check prints and a reason the change keeps rule 2. The entry is the reviewed
+decision; it never makes a narrowing that breaks rule 2 acceptable.
+
 A `contracts-edge-2.0.0` exists only for an Edge `v2.0.0`. It may remove
 majors; its release record and `CHANGELOG.md` section list every removed
 major, and the promise above then applies to the `contracts-edge-2.*` line.

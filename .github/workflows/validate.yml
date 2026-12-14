@@ -2,8 +2,9 @@ name: Validate contracts
 
 # Validates every schema against the JSON Schema 2020-12 meta-schema, every
 # fixture (valid must pass, invalid must fail), every vocabulary against its
-# schema, $id / version / filename consistency, and the plugin catalog's
-# pinned Edge openapi.yaml pointers. See ci/validate.py.
+# schema, $id / version / filename consistency, the plugin catalog's
+# pinned Edge openapi.yaml pointers, and the contracts-edge-1.* stability
+# promise against the newest released tag. See ci/validate.py.
 
 on:
   pull_request:
@@ -27,6 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Full history and tags: --compat-tag compares with the newest
+          # released contracts-edge-1.* tag.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -50,4 +54,4 @@ jobs:
       - name: Validate
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi
+          "$RUNNER_TEMP/contracts-venv/bin/python" -I ci/validate.py --fetch-openapi --compat-tag latest

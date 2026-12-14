@@ -257,7 +257,18 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(vocab_step["env"].get("TAG_NAME"), "${{ github.ref_name }}")
 
         validate_step = _find_step(verify_job, "Validate")
-        self.assertIn("-I ci/validate.py --fetch-openapi", validate_step["run"])
+        self.assertIn("-I ci/validate.py --fetch-openapi --compat-tag latest", validate_step["run"])
+
+    def test_validate_workflow_checks_the_stability_promise(self) -> None:
+        job = self.validate["jobs"]["validate"]
+        checkout = next(
+            step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")
+        )
+        # --compat-tag latest needs the released tags in the checkout.
+        self.assertEqual(checkout["with"].get("fetch-depth"), 0)
+        self.assertIs(checkout["with"].get("persist-credentials"), False)
+        validate_step = _find_step(job, "Validate")
+        self.assertIn("-I ci/validate.py --fetch-openapi --compat-tag latest", validate_step["run"])
 
         publish_verify_step = _find_step(
             self.release["jobs"]["publish-release"],

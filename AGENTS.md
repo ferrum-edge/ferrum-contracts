@@ -47,7 +47,8 @@ completed).
   `release-signing.md`, the release trust policy `allowed_signers` and
   `revoked_signers`, and `releases/` (tagged release records).
 - `ci/validate.py`, `ci/requirements.txt`: validation script and its
-  hash-pinned dependencies. `ci/test_validate.py`: loopback tests for the
+  hash-pinned dependencies. `ci/compat-acknowledgements.json`: reviewed
+  constraint changes of released schema majors, read by `--compat-tag`. `ci/test_validate.py`: loopback tests for the
   bounded `--fetch-openapi` download and offline tests of the schema
   provenance check, the gateway-headers availability and unpublished Edge
   tag checks, the vocabulary `x-contract.instance` check, the
@@ -118,7 +119,10 @@ completed).
   `scope_constraint` against the pinned Edge `openapi.yaml`, and
   `plugin-config-schemas/` (2020-12 meta-schema, catalog pin, and with the
   pinned file, byte equality with the generator and an independent PyYAML
-  parse equal to the generator's YAML reader).
+  parse equal to the generator's YAML reader), and the `contracts-edge-1.*`
+  stability promise against the newest released tag (`--compat-tag latest`:
+  released majors kept, released valid fixtures and vocabularies still valid,
+  constraint changes acknowledged in `ci/compat-acknowledgements.json`).
 - Actions are pinned by full commit SHA with a version comment.
   `.github/workflows/validate.yml` uses `permissions: contents: read`, no
   secrets, and `persist-credentials: false`. `.github/workflows/release.yml`

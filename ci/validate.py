@@ -81,6 +81,16 @@ Checks, in order:
    that openapi.yaml). The
    generator's YAML reader must parse that file exactly as PyYAML does with
    YAML 1.2 core-schema resolvers.
+10. Optional (--compat-tag TAG, or `latest` for the newest
+   contracts-edge-1.* tag not at HEAD): the contracts-edge-1.* stability
+   promise against that released tag (docs/versioning.md). Every schema
+   major at the tag is still in the tree with the same `$id` (rule 1);
+   every valid fixture and vocabulary published at the tag still passes the
+   tree's schema of the same major; and a major whose constraints (the
+   schema without `title`, `description`, `$comment` and the root
+   `x-contract`) differ from the tag has an entry for that tag, with the
+   sha256 the failure prints and a reason, in COMPAT_ACKNOWLEDGEMENTS
+   (rule 2). Majors that are `proposed` at the tag are outside the promise.
 
 Exit status is 0 when every check passes and 1 otherwise. Only the Python
 standard library and the pinned packages in ci/requirements.txt are used.
@@ -93,6 +103,7 @@ import functools
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -2011,6 +2022,245 @@ def check_openapi(
     report.ok()
 
 
+# The released tags the stability promise covers (docs/versioning.md).
+# Same form as the release workflow's tag check (.github/workflows/release.yml).
+COMPAT_TAG = re.compile(
+    r"contracts-edge-1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-r([2-9]|[1-9][0-9]+))?"
+)
+# Reviewed in-place constraint changes of released majors (check_released):
+# {tag: {"schemas/<name>/v<N>.schema.json": {"sha256": ..., "reason": ...}}}.
+COMPAT_ACKNOWLEDGEMENTS = "ci/compat-acknowledgements.json"
+# Schema keywords whose value is a map of subschemas, one subschema, or a list
+# of subschemas. Every other keyword's value is compared as written.
+_SCHEMA_MAP_KEYWORDS = frozenset(
+    {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
+)
+_SCHEMA_KEYWORDS = frozenset(
+    {
+        "items",
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "propertyNames",
+        "not",
+        "if",
+        "then",
+        "else",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "contentSchema",
+    }
+)
+_SCHEMA_LIST_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+_ANNOTATION_KEYWORDS = frozenset({"title", "description", "$comment"})
+_RELEASED_SCHEMA = re.compile(r"schemas/([a-z][a-z0-9-]*)/v([1-9][0-9]*)\.schema\.json")
+_RELEASED_FIXTURE = re.compile(
+    r"fixtures/([a-z][a-z0-9-]*)/(?:v([1-9][0-9]*)/)?valid/[^/]+\.json"
+)
+_RELEASED_VOCABULARY = re.compile(r"vocabularies/([a-z][a-z0-9-]*)\.json")
+
+
+def git(root: Path, *args: str) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], check=True, capture_output=True
+    ).stdout
+
+
+def constraints(schema, root: bool = True):
+    """A schema without what the stability promise leaves free to change:
+    the `title`, `description` and `$comment` annotations of every
+    subschema, and the root `x-contract`. Keywords are recognised by
+    position, so a property named `description` is still compared."""
+    if not isinstance(schema, dict):
+        return schema
+    out = {}
+    for key, value in schema.items():
+        if key in _ANNOTATION_KEYWORDS or (root and key == "x-contract"):
+            continue
+        if key in _SCHEMA_MAP_KEYWORDS and isinstance(value, dict):
+            out[key] = {name: constraints(sub, False) for name, sub in value.items()}
+        elif key in _SCHEMA_KEYWORDS and not isinstance(value, list):
+            out[key] = constraints(value, False)
+        elif (key in _SCHEMA_LIST_KEYWORDS or key in _SCHEMA_KEYWORDS) and isinstance(
+            value, list
+        ):
+            out[key] = [constraints(sub, False) for sub in value]
+        else:
+            out[key] = value
+    return out
+
+
+def constraint_digest(schema) -> str:
+    text = json.dumps(constraints(schema), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def latest_released_tag(root: Path) -> str | None:
+    """The newest annotated contracts-edge-1.* tag whose commit is an ancestor
+    of HEAD and not HEAD itself: a PR compares with the last release it builds
+    on, a release run compares the tagged tree with the release before it, and
+    a re-run of an older release never compares with a newer one. Releases are
+    annotated tags whose tree holds their release record docs/releases/<tag>.md
+    (release.yml refuses anything else), so a lightweight tag or a stray tag
+    without a record is never a baseline. The signature is not checked here."""
+    head = git(root, "rev-parse", "HEAD").decode().strip()
+    best = None
+    for tag in git(root, "tag", "--list", "contracts-edge-1.*").decode().split():
+        match = COMPAT_TAG.fullmatch(tag)
+        if not match:
+            continue
+        if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
+            continue
+        record = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-e", f"refs/tags/{tag}:docs/releases/{tag}.md"],
+            capture_output=True,
+        )
+        if record.returncode != 0:
+            continue
+        commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
+        if commit == head:
+            continue
+        ancestor = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", commit, head],
+            capture_output=True,
+        )
+        if ancestor.returncode == 1:
+            continue
+        if ancestor.returncode != 0:
+            raise subprocess.CalledProcessError(
+                ancestor.returncode, ancestor.args, ancestor.stdout, ancestor.stderr
+            )
+        key = (int(match.group(1)), int(match.group(2)), int(match.group(3) or 1))
+        if best is None or key > best[0]:
+            best = (key, tag)
+    return best[1] if best else None
+
+
+def load_compat_acknowledgements(root: Path, tag: str, report: Report) -> dict[str, dict]:
+    """The acknowledgement entries recorded for `tag` (entries for other tags
+    are kept as history and only checked for shape)."""
+    path = root / COMPAT_ACKNOWLEDGEMENTS
+    failures = len(report.errors)
+    data = load_json(path, report) if path.is_file() else {}
+    if not isinstance(data, dict):
+        if len(report.errors) == failures:
+            report.fail(path, "a JSON object of tag -> schema path -> {sha256, reason}")
+        return {}
+    for released, entries in data.items():
+        if not COMPAT_TAG.fullmatch(released) or not isinstance(entries, dict):
+            report.fail(path, f"{released}: a contracts-edge-1.* tag mapping schema paths")
+            continue
+        for rel, entry in entries.items():
+            if (
+                not _RELEASED_SCHEMA.fullmatch(rel)
+                or not isinstance(entry, dict)
+                or set(entry) != {"sha256", "reason"}
+                or not isinstance(entry["sha256"], str)
+                or not _SHA256.fullmatch(entry["sha256"])
+                or not isinstance(entry["reason"], str)
+                or not entry["reason"].strip()
+            ):
+                report.fail(
+                    path,
+                    f"{released}: {rel}: needs a schema path, a sha256 and a non-empty reason",
+                )
+    entries = data.get(tag)
+    return entries if isinstance(entries, dict) else {}
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def check_released(root: Path, tag: str, schemas, registry, report: Report) -> None:
+    """The contracts-edge-1.* stability promise against released `tag`."""
+    where = f"--compat-tag {tag}"
+    try:
+        # -z: paths verbatim (without it git quotes non-ASCII names).
+        listing = git(root, "ls-tree", "-r", "-z", "--name-only", f"refs/tags/{tag}")
+        files = listing.decode("utf-8").split("\0")
+    except (OSError, subprocess.CalledProcessError) as exc:
+        report.fail(where, f"cannot read the tag: {exc}")
+        return
+
+    def released(rel: str):
+        text = git(root, "show", f"refs/tags/{tag}:{rel}").decode("utf-8")
+        return json.loads(text)
+
+    acknowledged = load_compat_acknowledgements(root, tag, report)
+    used = set()
+    released_majors: dict[str, dict[int, dict]] = {}
+    for rel in files:
+        match = _RELEASED_SCHEMA.fullmatch(rel)
+        if not match:
+            continue
+        name, version = match.group(1), int(match.group(2))
+        old = released(rel)
+        released_majors.setdefault(name, {})[version] = old
+        if (old.get("x-contract") or {}).get("status") != "implemented":
+            continue
+        new = schemas.get(name, {}).get(version)
+        if new is None:
+            report.fail(rel, f"major released in {tag} is missing or invalid in the tree")
+            continue
+        if new.get("$id") != old.get("$id"):
+            report.fail(rel, f"$id differs from {tag}")
+            continue
+        if new["x-contract"].get("status") != "implemented":
+            report.fail(rel, f"implemented in {tag}; a released major stays implemented")
+            continue
+        report.ok()
+        # Digests, not ==: Python equality takes true for 1 and false for 0.
+        digest = constraint_digest(new)
+        if digest == constraint_digest(old):
+            continue
+        entry = acknowledged.get(rel)
+        used.add(rel)
+        if not isinstance(entry, dict) or entry.get("sha256") != digest:
+            report.fail(
+                rel,
+                f"constraints differ from {tag}; a released major keeps accepting what it "
+                f"accepted (docs/versioning.md rule 2). If the change keeps rule 2 (it "
+                f"widens the major, or refuses only what the owner always refused), record "
+                f'"{tag}": {{"{rel}": {{"sha256": "{digest}", "reason": ...}}}} '
+                f"in {COMPAT_ACKNOWLEDGEMENTS}",
+            )
+        else:
+            report.ok()
+    for rel in sorted(set(acknowledged) - used):
+        report.fail(
+            root / COMPAT_ACKNOWLEDGEMENTS,
+            f"{tag}: {rel} has no constraint change from {tag} to acknowledge",
+        )
+
+    for rel in files:
+        fixture = _RELEASED_FIXTURE.fullmatch(rel)
+        vocabulary = _RELEASED_VOCABULARY.fullmatch(rel)
+        if not (fixture or vocabulary):
+            continue
+        doc = released(rel)
+        if vocabulary:
+            name, version = f"vocabulary-{vocabulary.group(1)}", doc.get("version")
+        else:
+            name = fixture.group(1)
+            majors = released_majors.get(name, {})
+            # a set with one major at the tag keeps fixtures/<name>/valid/
+            version = int(fixture.group(2)) if fixture.group(2) else max(majors, default=None)
+        old = released_majors.get(name, {}).get(version)
+        if old is None or (old.get("x-contract") or {}).get("status") != "implemented":
+            continue
+        new = schemas.get(name, {}).get(version)
+        if new is None:
+            continue  # reported above
+        error = first_error(validator(new, registry), doc)
+        if error:
+            report.fail(
+                rel,
+                f"valid in {tag} and refused by the tree's {name} v{version}: {error}",
+            )
+        else:
+            report.ok()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
@@ -2020,6 +2270,12 @@ def main() -> int:
         "--fetch-openapi",
         action="store_true",
         help="download the pinned Edge openapi.yaml from raw.githubusercontent.com",
+    )
+    parser.add_argument(
+        "--compat-tag",
+        metavar="TAG",
+        help="check the contracts-edge-1.* stability promise against this released tag "
+        "(`latest`: the newest contracts-edge-1.* tag not at HEAD; needs the tags fetched)",
     )
     args = parser.parse_args()
     root = args.root.resolve()
@@ -2049,6 +2305,26 @@ def main() -> int:
     check_resource_schema_files(root, vocabularies, report)
     print("qualification cases")
     check_qualifications(root, schemas, registry, report)
+    if args.compat_tag:
+        tag = args.compat_tag
+        if tag == "latest":
+            try:
+                tag = latest_released_tag(root)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                report.fail("--compat-tag latest", f"cannot list tags: {exc}")
+                tag = None
+            if tag is None and not report.errors:
+                report.fail(
+                    "--compat-tag latest",
+                    "no contracts-edge-1.* tag other than HEAD; fetch the tags "
+                    "(actions/checkout fetch-depth: 0)",
+                )
+        elif not COMPAT_TAG.fullmatch(tag):
+            report.fail("--compat-tag", f"{tag!r} is not a contracts-edge-1.* tag")
+            tag = None
+        if tag:
+            print(f"stability promise against {tag}")
+            check_released(root, tag, schemas, registry, report)
     if args.openapi or args.fetch_openapi:
         print("plugin config schema pointers")
         if args.openapi:
