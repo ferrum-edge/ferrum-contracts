@@ -3,7 +3,7 @@ schema provenance check, the gateway-headers availability check, the
 unpublished Edge tag check, the vocabulary x-contract.instance check, the
 main_branch_delta presence check, the diagnostic-ref values copied from gateway-errors, the PluginConfigBase
 parser and catalog parity check, the cross-contract fixture check, and the
-qualification case check.
+qualification case check, and JSON `null` documents.
 
 Run with: python -I -m unittest discover -s ci -p 'test_*.py'
 Every request goes to a loopback server this test starts; nothing leaves the
@@ -630,7 +630,7 @@ class YamlReaderParityTests(unittest.TestCase):
             path = Path(directory) / "x.json"
             path.write_text('{"maximum": Infinity}\n', encoding="utf-8")
             report = validate.Report()
-            self.assertIsNone(validate.load_json(path, report))
+            self.assertIs(validate.load_json(path, report), validate.UNREADABLE)
             self.assertEqual(len(report.errors), 1, report.errors)
 
 
@@ -667,6 +667,145 @@ class VocabularyInstanceTests(unittest.TestCase):
             self.run_check("vocabularies/y.json"),
             ["schemas/vocabulary-x/v1.schema.json: x-contract.instance must name its file"],
         )
+
+
+class NullDocumentTests(unittest.TestCase):
+    """A file holding JSON `null` is a parsed document, not a read failure.
+
+    load_json used to return None for both, so a vocabulary or a valid fixture
+    replaced by `null` was skipped and CI passed (issue #107).
+    """
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        _write(
+            self.root / "schemas" / "thing" / "v1.schema.json",
+            _schema("thing", 1, {"type": "object", "required": ["id"]}),
+        )
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", {"id": "a"})
+        _write(self.root / "fixtures" / "thing" / "invalid" / "no-id.json", {})
+        _write(self.root / "fixtures" / "vocabulary-x" / "valid" / "x.json", {})
+        _write(self.root / "fixtures" / "vocabulary-x" / "invalid" / "array.json", [])
+        self.expectations = {
+            "thing/invalid/no-id.json": {"instance_path": "", "keyword": "required"},
+            "vocabulary-x/invalid/array.json": {"instance_path": "", "keyword": "type"},
+        }
+        schema = _schema("vocabulary-x", 1, {"type": "object"})
+        schema["x-contract"]["instance"] = "vocabularies/x.json"
+        _write(self.root / "schemas" / "vocabulary-x" / "v1.schema.json", schema)
+        _write(
+            self.root / "vocabularies" / "x.json",
+            {
+                "$schema": f"{validate.BASE}/vocabulary-x/v1.schema.json",
+                "vocabulary": "x",
+                "version": 1,
+            },
+        )
+
+    def run_checks(self) -> list[str]:
+        _write(self.root / "fixtures" / validate.EXPECTATIONS, self.expectations)
+        report = validate.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(self.root, report)
+            registry = validate.build_registry(schemas)
+            validate.check_fixtures(self.root, schemas, registry, report)
+            validate.check_vocabularies(self.root, schemas, registry, report)
+        return report.errors
+
+    def test_the_synthetic_tree_passes(self) -> None:
+        self.assertEqual(self.run_checks(), [])
+
+    def test_null_is_returned_as_a_document(self) -> None:
+        path = self.root / "null.json"
+        path.write_text("null\n", encoding="utf-8")
+        report = validate.Report()
+        self.assertIsNone(validate.load_json(path, report))
+        self.assertEqual(report.errors, [])
+
+    def test_a_null_vocabulary_fails(self) -> None:
+        _write(self.root / "vocabularies" / "x.json", None)
+        self.assertEqual(self.run_checks(), ["{}: a vocabulary is a JSON object".format(
+            self.root / "vocabularies" / "x.json")])
+
+    def test_a_null_valid_fixture_fails_its_schema(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", None)
+        errors = self.run_checks()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("thing.json: valid fixture fails thing v1 type at (root)", errors[0])
+
+    def test_a_null_invalid_fixture_is_checked_against_its_expectation(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "invalid" / "null.json", None)
+        self.expectations["thing/invalid/null.json"] = {"instance_path": "", "keyword": "type"}
+        self.assertEqual(self.run_checks(), [])
+        self.expectations["thing/invalid/null.json"] = {
+            "instance_path": "",
+            "keyword": "required",
+        }
+        errors = self.run_checks()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("null.json: expected 'required' at ''", errors[0])
+
+    def test_a_null_cross_checked_fixture_fails_the_target(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "thing.json", None)
+        report = validate.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(self.root, report)
+            registry = validate.build_registry(schemas)
+            sets = validate.check_fixtures(self.root, schemas, registry, report)
+            report.errors.clear()
+            with unittest.mock.patch.object(
+                validate, "CROSS_CHECKS", [("thing", "thing", "#")]
+            ):
+                validate.check_cross(schemas, registry, sets, report)
+        self.assertEqual(len(report.errors), 1, report.errors)
+        self.assertIn("valid thing fixture fails thing# type at (root)", report.errors[0])
+
+    def test_a_null_or_non_object_schema_fails(self) -> None:
+        for doc in (None, []):
+            with self.subTest(doc=doc):
+                path = self.root / "schemas" / "thing" / "v2.schema.json"
+                _write(path, doc)
+                report = validate.Report()
+                schemas = validate.load_schemas(self.root, report)
+                self.assertEqual(report.errors, [f"{path}: a schema is a JSON object"])
+                self.assertEqual(sorted(schemas["thing"]), [1])
+
+    def test_the_issue_reproduction_fails_on_a_copy_of_the_repository(self) -> None:
+        import shutil
+        import subprocess
+        import sys
+
+        dirs = ("schemas", "fixtures", "vocabularies", "qualification",
+                "plugin-config-schemas", "resource-schemas")
+        for name in dirs:
+            shutil.copytree(ROOT / name, self.root / "repo" / name)
+        repo = self.root / "repo"
+
+        def run() -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, "-I", str(ROOT / "ci" / "validate.py"), "--root", str(repo)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        vocabulary = repo / "vocabularies" / "backend-egress-policy.json"
+        original = vocabulary.read_bytes()
+        vocabulary.write_text("null\n", encoding="utf-8")
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("backend-egress-policy.json: a vocabulary is a JSON object", result.stderr)
+        vocabulary.write_bytes(original)
+        fixtures = sorted((repo / "fixtures" / "diagnostic-finding" / "valid").glob("*.json"))
+        self.assertTrue(fixtures)
+        for path in fixtures:
+            path.write_text("null\n", encoding="utf-8")
+        result = run()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for path in fixtures:
+            self.assertIn(f"{path.name}: valid fixture fails diagnostic-finding", result.stderr)
 
 
 class CopiedValueTests(unittest.TestCase):
