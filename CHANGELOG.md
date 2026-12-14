@@ -6,6 +6,16 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Fixed
+
+- `ci/validate.py` resolves every `$ref` and `$dynamicRef` in every schema
+  (#111). jsonschema looks a reference up only when an instance reaches it, so
+  a dangling reference in a branch no fixture exercised passed CI while
+  consumers that compile a schema up front refuse the whole schema. A fixture
+  or qualification case that reaches an unresolvable reference is now a report
+  line instead of a traceback. Tests: `RefResolutionTests` in
+  `ci/test_validate.py`.
+
 ## [contracts-edge-1.1.1]
 
 `contracts-edge-1.1.1` (2026-12-13) aligns with Ferrum Edge `v1.1.1`

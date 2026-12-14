@@ -2,8 +2,8 @@
 schema provenance check, the gateway-headers availability check, the
 unpublished Edge tag check, the vocabulary x-contract.instance check, the
 main_branch_delta presence check, the diagnostic-ref values copied from gateway-errors, the PluginConfigBase
-parser and catalog parity check, the cross-contract fixture check, and the
-qualification case check.
+parser and catalog parity check, the cross-contract fixture check, the
+qualification case check, and the `$ref` resolution check.
 
 Run with: python -I -m unittest discover -s ci -p 'test_*.py'
 Every request goes to a loopback server this test starts; nothing leaves the
@@ -1483,6 +1483,123 @@ class QualificationTests(unittest.TestCase):
                     else:
                         self.assertNotIn(key, gateway)
                 self.assertIs(case["producer_exports"], exports)
+
+
+class RefResolutionTests(unittest.TestCase):
+    """Every $ref and $dynamicRef resolves, whether or not a fixture reaches it."""
+
+    BASE = "https://github.com/ferrum-edge/ferrum-contracts/schemas"
+
+    def schema(self, name: str, **body) -> dict:
+        return {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": f"{self.BASE}/{name}/v1.schema.json",
+            **body,
+        }
+
+    def check(self, *schemas: dict) -> tuple[list[str], int]:
+        by_name = {s["$id"].split("/")[-2]: {1: s} for s in schemas}
+        report = validate.Report()
+        validate.check_refs(by_name, validate.build_registry(by_name), report)
+        return report.errors, report.checked
+
+    def test_resolving_references_pass(self) -> None:
+        other = self.schema("other", **{"$defs": {"id": {"type": "string"}}})
+        main = self.schema(
+            "main",
+            type="object",
+            properties={
+                "local": {"$ref": "#/$defs/name"},
+                "remote": {"$ref": f"{self.BASE}/other/v1.schema.json#/$defs/id"},
+                "relative": {"$ref": "../other/v1.schema.json"},
+                "anchor": {"$ref": "#named"},
+                "dynamic": {"$dynamicRef": "#named"},
+            },
+            **{"$defs": {"name": {"type": "string"}, "named": {"$anchor": "named"}}},
+        )
+        self.assertEqual(self.check(main, other), ([], 5))
+
+    def test_a_dangling_local_reference_in_an_optional_property_fails(self) -> None:
+        main = self.schema(
+            "main",
+            type="object",
+            properties={"optional": {"items": {"$ref": "#/$defs/missing"}}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("schemas/main/v1.schema.json: /properties/optional/items/$ref", errors[0])
+        self.assertIn("'#/$defs/missing' does not resolve", errors[0])
+
+    def test_a_reference_to_an_unknown_schema_fails(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"x": {"$ref": f"{self.BASE}/absent/v1.schema.json"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("/properties/x/$ref", errors[0])
+
+    def test_a_property_named_ref_is_not_a_reference(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"$ref": {"type": "string"}},
+            required=["$ref"],
+            examples=[{"$ref": "#/nowhere"}],
+            default={"$ref": "#/nowhere"},
+        )
+        self.assertEqual(self.check(main), ([], 0))
+
+    def test_a_reference_resolves_against_its_subschema_base(self) -> None:
+        main = self.schema(
+            "main",
+            properties={
+                "nested": {
+                    "$id": "nested/v1.schema.json",
+                    "$defs": {"inner": {"type": "string"}},
+                    "$ref": "#/$defs/inner",
+                },
+                "wrong": {"$ref": "#/$defs/inner"},
+            },
+        )
+        errors, checked = self.check(main)
+        self.assertEqual(checked, 1)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("/properties/wrong/$ref", errors[0])
+
+    def test_a_fixture_reaching_a_dangling_reference_is_reported(self) -> None:
+        main = self.schema(
+            "main",
+            type="object",
+            properties={"x": {"$ref": "#/$defs/missing"}},
+        )
+        by_name = {"main": {1: main}}
+        registry = validate.build_registry(by_name)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = root / "main"
+            for kind in ("valid", "invalid"):
+                (entry / kind).mkdir(parents=True)
+                (entry / kind / "case.json").write_text('{"x": 1}\n', encoding="utf-8")
+            report = validate.Report()
+            used: set[str] = set()
+            validate.check_fixture_dir(
+                root, entry, "main", 1, validate.validator(main, registry), {}, used, report
+            )
+        self.assertEqual(len(report.errors), 2, report.errors)
+        for kind, error in zip(("valid", "invalid"), report.errors):
+            self.assertIn(f"{kind} fixture reaches a $ref that does not resolve", error)
+        self.assertEqual(used, {"main/invalid/case.json"})
+        message = validate.first_error(validate.validator(main, registry), {"x": 1})
+        self.assertTrue(message.startswith("$ref does not resolve"), message)
+
+    def test_every_repository_reference_resolves(self) -> None:
+        report = validate.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(ROOT, report)
+        before = report.checked
+        validate.check_refs(schemas, validate.build_registry(schemas), report)
+        self.assertEqual(report.errors, [])
+        self.assertGreater(report.checked, before)
 
 
 if __name__ == "__main__":
