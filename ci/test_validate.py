@@ -717,7 +717,7 @@ class CompatTagTests(unittest.TestCase):
         _write(self.root / "schemas" / "vocabulary-x" / "v1.schema.json", vocabulary)
         _write(self.root / "vocabularies" / "x.json", {"vocabulary": "x", "version": 1})
         self.commit()
-        _git(self.root, "tag", self.TAG)
+        _git(self.root, "tag", "-a", "-m", "release", self.TAG)
         self.acknowledgements = None
 
     def write_schema(self, version: int, body: dict, status: str = "implemented") -> dict:
@@ -792,7 +792,7 @@ class CompatTagTests(unittest.TestCase):
     def test_true_and_1_are_different_constraints(self) -> None:
         self.edit_schema(lambda s: s["properties"].update(flag={"const": True}))
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.1")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.1")
         self.edit_schema(lambda s: s["properties"].update(flag={"const": 1}))
         errors, _ = self.run_check("contracts-edge-1.0.1")
         self.assertEqual(len(errors), 1, errors)
@@ -851,6 +851,21 @@ class CompatTagTests(unittest.TestCase):
             errors[0],
         )
 
+    def test_a_released_fixture_with_a_non_ascii_name_is_checked(self) -> None:
+        _write(self.root / "fixtures" / "thing" / "valid" / "café.json", {"name": "b" * 40})
+        self.commit()
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.1")
+        (self.root / "fixtures" / "thing" / "valid" / "café.json").unlink()
+        _write(self.root / "fixtures" / "thing" / "valid" / "long-name.json", {"name": "a"})
+        schema = self.edit_schema(
+            lambda s: s["properties"]["name"].update(pattern="^[a-z]{1,16}$")
+        )
+        entry = {"sha256": validate.constraint_digest(schema), "reason": "wrongly narrowed"}
+        self.acknowledgements = {"contracts-edge-1.0.1": {self.SCHEMA: entry}}
+        errors, _ = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(any("fixtures/thing/valid/café.json: valid in" in e for e in errors))
+
     def test_a_released_vocabulary_refused_by_the_tree_fails(self) -> None:
         path = self.root / "schemas" / "vocabulary-x" / "v1.schema.json"
         schema = json.loads(path.read_text(encoding="utf-8"))
@@ -864,23 +879,24 @@ class CompatTagTests(unittest.TestCase):
     def test_a_proposed_major_at_the_tag_is_outside_the_promise(self) -> None:
         self.write_schema(2, {"type": "object"}, status="proposed")
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.1")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.1")
         (self.root / "schemas" / "thing" / "v2.schema.json").unlink()
         errors, _ = self.run_check("contracts-edge-1.0.1")
         self.assertEqual(errors, [])
 
     def test_the_latest_tag_skips_head_and_orders_revisions(self) -> None:
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.10")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.10")
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.10-r2")
-        _git(self.root, "tag", "contracts-edge-2.0.0")
-        _git(self.root, "tag", "contracts-edge-0.9.21")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.10-r2")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-2.0.0")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-0.9.21")
         # Not release tags (release.yml refuses them): never a baseline.
-        _git(self.root, "tag", "contracts-edge-1.0.11-r1")
-        _git(self.root, "tag", "contracts-edge-1.01.0")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.11-r1")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.01.0")
+        _git(self.root, "tag", "contracts-edge-1.9.0")  # lightweight
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.9")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.9")
         # HEAD carries contracts-edge-1.0.9 (a release run): the newest other tag wins.
         self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.10-r2")
         self.commit()
@@ -890,9 +906,9 @@ class CompatTagTests(unittest.TestCase):
         # Re-running an older release after a newer one: the newer tag is not
         # in the older tree's history and is not its baseline.
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.1")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.1")
         self.commit()
-        _git(self.root, "tag", "contracts-edge-1.0.2")
+        _git(self.root, "tag", "-a", "-m", "release", "contracts-edge-1.0.2")
         _git(self.root, "checkout", "-q", "contracts-edge-1.0.1")
         self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
         _git(self.root, "checkout", "-q", "-b", "side", self.TAG)

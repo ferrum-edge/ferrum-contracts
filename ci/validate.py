@@ -1870,15 +1870,19 @@ def constraint_digest(schema) -> str:
 
 
 def latest_released_tag(root: Path) -> str | None:
-    """The newest contracts-edge-1.* tag whose commit is an ancestor of HEAD
-    and not HEAD itself: a PR compares with the last release it builds on, a
-    release run compares the tagged tree with the release before it, and a
-    re-run of an older release never compares with a newer one."""
+    """The newest annotated contracts-edge-1.* tag whose commit is an ancestor
+    of HEAD and not HEAD itself: a PR compares with the last release it builds
+    on, a release run compares the tagged tree with the release before it, and
+    a re-run of an older release never compares with a newer one. Releases are
+    annotated tags (release.yml refuses anything else), so a lightweight tag
+    is never a baseline."""
     head = git(root, "rev-parse", "HEAD").decode().strip()
     best = None
     for tag in git(root, "tag", "--list", "contracts-edge-1.*").decode().split():
         match = COMPAT_TAG.fullmatch(tag)
         if not match:
+            continue
+        if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
             continue
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
@@ -1938,7 +1942,9 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     """The contracts-edge-1.* stability promise against released `tag`."""
     where = f"--compat-tag {tag}"
     try:
-        files = git(root, "ls-tree", "-r", "--name-only", f"refs/tags/{tag}").decode().split("\n")
+        # -z: paths verbatim (without it git quotes non-ASCII names).
+        listing = git(root, "ls-tree", "-r", "-z", "--name-only", f"refs/tags/{tag}")
+        files = listing.decode("utf-8").split("\0")
     except (OSError, subprocess.CalledProcessError) as exc:
         report.fail(where, f"cannot read the tag: {exc}")
         return
