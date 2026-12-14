@@ -19,6 +19,7 @@ import http.server
 import importlib.util
 import io
 import json
+import shutil
 import tempfile
 import threading
 import unittest
@@ -1565,6 +1566,60 @@ class RefResolutionTests(unittest.TestCase):
         self.assertEqual(checked, 1)
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("/properties/wrong/$ref", errors[0])
+
+    def test_a_reference_to_a_non_schema_value_fails(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"name": {"type": "string"}, "x": {"$ref": "#/properties/name/type"}},
+        )
+        errors, _ = self.check(main)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("/properties/x/$ref", errors[0])
+        self.assertIn("names a str, not a schema", errors[0])
+
+    def test_array_indices_follow_rfc_6901(self) -> None:
+        for ref in ("#/allOf/missing", "#/allOf/-1", "#/allOf/01", "#/allOf/1"):
+            with self.subTest(ref=ref):
+                main = self.schema("main", allOf=[{}], properties={"x": {"$ref": ref}})
+                errors, _ = self.check(main)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"{ref!r} does not resolve", errors[0])
+        main = self.schema(
+            "main",
+            allOf=[{}, {"type": "string"}],
+            properties={"x": {"$ref": "#/allOf/1"}, "y": {"$ref": "#/properties/x~1y"}},
+        )
+        main["properties"]["x/y"] = {}
+        self.assertEqual(self.check(main), ([], 2))
+
+    def test_a_meta_schema_reference_resolves(self) -> None:
+        main = self.schema(
+            "main",
+            properties={"x": {"$ref": "https://json-schema.org/draft/2020-12/schema"}},
+        )
+        self.assertEqual(self.check(main), ([], 1))
+
+    def test_an_unresolvable_reference_stops_before_instance_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for top in ("schemas", "fixtures", "vocabularies", "ci"):
+                src = ROOT / top
+                if src.is_dir():
+                    shutil.copytree(src, root / top)
+            path = root / "schemas/diagnostic-ref/v1.schema.json"
+            schema = json.loads(path.read_text(encoding="utf-8"))
+            schema["properties"]["zz_unreached"] = {"$ref": "#/allOf/missing"}
+            path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            argv = ["validate.py", "--root", str(root)]
+            with unittest.mock.patch("sys.argv", argv), contextlib.redirect_stdout(
+                out
+            ), contextlib.redirect_stderr(err):
+                code = validate.main()
+        self.assertEqual(code, 1)
+        self.assertIn("instance checks skipped", err.getvalue())
+        self.assertIn("/properties/zz_unreached/$ref '#/allOf/missing' does not resolve", err.getvalue())
+        self.assertNotIn("fixtures", out.getvalue())
 
     def test_a_fixture_reaching_a_dangling_reference_is_reported(self) -> None:
         main = self.schema(
