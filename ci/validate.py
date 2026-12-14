@@ -202,7 +202,15 @@ class Report:
         self.checked += 1
 
 
+# What load_json returns when a file cannot be read or parsed (the failure is
+# already reported). A file holding JSON `null` parses to Python None, which is
+# a document like any other and must reach its schema check.
+UNREADABLE = object()
+
+
 def load_json(path: Path, report: Report):
+    """The parsed document, or UNREADABLE after reporting why it is not JSON."""
+
     def no_duplicates(pairs):
         seen = {}
         for key, value in pairs:
@@ -219,10 +227,10 @@ def load_json(path: Path, report: Report):
         return json.loads(text, object_pairs_hook=no_duplicates, parse_constant=no_constants)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         report.fail(path, f"not valid JSON: {exc}")
-        return None
+        return UNREADABLE
     except RecursionError:
         report.fail(path, "not valid JSON: nested too deeply")
-        return None
+        return UNREADABLE
 
 
 def describe(errors) -> str:
@@ -255,7 +263,10 @@ def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
                 continue
             version = int(match.group(1))
             schema = load_json(path, report)
-            if schema is None:
+            if schema is UNREADABLE:
+                continue
+            if not isinstance(schema, dict):
+                report.fail(path, "a schema is a JSON object")
                 continue
             if schema.get("$schema") != META:
                 report.fail(path, f"$schema must be {META}")
@@ -469,6 +480,8 @@ def error_tree(error):
 def load_expectations(root: Path, report: Report) -> dict[str, dict]:
     path = root / "fixtures" / EXPECTATIONS
     data = load_json(path, report) if path.is_file() else None
+    if data is UNREADABLE:
+        return {}
     if not isinstance(data, dict):
         report.fail(path, "missing or not a JSON object")
         return {}
@@ -572,7 +585,7 @@ def check_fixture_dir(
             report.fail(entry, f"needs at least one {kind} fixture")
         for path in files:
             instance = load_json(path, report)
-            if instance is None:
+            if instance is UNREADABLE:
                 continue
             errors = list(v.iter_errors(instance))
             rel = path.relative_to(fixture_root).as_posix()
@@ -641,7 +654,7 @@ def check_cross(
             continue
         for path in paths:
             instance = load_json(path, report)
-            if instance is None:
+            if instance is UNREADABLE:
                 continue
             error = first_error(v, instance)
             if error:
@@ -931,7 +944,7 @@ def check_vocabularies(root: Path, schemas, registry, report: Report) -> dict[st
             continue
         name = path.stem
         doc = load_json(path, report)
-        if doc is None:
+        if doc is UNREADABLE:
             continue
         if not isinstance(doc, dict):
             report.fail(path, "a vocabulary is a JSON object")
