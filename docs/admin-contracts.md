@@ -388,6 +388,104 @@ is byte-identical to `v1.0.1`) and no wire shape. Its `openapi.yaml`
 The generated `resource-schemas/ConsumerCreate.schema.json` changes only those
 descriptions.
 
+### Unreleased on Edge main after v1.1.1
+
+Checked at Edge `main`
+[`20e08dbe5710d97501f807026ab4cc04912d8610`](https://github.com/ferrum-edge/ferrum-edge/commit/20e08dbe5710d97501f807026ab4cc04912d8610);
+not in published `v1.1.1`. The versioned schemas in this repository
+(`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+`admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2 and
+`diagnostic-ref` v1) keep their wire shapes: the `ConditionalBackupMetadata`,
+`ResourceETagMap`, `BackendEgressPolicyResponse`,
+`DataPlaneEgressAttestation`, `DeploymentSnapshot`, `StoredContentDigest` and
+`DeploymentMutationAcknowledgement` components are unchanged, and
+`DiagnosticRefLookup` changes only descriptions. These are owner runtime rules
+and OpenAPI descriptions; the next release PR re-reads them from the published
+Edge tag.
+
+- **`failure_class` on admin errors** (Edge
+  [#7912](https://github.com/ferrum-edge/ferrum-edge/pull/7912)). `Error`
+  gains optional `failure_class` (`connectivity`, `data_integrity`). Once a
+  database poll has failed, the admin write gate answers every config-database
+  mutation (CRUD, API specs, batch, restore) with `503` and
+  `failure_class: "connectivity"` before the handler runs, until a poll
+  succeeds; `data_integrity` marks stored data that could not be decoded.
+- **`GET /backup` during a database outage** (Edge
+  [#7738](https://github.com/ferrum-edge/ferrum-edge/pull/7738)). A full
+  export whose namespace admission lease cannot be acquired because the
+  datastore is unreachable is served from the cached config and omits
+  `api_specs`. It is still `503` when another writer holds the lease for the
+  whole acquisition window, or when the cached config is missing or holds no
+  resources in the requested namespace.
+- **Unconditional `POST /restore` commits routes with their plugins** (Edge
+  [#7980](https://github.com/ferrum-edge/ferrum-edge/pull/7980)). Proxies,
+  plugin configs and associations commit in one transaction on PostgreSQL,
+  MySQL, SQLite and replica-set MongoDB. On standalone MongoDB an
+  unconditional restore is refused with `409` before anything is deleted
+  unless the request passes the new `confirm_non_atomic=true` query parameter.
+- **Deployment snapshot read on standalone MongoDB** (Edge
+  [#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909)). The `501`
+  answers `durable: "not_started"` instead of `not_committed`; see
+  [deployment-contracts.md](deployment-contracts.md#unreleased-on-edge-main-after-v111).
+- **Omitted plugin `config`** (Edge
+  [#7953](https://github.com/ferrum-edge/ferrum-edge/pull/7953)). An omitted
+  `config` on `POST`/`PUT /plugins/config`, batch and file-mode entries is
+  stored and validated as `{}` instead of `null`; an explicit `null` is kept.
+  `PluginConfigBase` now declares `config` required while enabled for ten
+  plugins whose omitted config the runtime keeps refusing (listed in the
+  `plugin-catalog` `main_branch_delta`).
+- **Backend paths** (Edge
+  [#7894](https://github.com/ferrum-edge/ferrum-edge/pull/7894)). A proxy
+  `backend_path` or upstream target `path` containing `?`, `#` or whitespace
+  is refused on operator entry points (file-mode load and `validate`, Admin
+  API writes, `x-ferrum-proxy` and `x-ferrum-upstream` API-spec extensions);
+  `v1.1.1` admitted it.
+- **Namespace-bounded `redis_key_prefix`** (Edge
+  [#7976](https://github.com/ferrum-edge/ferrum-edge/pull/7976)). An
+  `operator` token bounded by an `ns` claim may introduce an explicit
+  `redis_key_prefix` on a Redis-backed plugin only when it is the addressed
+  namespace or starts with `<namespace>:`. Stored values stay admitted on
+  unchanged updates; `admin` tokens are unaffected.
+- **Data-plane freshness and ConfigSync revision 12** (Edge
+  [#7904](https://github.com/ferrum-edge/ferrum-edge/pull/7904)).
+  `DpConfigFreshnessSnapshot` adds the required `cp_source_stale_seconds` and
+  the status `cp_source_unavailable`: a connected control plane that reports
+  its configuration database unavailable no longer keeps a data plane fresh
+  past `max_stale_seconds`. ConfigSync protocol revision moves to 12 (11 came
+  with Edge #7620), so control and data planes must again run the same build.
+- **Mesh stream outcomes** (Edge
+  [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
+  `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
+  `auth_rejected`.
+- **`GET /namespaces` on data planes** (Edge
+  [#7936](https://github.com/ferrum-edge/ferrum-edge/pull/7936)). A DP lists
+  the namespace its control plane serves it, and a mesh DP the namespace of
+  its slice.
+- **Data-plane admin secret** (Edge
+  [#7977](https://github.com/ferrum-edge/ferrum-edge/pull/7977)). `dp` mode
+  starts without `FERRUM_ADMIN_JWT_SECRET`; its read-only admin API falls back
+  to a random primary key.
+- **ACME** (Edge [#7843](https://github.com/ferrum-edge/ferrum-edge/pull/7843),
+  [#7988](https://github.com/ferrum-edge/ferrum-edge/pull/7988)). A finalize
+  that re-issues the certificate record its order targets replaces it without
+  `allow_overwrite`; a directory hostname that resolves to a private address
+  answers the existing `400` egress-policy error instead of `502`.
+- **Stream proxy port probe** (Edge
+  [#7917](https://github.com/ferrum-edge/ferrum-edge/pull/7917)). The host
+  port `409` probe is skipped for a namespace the gateway does not serve.
+- **Description-only corrections** (Edge
+  [#7870](https://github.com/ferrum-edge/ferrum-edge/pull/7870),
+  [#7897](https://github.com/ferrum-edge/ferrum-edge/pull/7897),
+  [#7902](https://github.com/ferrum-edge/ferrum-edge/pull/7902),
+  [#7910](https://github.com/ferrum-edge/ferrum-edge/pull/7910),
+  [#7938](https://github.com/ferrum-edge/ferrum-edge/pull/7938),
+  [#8000](https://github.com/ferrum-edge/ferrum-edge/pull/8000)):
+  direct-backend HTTP circuit breakers report `target`; published artifacts
+  lack the `acme` feature; ConfigSync `node_id` must equal the JWT `sub`;
+  `resources=` ignores empty segments and repeated tokens;
+  `POST /mesh/egress-scope/test` requires an `operator` or `admin` token; a
+  mesh DP binds its admin listeners only after its first slice.
+
 ## Owner sources and artifact scope
 
 The owner is `ferrum-edge/ferrum-edge`. Read the following paths at the full
