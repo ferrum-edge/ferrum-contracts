@@ -16,6 +16,35 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   major's constraints are acknowledged in `ci/compat-acknowledgements.json`
   (#109).
 
+### Changed
+
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` syncs to Edge `main`
+  `20e08dbe5710d97501f807026ab4cc04912d8610` (`openapi.yaml` SHA-256
+  `780766cf32bdfdabefeb4016fd6df8830f0018129f2d57bdbe4a12eea7cd9792`) and
+  records the contract-visible Edge `main` changes after the previous anchor
+  `ab8e260f3028450d6dbb025235ab663b8df7e603`: the `dispatch_policy_rejected`
+  to `connection_failure` class-to-token mapping for pre-dial policy refusals
+  (Edge #7732), raw diagnostic phase `no_upstream_target` (Edge #7971),
+  sub-millisecond diagnostic-ref timestamps (Edge #7629), the narrowed
+  missing-credential `rejection.plugin` (Edge #7900), client-stalled uploads
+  classified as `client_disconnect` (Edge #8036), stripped backend-equivalent
+  `X-Forwarded-*` and `X-Real-IP` spellings (Edge #8029, #8041), `config`
+  required while enabled for ten plugins in `PluginConfigBase` (Edge #7953),
+  `jwks_auth` ID-token refusal and provider settings (Edge #8033), backend path
+  refusals (Edge #7894), `api_chargeback_sink` `spool.dir` refusal and
+  `received_at` encoding (Edge #7885, #7730), namespace-bounded
+  `redis_key_prefix` (Edge #7976) and AI guard gRPC-Web body inspection
+  (Edge #8040). `edge_release`, `provenance` and `config_schema_document` stay
+  on Edge `v1.1.1`.
+- `docs/admin-contracts.md` and `docs/deployment-contracts.md` record the
+  unreleased Edge `main` admin and deployment rules at the same commit
+  (`Error.failure_class`, cached `GET /backup` during a database outage,
+  transactional unconditional restore with `confirm_non_atomic`, the
+  deployment snapshot `501` reporting `durable: "not_started"`, data-plane
+  config-source freshness and ConfigSync revision 12, and related
+  description-only corrections) without changing any schema.
+
 ### Fixed
 
 - `ci/validate.py` evaluates schema `pattern` and `patternProperties`

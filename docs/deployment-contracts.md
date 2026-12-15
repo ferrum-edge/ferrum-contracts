@@ -196,6 +196,18 @@ deployment source (`src/admin/`, `src/config/`, `docs/deployment_mutations.md`,
 runtime rule byte-identical to `v1.1.0`. Both schemas repin their provenance to
 the `v1.1.1` tag; earlier majors and fixtures remain intact.
 
+## Unreleased on Edge main after v1.1.1
+
+Checked at Edge `main` `20e08dbe5710d97501f807026ab4cc04912d8610`; not in
+published `v1.1.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
+`DeploymentMutationAcknowledgement` components are unchanged. Edge
+[#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909) (issue #7718)
+answers the standalone-MongoDB `501` of `GET /deployment-snapshot` and of a
+mutation's pre-transaction snapshot check with `durable: "not_started"`
+instead of `not_committed`, because no mutation transaction opened. The body
+keeps `live: "unconfirmed"` and `recovery_cleanup_authorized: false`, and the
+acknowledgement shape and `durable` enum are unchanged.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
