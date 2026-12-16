@@ -18,6 +18,10 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Changed
 
+- `docs/admin-contracts.md` records the unreleased Edge target-weight
+  description for consistent hashing (Edge #8070). Generated schemas and
+  the Edge release pin are unchanged.
+
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
   `gateway-errors.json` syncs to Edge `main`
   `20e08dbe5710d97501f807026ab4cc04912d8610` (`openapi.yaml` SHA-256

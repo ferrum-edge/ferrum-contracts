@@ -486,6 +486,16 @@ Edge tag.
   `POST /mesh/egress-scope/test` requires an `operator` or `admin` token; a
   mesh DP binds its admin listeners only after its first slice.
 
+### Unreleased: upstream target weight
+
+Edge [#8070](https://github.com/ferrum-edge/ferrum-edge/pull/8070)
+updates [the owner's `UpstreamTarget.weight` description](https://github.com/ferrum-edge/ferrum-edge/blob/2f159647b54662e555878b90f2afec29352714dc/openapi.yaml).
+On Edge `main`, relative weight controls the target's share of picks for
+`weighted_round_robin` and its share of new keys (hash-ring points) for
+`consistent_hashing`. This change is not in the Edge `v1.1.1` pin.
+The generated `resource-schemas/UpstreamCreate.schema.json` still reflects
+that release and should be regenerated with the next release pin.
+
 ## Owner sources and artifact scope
 
 The owner is `ferrum-edge/ferrum-edge`. Read the following paths at the full
