@@ -391,7 +391,7 @@ descriptions.
 ### Unreleased on Edge main after v1.1.1
 
 Checked at Edge `main`
-[`20e08dbe5710d97501f807026ab4cc04912d8610`](https://github.com/ferrum-edge/ferrum-edge/commit/20e08dbe5710d97501f807026ab4cc04912d8610);
+[`cac05e6b50eda257842df88ffefca3ac440193d7`](https://github.com/ferrum-edge/ferrum-edge/commit/cac05e6b50eda257842df88ffefca3ac440193d7);
 not in published `v1.1.1`. The versioned schemas in this repository
 (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
 `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2 and
@@ -447,11 +447,14 @@ Edge tag.
   namespace or starts with `<namespace>:`. Stored values stay admitted on
   unchanged updates; `admin` tokens are unaffected.
 - **Data-plane freshness and ConfigSync revision 12** (Edge
-  [#7904](https://github.com/ferrum-edge/ferrum-edge/pull/7904)).
+  [#7904](https://github.com/ferrum-edge/ferrum-edge/pull/7904),
+  [#8067](https://github.com/ferrum-edge/ferrum-edge/pull/8067)).
   `DpConfigFreshnessSnapshot` adds the required `cp_source_stale_seconds` and
   the status `cp_source_unavailable`: a connected control plane that reports
   its configuration database unavailable no longer keeps a data plane fresh
-  past `max_stale_seconds`. ConfigSync protocol revision moves to 12 (11 came
+  past `max_stale_seconds`, and a multi-namespace full reload that ends in a
+  validation rejection still marks namespaces that failed to load as stale in
+  `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so control and data planes must again run the same build.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
@@ -473,6 +476,36 @@ Edge tag.
 - **Stream proxy port probe** (Edge
   [#7917](https://github.com/ferrum-edge/ferrum-edge/pull/7917)). The host
   port `409` probe is skipped for a namespace the gateway does not serve.
+- **OpenAPI `ErrorClass` adds `request_header_too_large`** (Edge
+  [#8082](https://github.com/ferrum-edge/ferrum-edge/pull/8082)). `ErrorClass`
+  in `openapi.yaml` adds `request_header_too_large` (raising access-log
+  `error_class` cardinality from 19 to 20 and
+  `ferrum_requests_total{error_class}` from 25 to 26), documenting HTTP `431`
+  / native gRPC `RESOURCE_EXHAUSTED` semantics (no `X-Gateway-Error` on `431`,
+  non-retryable, health-neutral) for native HTTP/3 request header or trailer
+  sections exceeding the backend's `SETTINGS_MAX_FIELD_SECTION_SIZE`. Not in
+  the Edge `v1.1.1` pin (`vocabularies/gateway-errors.json` records it in
+  `main_branch_delta`).
+- **Upstream target weight** (Edge
+  [#8070](https://github.com/ferrum-edge/ferrum-edge/pull/8070)). Updates
+  [the owner's `UpstreamTarget.weight` description](https://github.com/ferrum-edge/ferrum-edge/blob/2f159647b54662e555878b90f2afec29352714dc/openapi.yaml):
+  on Edge `main`, relative weight controls the target's share of picks for
+  `weighted_round_robin` and its share of new keys (hash-ring points) for
+  `consistent_hashing`. This change is not in the Edge `v1.1.1` pin; the
+  generated `resource-schemas/UpstreamCreate.schema.json` still reflects
+  `v1.1.1` and will be regenerated with the next release pin.
+- **AI request policy `fail_on_uninspectable_body` descriptions** (Edge
+  [#8073](https://github.com/ferrum-edge/ferrum-edge/pull/8073)). Updates the
+  `fail_on_uninspectable_body` descriptions on `AiSemanticFirewallConfig` and
+  `AiRequestGuardConfig` in `openapi.yaml` to describe the shared JSON-body
+  sniff for missing or non-JSON `Content-Type` bodies and `ai_request_guard`'s
+  native gRPC frame validation (`application/grpc+json` buffered per
+  uncompressed DATA frame; other native gRPC labels prefix-peeked and
+  incrementally frame-validated while streaming). Not in the Edge `v1.1.1` pin;
+  the generated `plugin-config-schemas/ai_request_guard.schema.json`,
+  `plugin-config-schemas/ai_semantic_firewall.schema.json` and
+  `resource-schemas/PluginConfigCreate.schema.json` still reflect `v1.1.1`
+  until the next release pin.
 - **Description-only corrections** (Edge
   [#7870](https://github.com/ferrum-edge/ferrum-edge/pull/7870),
   [#7897](https://github.com/ferrum-edge/ferrum-edge/pull/7897),

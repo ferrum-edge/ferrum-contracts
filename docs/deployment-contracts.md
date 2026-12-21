@@ -198,7 +198,7 @@ the `v1.1.1` tag; earlier majors and fixtures remain intact.
 
 ## Unreleased on Edge main after v1.1.1
 
-Checked at Edge `main` `20e08dbe5710d97501f807026ab4cc04912d8610`; not in
+Checked at Edge `main` `cac05e6b50eda257842df88ffefca3ac440193d7`; not in
 published `v1.1.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
 `DeploymentMutationAcknowledgement` components are unchanged. Edge
 [#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909) (issue #7718)

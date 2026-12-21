@@ -37,6 +37,31 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   `redis_key_prefix` (Edge #7976) and AI guard gRPC-Web body inspection
   (Edge #8040). `edge_release`, `provenance` and `config_schema_document` stay
   on Edge `v1.1.1`.
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` syncs to Edge `main`
+  `cac05e6b50eda257842df88ffefca3ac440193d7` (`openapi.yaml` SHA-256
+  `285448ae365ff4b8ca1df15c1dd3cfe107a41c839f233a72e658a5d259e76b9b`), and
+  `docs/admin-contracts.md` and `docs/deployment-contracts.md` advance their
+  unreleased Edge `main` notes to the same commit (folding in #118):
+  `ErrorClass::RequestHeaderTooLarge` / OpenAPI `ErrorClass` raising
+  cardinality to 20/26 with HTTP `431` / native gRPC `RESOURCE_EXHAUSTED` for
+  oversized native HTTP/3 request headers and trailers (Edge #8082), typed
+  `dns::EgressPolicyDenied` egress-denial classification and
+  `HbonePoolError::DnsLookup` `DispatchPolicyRejected` (Edge #8048),
+  post-headers native gRPC client cancellation recorded as `CANCELLED` (Edge
+  #8045), `UpstreamTarget.weight` description for weighted consistent hashing
+  (Edge #8070), folded `_`/`-` backend and WebSocket strip sets, HTTP/3
+  `Early-Data` ownership/re-assertion and `mcp_gateway`/`serverless_function`
+  enforcement (Edge #8065), `fail_on_uninspectable_body` descriptions on
+  `AiSemanticFirewallConfig` and `AiRequestGuardConfig` plus
+  `GrpcProxyError::InvalidArgument` mapping (Edge #8073),
+  `backend_read_timeout_ms` retained under a client `grpc-timeout` on streamed
+  native gRPC (Edge #8043), HTTP/3 `NO_ERROR` graceful close (Edge #8069),
+  mesh `reporter` label override refusal (Edge #8080), `grpc_web` text decode
+  budgets (Edge #8050), typed `grpc_web` translation state / buffered
+  `grpc_status` recording (Edge #8081, #8074) and rejected full-reload
+  namespace staleness (Edge #8067). Released `v1.1.1` pins and generated
+  schemas remain untouched.
 - `docs/admin-contracts.md` and `docs/deployment-contracts.md` record the
   unreleased Edge `main` admin and deployment rules at the same commit
   (`Error.failure_class`, cached `GET /backup` during a database outage,
