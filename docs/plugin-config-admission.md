@@ -8,13 +8,135 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.1.1` pins Edge `v1.1.1` `openapi.yaml`
-(`b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b`), which
-ships every change below. The `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`, `v0.9.20`
-and `v0.9.19` rules below remain in force, except where a later release removes
+`contracts-edge-1.2.0` pins Edge `v1.2.0` `openapi.yaml`
+(`95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b`), which
+ships every change below. The `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/ff9cd8e0fc4a1456505d378d922773e9b3fbdb13/docs/upgrade_guide.md#upgrading-to-111).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/409d89d65fa3df52f014e669d43735337dbd9865/docs/upgrade_guide.md#upgrading-to-120).
+
+## Edge v1.2.0 admission and config changes
+
+Source: Edge `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`), compared with `v1.1.1`
+(`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`). Edge's
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/409d89d65fa3df52f014e669d43735337dbd9865/docs/upgrade_guide.md#upgrading-to-120)
+describes each change for operators.
+
+### Breaking schema changes
+
+- **`config` is required while enabled for ten more plugins** (Edge #7953):
+  `a2a_gateway`, `api_chargeback`, `body_validator`, `cors`, `graphql`,
+  `grpc_deadline`, `grpc_method_router`, `mesh_outbound_registry`,
+  `request_transformer` and `response_transformer`. 57 plugins require it, 47 at
+  `v1.1.1`. Edge already refused the omission when it built the plugin; the
+  schema now says so. For every other plugin an omitted `config` is stored and
+  validated as `{}` instead of `null`, and an explicit `null` is kept. Always
+  send `config` for these plugins.
+- **`ai_transcript_audit` `redaction.builtins` has `uniqueItems: true`**
+  (Edge #8138). Remove duplicate names.
+
+### Compatible schema changes
+
+- `proxy_alerts` accepts channel types `pagerduty` and `opsgenie` (Edge #7613).
+  Their `api_url`, `routing_key` and `api_key` have new rules in
+  `vocabularies/plugin-config-sensitivity.json`: a product that displays or
+  stores plugin configs withholds them before it accepts the new channels.
+- `jwks_auth` `providers[]` accepts `allow_id_tokens`, `required_token_types`
+  and `required_claims` (Edge #8033). A token that identifies itself as an
+  OpenID Connect ID token is refused unless `allow_id_tokens` is `true`, so a
+  deployment that sends ID tokens sets it.
+- `ai_rate_limiter` and `ai_token_metrics` accept `provider: ollama`
+  (Edge #8169), and `ai_request_guard` accepts `supported_schema: ollama`
+  (Edge #8178).
+- `ai_semantic_firewall` `extraction.request_json_paths` has eight new values
+  (Edge #8193, #8184) and `extraction.response_json_paths` has twenty
+  (Edge #8176, #8192, #8194). They are also in the defaults. A config that lists
+  its paths keeps exactly those paths, so an editor that writes the defaults
+  into a config takes the new lists.
+- `mesh_authz` and `workload_metrics` accept `local_trust_domain`
+  (Edge #8158). `trust_domain_aliases` now names a set of equivalent trust
+  domains, and both the peer's and the asserted domain must be in it. A config
+  written by hand sets `local_trust_domain` or lists every member; one alias
+  alone joins nothing.
+- `ErrorClass`, which `proxy_alerts` rules name, has `request_header_too_large`
+  and `backend_protocol_mismatch` (Edge #8082, #8170).
+- `UpstreamCreate` passive health checks accept `min_health_percent`,
+  `consecutive_gateway_errors`, `consecutive_local_origin_failures` and
+  `split_external_local_origin_errors` (Edge #7609).
+
+### Refused by Edge, not by the schema
+
+- A proxy `backend_path` or an upstream target `path` with `?`, `#` or
+  whitespace, on every operator entry point (Edge #7894). Rows that are already
+  stored keep loading with a warning, and the next write of such a row must
+  correct the path.
+- A configured regular expression, or the patterns of one plugin config or one
+  namespace together, above Edge's size limits (Edge #8138). `~regex` listen
+  paths and patterns inside configured JSON Schemas count too. Ordinary patterns
+  are far below the limits; Edge names the limit in its error.
+- `mcp_gateway` `servers.*.headers` that name a hop-by-hop, framing or session
+  header in an underscore spelling, or two headers that differ only in `_` and
+  `-` (Edge #8065, #8113), and a `policy.resources` deny key with more than eight
+  levels of nested percent-encoding (Edge #8139).
+- `api_chargeback_sink` `spool.dir` that starts with a `.` component or contains
+  a `..` component (Edge #7885). A query or fragment in `clickhouse.url` logs a
+  deprecation warning; use `clickhouse.insert_query_params`.
+- An explicit `redis_key_prefix` from a namespace-bounded `operator` token,
+  unless it is the addressed namespace or starts with `<namespace>:`
+  (Edge #7976).
+- `prometheus_metrics` and mesh telemetry `tag_overrides` that name `reporter`,
+  which is a label of the mesh metrics now (Edge #8080).
+- `MeshOutlierDetection` consecutive thresholds above `16777215` (Edge #7609),
+  and `Workload` and `MeshEndpoint` weights above `65535` (Edge #7618).
+
+A TCP, UDP or DTLS proxy whose upstream uses `service_discovery.provider: mesh`
+still loads, with a warning. It serves only targets that a plain socket can
+reach (Edge #8201).
+
+### Runtime changes behind unchanged configs
+
+- **Routes with a plugin that cannot run on a protocol.** WebSocket upgrades
+  answer `403` on routes with `serverless_function` or `ai_request_guard`
+  (Edge #8149). An enforcing `ai_response_guard`, and an `ai_transcript_audit`
+  with `on_buffer_full: reject` or `on_sink_error: reject`, refuse native gRPC
+  and WebSocket requests that they cannot read (Edge #8132). The rejection phase
+  is `route_protocol_admission`.
+- **Request bodies.** `graphql` accepts only a UTF-8 JSON body and refuses GraphQL
+  parameters in the URL of a `POST` (Edge #8127). `request_transformer` body
+  rules answer `400` for a JSON body they cannot read (Edge #8128).
+  `openapi_validator` accepts one reading of a multipart or form body
+  (Edge #8136, #8172). Validators refuse a body in an encoding they cannot read
+  (Edge #8145). AI and MCP request policies judge JSON by its bytes and charset,
+  not by its label (Edge #8159), and refuse member names in another letter case
+  (Edge #8191).
+- **Header names.** Request rules of `request_transformer` and the credential
+  removal of the authentication plugins cover every `_` and `-` spelling of a
+  name (Edge #8144, #8113). `serverless_function` answers with code
+  `ambiguous_header_spelling` when a client sends another spelling of a
+  forwarded header (Edge #8144).
+- **AI output limits.** `ai_request_guard` and `ai_rate_limiter` read more
+  output-cap fields, Ollama `options.num_predict` included (Edge #8178, #8184).
+- **AI tool policies.** `ai_tool_governor` checks every name in a tool definition.
+  A policy with `default_action: deny` may need keys for the tools in a
+  namespace, for provider tool types and for Gemini built-in tools (Edge #8196).
+- **AI responses.** `ai_response_guard`, `ai_semantic_firewall` and
+  `ai_tool_governor` read more provider response shapes and streams, and an
+  enforcing one answers `502` for a completion it cannot read (Edge #8148).
+- **`a2a_gateway`** decides gRPC methods on the backend path (Edge #8131), and
+  **`mcp_gateway`** resource denies cover every spelling of a resource
+  (Edge #8139).
+- **Backends on cloud metadata addresses.** The default block covers more exact
+  hosts outside link-local, `168.63.129.16` among them (Edge #8143). An exact
+  entry in `FERRUM_BACKEND_ALLOW_CIDRS` permits one.
+- **Logs and billing.** A log record above the size limit is shortened and lists
+  the cut fields in `truncated_fields` instead of being dropped (Edge #8152). A
+  non-gRPC answer to a gRPC request is billed at its HTTP status and carries
+  `metadata.non_grpc_response` (Edge #8132). `api_chargeback_sink` sends
+  `received_at` as a string of decimal Unix seconds (Edge #7730).
+  `ai_transcript_audit` hashes the decoded text of a compressed response and has
+  new `response_hash_scope`, `response_body_omitted_reason` and call `result`
+  values (Edge #8186).
 
 ## Edge v1.1.1 admission and config changes
 

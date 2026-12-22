@@ -396,6 +396,11 @@
     "instance_path": "/ref",
     "keyword": "pattern"
   },
+  "diagnostic-ref/invalid/no-upstream-target-as-detail-phase.json": {
+    "instance_path": "/detail/rejection_phase",
+    "keyword": "enum",
+    "top_keyword": "oneOf"
+  },
   "diagnostic-ref/invalid/proxy-hop-limit-as-detail-phase.json": {
     "instance_path": "/detail/rejection_phase",
     "keyword": "enum",

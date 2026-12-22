@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/kafka_logging.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/kafka_logging.schema.json",
   "title": "kafka_logging plugin config",
-  "description": "The `config` object of an enabled `kafka_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component KafkaLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `kafka_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865), component KafkaLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "kafka_logging",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
       "pointer": "#/components/schemas/KafkaLoggingConfig"
     },
     "config_required_when_enabled": true
@@ -368,7 +368,7 @@
           "default": 65536,
           "minimum": 1,
           "maximum": 1048576,
-          "description": "Maximum retained bytes for one pre-serialized Kafka payload plus its optional partition key. Oversized entries are dropped before enqueue. An explicit producer_config message.max.bytes must be at least max_entry_bytes + 128 bytes of record framing (a cross-field bound the constructor enforces); without one, message.max.bytes defaults to the larger of 1048576 and that floor. Hard maximum 1048576."
+          "description": "Maximum retained bytes for one pre-serialized Kafka payload plus its optional partition key. A larger payload is shortened and lists the cut fields in `truncated_fields`; a partition key is cut to a quarter of this limit. Below 256 bytes nothing is shortened and a larger entry is dropped. An explicit producer_config message.max.bytes must be at least max_entry_bytes + 128 bytes of record framing (a cross-field bound the constructor enforces); without one, message.max.bytes defaults to the larger of 1048576 and that floor. Hard maximum 1048576."
         },
         "buffer_max_bytes": {
           "type": "integer",

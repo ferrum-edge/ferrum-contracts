@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.1.1/ProxyCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.2.0/ProxyCreate.schema.json",
   "title": "ProxyCreate request body",
-  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "ProxyCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
       "pointer": "#/components/schemas/ProxyCreate"
     }
   },
@@ -239,7 +239,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Optional list of hostnames this proxy matches. Empty means match all hosts. Supports exact hostnames (`api.example.com`) and wildcard prefixes (`*.example.com`). Entries are normalized to lowercase on admission (CRUD create/update, batch, restore, and config loaders). Must match the format `[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for exact hosts or `*.[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for wildcards.\n\nFor HTTP-family proxies, either `hosts` or `listen_path` must be set (both may be set together). A host-only proxy (hosts set, no listen_path) matches any path under the configured hosts.\n\nFor stream-family proxies (`tcp`, `tcps`, `udp`, `dtls`), `hosts` is the TLS/DTLS `server_name` (SNI) route predicate. It is accepted only on an opaque listener that terminates nothing — `passthrough: true`, or `backend_scheme: tcp` with `frontend_tls: false` — because only such a listener can read a ClientHello. Setting it on a terminating (`frontend_tls: true`), backend-TLS-originating (`tcps`), or non-passthrough `udp`/`dtls` proxy is rejected with a field-specific 400 rather than silently ignored. Proxies sharing one `listen_port` resolve in a fixed tier order (exact host, wildcard, then the single empty-`hosts` catch-all); admission rejects a tie inside one tier, more than one catch-all, and mixed `passthrough` on a port.",
+          "description": "Optional list of hostnames this proxy matches. Empty means match all hosts. Supports exact hostnames (`api.example.com`) and wildcard prefixes (`*.example.com`). Entries are normalized to lowercase on admission (CRUD create/update, batch, restore, and config loaders). Must match the format `[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for exact hosts or `*.[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for wildcards.\n\nFor HTTP-family proxies, either `hosts` or `listen_path` must be set (both may be set together). A host-only proxy (hosts set, no listen_path) matches any path under the configured hosts.\n\nFor stream-family proxies (`tcp`, `tcps`, `udp`, `dtls`), `hosts` is the TLS/DTLS `server_name` (SNI) route predicate. It is accepted on opaque listeners (`passthrough: true`, or `backend_scheme: tcp` with `frontend_tls: false`) and on terminating TCP/TCPS listeners (`frontend_tls: true`, `passthrough: false`, such as Gateway API `TLSRoute` Terminate mode). Setting it on a non-terminating backend-TLS-originating (`tcps` with `frontend_tls: false`) or non-passthrough `udp`/`dtls` proxy is rejected with a field-specific 400 rather than silently ignored. Proxies sharing one `listen_port` resolve in a fixed tier order (exact host, wildcard, then the single empty-`hosts` catch-all); admission rejects a tie inside one tier, more than one catch-all, mixed `passthrough`, and mixed `frontend_tls` on a port.",
           "examples": [
             [
               "api.example.com",
@@ -275,7 +275,7 @@
             "string",
             "null"
           ],
-          "description": "Optional path prefix prepended to forwarded requests. It is joined to the forwarded path with exactly one slash, so a trailing slash here and the forwarded path's leading slash collapse to one (/base/ + /x forwards /base/x); a fully stripped request forwards the prefix with its configured trailing slash kept (and a leading slash added if missing, so base/ forwards /base/)."
+          "description": "Optional path prefix prepended to forwarded requests. It is joined to the forwarded path with exactly one slash, so a trailing slash here and the forwarded path's leading slash collapse to one (/base/ + /x forwards /base/x); a fully stripped request forwards the prefix with its configured trailing slash kept (and a leading slash added if missing, so base/ forwards /base/). It is a path only, so a value containing a query (?), fragment (#) or whitespace character is refused on write (percent-encode them inside a segment). A row already stored in a database or received from a CP still loads, with a load-time warning naming the proxy."
         },
         "strip_listen_path": {
           "type": "boolean",
@@ -415,7 +415,7 @@
           "format": "uint64",
           "minimum": 1,
           "maximum": 86400,
-          "description": "HTTP/2 PING interval in seconds (overrides global)"
+          "description": "HTTP/2 PING interval in seconds, on active and idle pooled connections (overrides global)"
         },
         "pool_http2_keep_alive_timeout_seconds": {
           "type": [
@@ -506,7 +506,7 @@
           "format": "uint16",
           "minimum": 1,
           "maximum": 65535,
-          "description": "Listen-port identity for this proxy (must be >= 1 when set).\n\nStream family (`tcp`/`tcps`/`udp`/`dtls`): required. The proxy binds\nthis port and routes by it (not by path). A stream proxy normally binds\nits own dedicated port; proxies may share one port only by forming a\nsingle shared listener — an opaque-TLS SNI group (all `passthrough:\ntrue`, or all opaque `tcp` listeners with at least one declaring\n`hosts`) or an L4 `stream_match` group. Any other duplicate port is\nrejected. In database mode, the Admin API also rejects ports that\nconflict with gateway reserved ports (proxy/admin/gRPC listeners) or\nare already bound on the host. In CP mode, local port checks are\nskipped since stream proxies run on remote DP nodes.\n\nHTTP family: optional. When set, the proxy is port-scoped and only\nmatches requests accepted on that frontend port (or the protocol-class\nremap when a single HTTP/HTTPS Gateway listener port is projected onto\n`FERRUM_PROXY_HTTP_PORT` / `FERRUM_PROXY_HTTPS_PORT`). When omitted,\nthe proxy remains port-agnostic and matches any HTTP-family frontend\n(manual / non-Kubernetes default). Distinct `listen_port` values do not\nconflict on the same `hosts`+`listen_path`. A `listen_port` equal to\n`FERRUM_PROXY_HTTP_PORT` or `FERRUM_PROXY_HTTPS_PORT` must match that\nfrontend's class (`http_tls_listen_ports`) and carry no dedicated\nSidecar ingress bind; in database mode the Admin API rejects either\nconflict with `409`. CP mode skips this check.\n"
+          "description": "Listen-port identity for this proxy (must be >= 1 when set).\n\nStream family (`tcp`/`tcps`/`udp`/`dtls`): required. The proxy binds\nthis port and routes by it (not by path). A stream proxy normally binds\nits own dedicated port; proxies may share one port only by forming a\nsingle shared listener — an opaque-TLS SNI group (all `passthrough:\ntrue`, or all opaque `tcp` listeners with at least one declaring\n`hosts`), a terminating-TLS SNI group (all `frontend_tls: true`,\n`passthrough: false` `tcp`/`tcps` listeners with at least one\ndeclaring `hosts`), or an L4 `stream_match` group. Any other\nduplicate port is rejected. In database mode, the Admin API also\nrejects ports that conflict with gateway reserved ports\n(proxy/admin/gRPC listeners) or are already bound on the host. In\nCP mode, local port checks are skipped since stream proxies run on\nremote DP nodes.\n\nHTTP family: optional. When set, the proxy is port-scoped and only\nmatches requests accepted on that frontend port (or the protocol-class\nremap when a single HTTP/HTTPS Gateway listener port is projected onto\n`FERRUM_PROXY_HTTP_PORT` / `FERRUM_PROXY_HTTPS_PORT`). When omitted,\nthe proxy remains port-agnostic and matches any HTTP-family frontend\n(manual / non-Kubernetes default). Distinct `listen_port` values do not\nconflict on the same `hosts`+`listen_path`. A `listen_port` equal to\n`FERRUM_PROXY_HTTP_PORT` or `FERRUM_PROXY_HTTPS_PORT` must match that\nfrontend's class (`http_tls_listen_ports`) and carry no dedicated\nSidecar ingress bind; in database mode the Admin API rejects either\nconflict with `409`. CP mode skips this check.\n"
         },
         "frontend_tls": {
           "type": "boolean",

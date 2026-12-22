@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/rate_limiting.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/rate_limiting.schema.json",
   "title": "rate_limiting plugin config",
-  "description": "The `config` object of an enabled `rate_limiting` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component RateLimitingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `rate_limiting` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865), component RateLimitingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "rate_limiting",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
       "pointer": "#/components/schemas/RateLimitingConfig"
     },
     "config_required_when_enabled": true
@@ -135,7 +135,7 @@
             "null"
           ],
           "additionalProperties": false,
-          "description": "Count MCP JSON-RPC tools/call requests instead of HTTP requests (null or omitted counts requests). Only tools/call is charged: each tools/call member of a JSON-RPC batch is one charge, including notification-form tools/call members (a tools/call without an id is still charged); notifications/* methods, initialize, tools/list, and every other method pass uncounted. The charge runs in before_proxy over the buffered body, with the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type); a body with duplicate member names, or a batch past 32 members / 1 MiB / 256 KiB per member, is refused with JSON-RPC -32600. So is an in-scope request whose Content-Type declares a charset other than UTF-8, and a body strict UTF-8 JSON cannot read (UTF-16/32, a byte-order mark, NaN, comments, invalid UTF-8) that could still carry a tools/call for a lenient upstream parser. These recognizer bounds are fixed at 32 members / 1 MiB / 256 KiB per member; setting mcp_gateway validation.max_batch_* above these values makes the limiter refuse the larger request with -32600. An in-scope request with non-identity Content-Encoding is refused with JSON-RPC -32017 unless an earlier decompression hook has removed the encoding. An exhausted budget is answered on HTTP 200 with a JSON-RPC error (code -32015, one per request-form batch member) plus x-ratelimit-* headers when expose_headers is set; a fail-closed Redis outage answers -32016. The mode is HTTP-only.",
+          "description": "Count MCP JSON-RPC tools/call requests instead of HTTP requests (null or omitted counts requests). Only tools/call is charged: each tools/call member of a JSON-RPC batch is one charge, including notification-form tools/call members (a tools/call without an id is still charged); notifications/* methods, initialize, tools/list, and every other method pass uncounted. The charge runs in before_proxy over the buffered body, with the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type). A body under any other label except native gRPC is held to the same rules when it may be a JSON document that could carry a tools/call, and passes uncounted otherwise; an encoded one is decoded by the shared representation gate first and counted after request transforms (a coding the gate cannot decode is refused with 400). A body with duplicate member names, a tools/call with an envelope or params member name in another letter case, or a batch past 32 members / 1 MiB / 256 KiB per member, is refused with JSON-RPC -32600. So is an in-scope request whose Content-Type declares a charset other than UTF-8, and a body strict UTF-8 JSON cannot read (UTF-16/32, a byte-order mark, NaN, comments, invalid UTF-8) that could still carry a tools/call for a lenient upstream parser. These recognizer bounds are fixed at 32 members / 1 MiB / 256 KiB per member; setting mcp_gateway validation.max_batch_* above these values makes the limiter refuse the larger request with -32600. A request under one of those media types (or with no Content-Type) with non-identity Content-Encoding is refused with JSON-RPC -32017 unless an earlier decompression hook has removed the encoding. An exhausted budget is answered on HTTP 200 with a JSON-RPC error (code -32015, one per request-form batch member) plus x-ratelimit-* headers when expose_headers is set; a fail-closed Redis outage answers -32016. The mode is HTTP-only.",
           "properties": {
             "endpoint_path": {
               "type": [
