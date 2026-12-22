@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/ai_semantic_firewall.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.1/ai_semantic_firewall.schema.json",
   "title": "ai_semantic_firewall plugin config",
-  "description": "The `config` object of an enabled `ai_semantic_firewall` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865), component AiSemanticFirewallConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_semantic_firewall` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.1 (@@EDGE_COMMIT@@), component AiSemanticFirewallConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_semantic_firewall",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.2.0",
-      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+      "ref": "v1.2.1",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/AiSemanticFirewallConfig"
     },
     "config_required_when_enabled": true

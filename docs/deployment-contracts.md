@@ -210,11 +210,19 @@ pre-transaction snapshot check with `durable: "not_started"` instead of
 acknowledgement shape and `durable` enum are unchanged. Both schemas repin their
 provenance to the `v1.2.0` tag; earlier majors and fixtures remain intact.
 
+## Edge v1.2.1: unchanged deployment envelopes
+
+Edge `v1.2.1` at `@@EDGE_COMMIT@@` keeps every
+deployment source (`src/admin/`, `src/config/`, `docs/deployment_mutations.md`,
+`docs/admin_api.md`, `docs/api_specs.md`), OpenAPI deployment component and
+runtime rule byte-identical to `v1.2.0`. Both schemas repin their provenance to
+the `v1.2.1` tag; earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.2.0` commit `409d89d65fa3df52f014e669d43735337dbd9865` for current schema
+`v1.2.1` commit `@@EDGE_COMMIT@@` for current schema
 provenance):
 
 | Source | Contract facts |

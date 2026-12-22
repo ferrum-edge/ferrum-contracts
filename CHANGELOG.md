@@ -6,6 +6,47 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.2.1]
+
+`contracts-edge-1.2.1` (@@RELEASE_DATE@@) aligns with Ferrum Edge `v1.2.1`
+(`@@EDGE_COMMIT@@`, tagged `openapi.yaml` SHA-256
+`@@EDGE_OPENAPI_SHA256@@`), a patch
+release on the Edge `1.2` line. No schema rule, vocabulary value or fixture
+changes. Full release details:
+[release record](docs/releases/contracts-edge-1.2.1.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.2.1.md`.
+
+### Changed
+
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.2.1`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` syncs to Edge `main`
+  `@@EDGE_MAIN_COMMIT@@`.
+- **Owner configuration compatibility check (`v1.2.0` to `v1.2.1`)**: no
+  breaking, compatible or description-text changes. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.2.1` `openapi.yaml` (which bumps only `info.version`
+  and five example version strings `1.2.0` to `1.2.1`) and update only `$id`,
+  top-level provenance `description` and `x-generated.source` pin metadata.
+- `docs/plugin-config-admission.md` records the Edge `v1.2.1` runtime fixes
+  (Edge #8204, #8205, #8206).
+- `README.md`, `docs/admin-contracts.md`, `docs/deployment-contracts.md`,
+  `docs/versioning.md`, `docs/ownership.md` and `docs/adoption.md` reflect
+  `contracts-edge-1.2.1`, Edge `v1.2.1`, the `1.2.1+configsync.r12` build
+  identity, the consumer `PIN` snapshot verified on 2026-12-22 (all five on
+  `contracts-edge-1.2.0`, 298 rows) and the assertions each consumer updates at
+  its re-pin.
+
 ## [contracts-edge-1.2.0]
 
 `contracts-edge-1.2.0` (2026-12-22) aligns with Ferrum Edge `v1.2.0`
