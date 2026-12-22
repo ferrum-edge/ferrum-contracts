@@ -9,16 +9,16 @@ schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
 `contracts-edge-1.2.1` pins Edge `v1.2.1` `openapi.yaml`
-(`@@EDGE_OPENAPI_SHA256@@`), which
+(`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`), which
 ships every change below. The `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#upgrading-to-121).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/39f4422d16d24aac8e246648900b9c58b72f1d1d/docs/upgrade_guide.md#upgrading-to-121).
 
 ## Edge v1.2.1 admission and config changes
 
-Source: Edge `v1.2.1` (`@@EDGE_COMMIT@@`), compared with `v1.2.0`
+Source: Edge `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`), compared with `v1.2.0`
 (`409d89d65fa3df52f014e669d43735337dbd9865`). There is no plugin configuration,
 resource schema or admission change. `openapi.yaml` bumps only `info.version`
 and five example version strings (`1.2.0` to `1.2.1`), and all 82

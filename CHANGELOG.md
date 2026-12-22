@@ -8,9 +8,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [contracts-edge-1.2.1]
 
-`contracts-edge-1.2.1` (@@RELEASE_DATE@@) aligns with Ferrum Edge `v1.2.1`
-(`@@EDGE_COMMIT@@`, tagged `openapi.yaml` SHA-256
-`@@EDGE_OPENAPI_SHA256@@`), a patch
+`contracts-edge-1.2.1` (2026-12-23) aligns with Ferrum Edge `v1.2.1`
+(`39f4422d16d24aac8e246648900b9c58b72f1d1d`, tagged `openapi.yaml` SHA-256
+`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`), a patch
 release on the Edge `1.2` line. No schema rule, vocabulary value or fixture
 changes. Full release details:
 [release record](docs/releases/contracts-edge-1.2.1.md).
@@ -31,7 +31,7 @@ changes. Full release details:
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
   `gateway-errors.json` syncs to Edge `main`
-  `@@EDGE_MAIN_COMMIT@@`.
+  `39f4422d16d24aac8e246648900b9c58b72f1d1d`.
 - **Owner configuration compatibility check (`v1.2.0` to `v1.2.1`)**: no
   breaking, compatible or description-text changes. All 82
   `plugin-config-schemas/` files and all five `resource-schemas/` files are

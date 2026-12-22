@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.1",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "src/retry.rs",
       "symbols": [
         "ErrorClass",
@@ -33,7 +33,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.1",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "docs/error_classification.md",
       "sections": [
         "Canonical taxonomy (ErrorClass)",
@@ -50,7 +50,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.1",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "docs/size_limits.md",
       "sections": [
         "gRPC and gRPC-Web framing of pre-routing refusals"
@@ -60,7 +60,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.1",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "src/proxy/mod.rs",
       "symbols": [
         "http_backend_failure_status_and_body"
@@ -375,7 +375,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No contract-visible changes beyond v1.2.1 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@."
+    "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
+    "summary": "No contract-visible changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main 39f4422d16d24aac8e246648900b9c58b72f1d1d."
   }
 }

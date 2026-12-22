@@ -27,9 +27,9 @@ present for readers of historical pre-`v0.9.13` payloads.
 
 ## Edge source
 
-Edge `v1.2.1` points to `@@EDGE_COMMIT@@`, the merge
-commit of Edge PR #@@EDGE_RELEASE_PR@@ on Edge `main`. It is a patch release on the Edge `1.2`
-line, dated @@EDGE_RELEASE_DATE@@. Edge's assets, checksums, signed container indices,
+Edge `v1.2.1` points to `39f4422d16d24aac8e246648900b9c58b72f1d1d`, the merge
+commit of Edge PR #8209 on Edge `main`. It is a patch release on the Edge `1.2`
+line, dated 2026-12-23. Edge's assets, checksums, signed container indices,
 provenance, SBOMs and application qualification belong to the
 [Edge `v1.2.1` release](https://github.com/ferrum-edge/ferrum-edge/releases/tag/v1.2.1).
 Every owner source used here is read directly from the Edge repository at that
@@ -37,7 +37,7 @@ commit and compared with `v1.2.0`
 (`409d89d65fa3df52f014e669d43735337dbd9865`).
 
 The tagged `openapi.yaml` has SHA-256
-`@@EDGE_OPENAPI_SHA256@@` and
+`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b` and
 `info.version: 1.2.1`. Relative to `v1.2.0`, its diff changes only
 `info.version` and five example version strings (`"1.2.0"` to `"1.2.1"`). No
 type, property, `required` list, enum, pattern, bound, `additionalProperties`
@@ -47,7 +47,7 @@ or description changes.
 
 All eight vocabularies set `edge_release: "v1.2.1"` and repin every Edge source
 entry to `ref: "v1.2.1"` and
-`commit: "@@EDGE_COMMIT@@"`. Values observed in other
+`commit: "39f4422d16d24aac8e246648900b9c58b72f1d1d"`. Values observed in other
 products retain those products' recorded provenance.
 
 - **Gateway errors** (`vocabularies/gateway-errors.json`): the 21 `ErrorClass`
@@ -69,7 +69,7 @@ products retain those products' recorded provenance.
   `plugin-config-sensitivity.json`, `reserved-header-names.json` and
   `mcp-openapi-bridge.json` are unchanged in content.
 - **Edge `main`**: `main_branch_delta` in the three files that carry it syncs to
-  Edge `main` `@@EDGE_MAIN_COMMIT@@`.
+  Edge `main` `39f4422d16d24aac8e246648900b9c58b72f1d1d`.
 - **Canonical schemas with Edge provenance**:
   - `diagnostic-ref` v1 stays frozen with SHA-256
     `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`.
@@ -116,7 +116,7 @@ These are owner runtime fixes, not schema or vocabulary changes; details are in
 
 The Edge source paths listed in
 [`contracts-edge-1.0.0`](contracts-edge-1.0.0.md#source-paths-and-fixtures) are
-read at `@@EDGE_COMMIT@@`. Relative to `v1.2.0`,
+read at `39f4422d16d24aac8e246648900b9c58b72f1d1d`. Relative to `v1.2.0`,
 `openapi.yaml` changes only the version strings above, and `docs/mesh.md`
 changes outside the sections that the contracts cite. Every other Edge path in
 the provenance of a vocabulary or schema is byte-identical to `v1.2.0`.

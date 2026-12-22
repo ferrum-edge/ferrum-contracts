@@ -18,7 +18,7 @@ complete; that issue closed on 2026-10-06.
 
 | Repository | Commit read (consumers: `main`, verified 2026-12-22; Edge: `v1.2.1` release commit) | Pinned tag on that commit |
 |---|---|---|
-| ferrum-edge | `@@EDGE_COMMIT@@` | producer: `v1.2.1` source; maps to [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md); historical `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`) maps to [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) at `119cafd9bb306fb0bad461cd97b5189134538935`; historical `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`) maps to [`contracts-edge-1.1.1`](releases/contracts-edge-1.1.1.md) at `10dd907b8051372b69cac1e699ba6bada4ac8688`; historical `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) maps to [`contracts-edge-1.1.0`](releases/contracts-edge-1.1.0.md) at `d773575ae688a5c66f5a0b36949c52700d8a871c`; historical `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`) maps to [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) at `fe3d0661d5262fb920fe44c481b73f1bd1c5df7d`; historical `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`, no binary/container release due to macOS runner timeouts) maps to [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) at `cb6e2953c989e6be9e83ff40692b95ad5b4a48d5`; historical `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) maps to `contracts-edge-0.9.21` at `92d8da5be93ea1ece9f47729b1f7aa10ae8a7c3f`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
+| ferrum-edge | `39f4422d16d24aac8e246648900b9c58b72f1d1d` | producer: `v1.2.1` source; maps to [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md); historical `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`) maps to [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) at `119cafd9bb306fb0bad461cd97b5189134538935`; historical `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`) maps to [`contracts-edge-1.1.1`](releases/contracts-edge-1.1.1.md) at `10dd907b8051372b69cac1e699ba6bada4ac8688`; historical `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) maps to [`contracts-edge-1.1.0`](releases/contracts-edge-1.1.0.md) at `d773575ae688a5c66f5a0b36949c52700d8a871c`; historical `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`) maps to [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) at `fe3d0661d5262fb920fe44c481b73f1bd1c5df7d`; historical `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`, no binary/container release due to macOS runner timeouts) maps to [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) at `cb6e2953c989e6be9e83ff40692b95ad5b4a48d5`; historical `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) maps to `contracts-edge-0.9.21` at `92d8da5be93ea1ece9f47729b1f7aa10ae8a7c3f`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
 | ferrum-anvil | `b311d7976684f351799447f6552bf588c08de5e4` | [`PIN`](https://github.com/ferrum-edge/ferrum-anvil/blob/b311d7976684f351799447f6552bf588c08de5e4/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.0` (49 rows) |
 | ferrum-alloy | `ad52b04c5bc99c175863129697157041d243a330` | [`PIN`](https://github.com/ferrum-edge/ferrum-alloy/blob/ad52b04c5bc99c175863129697157041d243a330/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.0` (35 rows), `edge_version=v1.2.0` |
 | ferrum-nexus | `45effff3a0c5cf606b0cbd3188fc37117b115ca2` | [`PIN`](https://github.com/ferrum-edge/ferrum-nexus/blob/45effff3a0c5cf606b0cbd3188fc37117b115ca2/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.0` (157 rows), the service-manifest set included |
@@ -37,14 +37,14 @@ major, vocabulary value, fixture or schema rule. It changes only:
 
 - the pinned tag and commit, every vocabulary's `edge_release` and every Edge
   provenance `ref`/`commit` that tracks the current release (`v1.2.1`,
-  `@@EDGE_COMMIT@@`; the frozen `diagnostic-ref` v1 and the
+  `39f4422d16d24aac8e246648900b9c58b72f1d1d`; the frozen `diagnostic-ref` v1 and the
   legacy majors keep theirs);
 - the plugin catalog's `description` and `config_schema_document`
   (`openapi.yaml` SHA-256
-  `@@EDGE_OPENAPI_SHA256@@`);
+  `e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`);
 - `edge_availability` in the four Edge-owned admin and egress schemas, and
   `main_branch_delta`, now anchored to Edge `main`
-  `@@EDGE_MAIN_COMMIT@@`.
+  `39f4422d16d24aac8e246648900b9c58b72f1d1d`.
 
 The files that a consumer vendored from `contracts-edge-1.2.0` therefore also
 describe Edge `v1.2.1`. A consumer re-pins when it moves its own qualification
@@ -77,7 +77,7 @@ hosted signature/SLSA/SBOM/ABI facts are recorded in the
 not in these contracts docs.
 
 The current release mapping is [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md),
-for Ferrum Edge `v1.2.1` at `@@EDGE_COMMIT@@`.
+for Ferrum Edge `v1.2.1` at `39f4422d16d24aac8e246648900b9c58b72f1d1d`.
 Historical [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) (at
 `119cafd9bb306fb0bad461cd97b5189134538935`) maps to Edge `v1.2.0` at
 `409d89d65fa3df52f014e669d43735337dbd9865`.
@@ -124,8 +124,8 @@ historical r2 remains at `591c73a3f965fdab440c3a76b2707accdf491ba5`.
 `contracts-edge-1.2.1` repins all eight Edge vocabularies, the five
 Edge-provenanced schemas, all 82 `plugin-config-schemas/` files and all five
 `resource-schemas/` files to Edge `v1.2.1`
-(`@@EDGE_COMMIT@@`, `openapi.yaml` SHA-256
-`@@EDGE_OPENAPI_SHA256@@`) with no
+(`39f4422d16d24aac8e246648900b9c58b72f1d1d`, `openapi.yaml` SHA-256
+`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`) with no
 schema major, vocabulary value, fixture or wire-shape change relative to
 `contracts-edge-1.2.0`. The Edge runtime fixes are in
 [plugin-config-admission.md](plugin-config-admission.md#edge-v121-admission-and-config-changes).
