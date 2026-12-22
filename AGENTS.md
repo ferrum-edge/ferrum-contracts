@@ -61,7 +61,8 @@ completed).
   no keys are generated or private keys accessed. `ci/test_release_workflow.py`:
   offline tests of `.github/workflows/release.yml` pinning, least-privilege
   permissions, fail-closed tag verification checks, and idempotent release
-  publication. `.github/workflows/validate.yml` runs all of them;
+  publication. `ci/test_agent_launchers.py`: runs the dispatch launchers' tests
+  against stub executables. `.github/workflows/validate.yml` runs all of them;
   `.github/workflows/release.yml` runs them on pushed `contracts-edge-*` tags
   after verifying the SSH-signed annotated tag and before publishing the GitHub
   Release from `docs/releases/<tag>.md`.

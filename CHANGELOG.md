@@ -78,6 +78,11 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   feed (for example a `gateway-headers` `availability` of `"v0.9.16\n"`, or a
   valid fixture's `service.name`) is refused as Ajv and the Rust `jsonschema`
   crate refuse it. Python's `$` also matched before a final line feed (#110).
+- The dispatch launchers under `.agents/skills/` start each CLI with its
+  project configuration turned off and stop when the worktree adds or changes a
+  file such a CLI loads, compared with the default branch
+  (`--allow-agent-config-changes` overrides). `ci/test_agent_launchers.py` runs
+  their tests (repository tooling only; not contract content).
 - `ci/validate.py` treats a file holding JSON `null` as a document, not as a
   read failure: a `null` vocabulary now fails as a non-object, a `null` fixture
   is validated against its schema (so a valid one fails and an invalid one
