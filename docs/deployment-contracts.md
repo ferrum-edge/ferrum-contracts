@@ -196,23 +196,25 @@ deployment source (`src/admin/`, `src/config/`, `docs/deployment_mutations.md`,
 runtime rule byte-identical to `v1.1.0`. Both schemas repin their provenance to
 the `v1.1.1` tag; earlier majors and fixtures remain intact.
 
-## Unreleased on Edge main after v1.1.1
+## Edge v1.2.0: standalone MongoDB acknowledgement
 
-Checked at Edge `main` `cac05e6b50eda257842df88ffefca3ac440193d7`; not in
-published `v1.1.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
-`DeploymentMutationAcknowledgement` components are unchanged. Edge
-[#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909) (issue #7718)
-answers the standalone-MongoDB `501` of `GET /deployment-snapshot` and of a
-mutation's pre-transaction snapshot check with `durable: "not_started"`
-instead of `not_committed`, because no mutation transaction opened. The body
-keeps `live: "unconfirmed"` and `recovery_cleanup_authorized: false`, and the
-acknowledgement shape and `durable` enum are unchanged.
+Edge `v1.2.0` at `@@EDGE_COMMIT@@` keeps the `DeploymentSnapshot`,
+`StoredContentDigest` and `DeploymentMutationAcknowledgement` components, and
+`src/config/deployment_mutation.rs` and `docs/deployment_mutations.md` are
+byte-identical to `v1.1.1`. Edge
+[#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909) answers the
+standalone-MongoDB `501` of `GET /deployment-snapshot` and of a mutation's
+pre-transaction snapshot check with `durable: "not_started"` instead of
+`not_committed`, because no mutation transaction opened. The body keeps
+`live: "unconfirmed"` and `recovery_cleanup_authorized: false`, and the
+acknowledgement shape and `durable` enum are unchanged. Both schemas repin their
+provenance to the `v1.2.0` tag; earlier majors and fixtures remain intact.
 
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.1.1` commit `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` for current schema
+`v1.2.0` commit `@@EDGE_COMMIT@@` for current schema
 provenance):
 
 | Source | Contract facts |

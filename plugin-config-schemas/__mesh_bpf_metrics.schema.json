@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/__mesh_bpf_metrics.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/__mesh_bpf_metrics.schema.json",
   "title": "__mesh_bpf_metrics plugin config",
-  "description": "The `config` object of an enabled `__mesh_bpf_metrics` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component MeshBpfMetricsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `__mesh_bpf_metrics` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component MeshBpfMetricsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "__mesh_bpf_metrics",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/MeshBpfMetricsConfig"
     },
     "config_required_when_enabled": false,

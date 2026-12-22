@@ -6,6 +6,15 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.2.0]
+
+`contracts-edge-1.2.0` (@@RELEASE_DATE@@) aligns with Ferrum Edge `v1.2.0`
+(`@@EDGE_COMMIT@@`, tagged `openapi.yaml` SHA-256
+`@@EDGE_OPENAPI_SHA256@@`), a minor release. No schema major is added or changed.
+Two changes in Edge's configuration schemas are breaking and are listed under
+"Changed". Full release details:
+[release record](docs/releases/contracts-edge-1.2.0.md).
+
 ### Added
 
 - `ci/validate.py --compat-tag latest`, run by `validate.yml` (now with
@@ -18,57 +27,41 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Changed
 
-- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
-  `gateway-errors.json` syncs to Edge `main`
-  `20e08dbe5710d97501f807026ab4cc04912d8610` (`openapi.yaml` SHA-256
-  `780766cf32bdfdabefeb4016fd6df8830f0018129f2d57bdbe4a12eea7cd9792`) and
-  records the contract-visible Edge `main` changes after the previous anchor
-  `ab8e260f3028450d6dbb025235ab663b8df7e603`: the `dispatch_policy_rejected`
-  to `connection_failure` class-to-token mapping for pre-dial policy refusals
-  (Edge #7732), raw diagnostic phase `no_upstream_target` (Edge #7971),
-  sub-millisecond diagnostic-ref timestamps (Edge #7629), the narrowed
-  missing-credential `rejection.plugin` (Edge #7900), client-stalled uploads
-  classified as `client_disconnect` (Edge #8036), stripped backend-equivalent
-  `X-Forwarded-*` and `X-Real-IP` spellings (Edge #8029, #8041), `config`
-  required while enabled for ten plugins in `PluginConfigBase` (Edge #7953),
-  `jwks_auth` ID-token refusal and provider settings (Edge #8033), backend path
-  refusals (Edge #7894), `api_chargeback_sink` `spool.dir` refusal and
-  `received_at` encoding (Edge #7885, #7730), namespace-bounded
-  `redis_key_prefix` (Edge #7976) and AI guard gRPC-Web body inspection
-  (Edge #8040). `edge_release`, `provenance` and `config_schema_document` stay
-  on Edge `v1.1.1`.
-- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
-  `gateway-errors.json` syncs to Edge `main`
-  `cac05e6b50eda257842df88ffefca3ac440193d7` (`openapi.yaml` SHA-256
-  `285448ae365ff4b8ca1df15c1dd3cfe107a41c839f233a72e658a5d259e76b9b`), and
-  `docs/admin-contracts.md` and `docs/deployment-contracts.md` advance their
-  unreleased Edge `main` notes to the same commit (folding in #118):
-  `ErrorClass::RequestHeaderTooLarge` / OpenAPI `ErrorClass` raising
-  cardinality to 20/26 with HTTP `431` / native gRPC `RESOURCE_EXHAUSTED` for
-  oversized native HTTP/3 request headers and trailers (Edge #8082), typed
-  `dns::EgressPolicyDenied` egress-denial classification and
-  `HbonePoolError::DnsLookup` `DispatchPolicyRejected` (Edge #8048),
-  post-headers native gRPC client cancellation recorded as `CANCELLED` (Edge
-  #8045), `UpstreamTarget.weight` description for weighted consistent hashing
-  (Edge #8070), folded `_`/`-` backend and WebSocket strip sets, HTTP/3
-  `Early-Data` ownership/re-assertion and `mcp_gateway`/`serverless_function`
-  enforcement (Edge #8065), `fail_on_uninspectable_body` descriptions on
-  `AiSemanticFirewallConfig` and `AiRequestGuardConfig` plus
-  `GrpcProxyError::InvalidArgument` mapping (Edge #8073),
-  `backend_read_timeout_ms` retained under a client `grpc-timeout` on streamed
-  native gRPC (Edge #8043), HTTP/3 `NO_ERROR` graceful close (Edge #8069),
-  mesh `reporter` label override refusal (Edge #8080), `grpc_web` text decode
-  budgets (Edge #8050), typed `grpc_web` translation state / buffered
-  `grpc_status` recording (Edge #8081, #8074) and rejected full-reload
-  namespace staleness (Edge #8067). Released `v1.1.1` pins and generated
-  schemas remain untouched.
-- `docs/admin-contracts.md` and `docs/deployment-contracts.md` record the
-  unreleased Edge `main` admin and deployment rules at the same commit
-  (`Error.failure_class`, cached `GET /backup` during a database outage,
-  transactional unconditional restore with `confirm_non_atomic`, the
-  deployment snapshot `501` reporting `durable: "not_started"`, data-plane
-  config-source freshness and ConfigSync revision 12, and related
-  description-only corrections) without changing any schema.
+- `gateway-errors.json` adds the error classes `request_header_too_large`
+  (Edge #8082) and `backend_protocol_mismatch` (Edge #8170), maps
+  `dispatch_policy_rejected` to `connection_failure` instead of `backend_error`
+  (Edge #7732), and counts 21 classes and 27 metric labels.
+- `plugin-catalog.json` sets `config_required_when_enabled` for ten more plugins
+  (Edge #7953) and adds the phase `on_backend_path_resolved` to `a2a_gateway`
+  (Edge #8131).
+- `plugin-config-sensitivity.json` adds `channels.*.api_url`,
+  `channels.*.routing_key` and `channels.*.api_key` for `proxy_alerts`
+  (Edge #7613).
+- `backend-egress-policy.json` records that Edge classifies `168.63.129.16` as
+  `private-reserved` under the unchanged label `ferrum-private-reserved-v1`
+  (Edge #8143).
+- **Owner configuration compatibility check (`v1.1.1` to `v1.2.0`)**. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.2.0` `openapi.yaml`. Two changes are breaking:
+  - `PluginConfigCreate` requires `config` while enabled for `a2a_gateway`,
+    `api_chargeback`, `body_validator`, `cors`, `graphql`, `grpc_deadline`,
+    `grpc_method_router`, `mesh_outbound_registry`, `request_transformer` and
+    `response_transformer` (Edge #7953).
+  - `ai_transcript_audit` `redaction.builtins` refuses duplicate names
+    (Edge #8138).
+
+  The compatible changes are in the release record.
+- `docs/plugin-config-admission.md` lists the configurations that Edge `v1.2.0`
+  refuses although they pass the schemas, and the runtime changes behind
+  unchanged configs.
+- `docs/admin-contracts.md` and `docs/deployment-contracts.md` record the Edge
+  `v1.2.0` admin rules: `failure_class` on errors, cached `GET /backup` during a
+  database outage, `confirm_non_atomic` on restore, `durable: "not_started"` on
+  standalone MongoDB, data-plane freshness and ConfigSync revision 12.
+- The eight vocabularies and five Edge-provenanced schemas repin to Edge
+  `v1.2.0`. No schema major changes, and `diagnostic-ref` v1 keeps its bytes.
+- `docs/adoption.md` has the consumer `PIN` snapshot of 2026-12-22 and the tests
+  each consumer updates at its re-pin.
 
 ### Fixed
 
@@ -91,7 +84,6 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 - `ci/validate.py` requires `x-contract.version`, and a vocabulary's
   `version`, to be the JSON integer major: `true` and `1.0` no longer pass as
   major 1 (#108).
-
 - `ci/validate.py` resolves every `$ref` and `$dynamicRef` in every schema
   (#111). jsonschema looks a reference up only when an instance reaches it, so
   a dangling reference in a branch no fixture exercised passed CI while

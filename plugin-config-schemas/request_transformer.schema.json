@@ -1,20 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/request_transformer.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/request_transformer.schema.json",
   "title": "request_transformer plugin config",
-  "description": "The `config` object of an enabled `request_transformer` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component RequestTransformerConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `request_transformer` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component RequestTransformerConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "request_transformer",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/RequestTransformerConfig"
     },
-    "config_required_when_enabled": false
+    "config_required_when_enabled": true
   },
   "$ref": "#/$defs/RequestTransformerConfig",
   "$defs": {
@@ -92,7 +92,7 @@
     "RequestTransformerConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: request_transformer — Modifies request headers, query params,\nand JSON body. Configuration is fail-closed: unknown top-level keys\nand unknown per-rule keys are rejected at plugin load time. Header\nand query rules enforce operation-exact fields (only add/update\naccept `value`; only rename accepts `new_key`; remove accepts\nneither). Every configured header `value` must be a valid HTTP\n`HeaderValue` (same complete syntax accepted at H1/H2/H3 emission),\nincluding rejection of CR/LF and other forbidden control bytes.\nUnknown operations / targets and missing required fields are also\nrejected. Every rule must set an explicit `target` (`header`,\n`query`, or `body`); there is no default.\n\nWhen `apply_route_overrides: true`, the plugin accepts an empty `rules`\narray so it can participate in the chain-level route-header final\nphase for per-rule transforms published by `mesh_route_dispatch` onto\n`RequestContext.route_override_request_transform`. Every enabled\ninstance applies only its static `rules` first; proxy core then applies\nthe matched route list exactly once after the last eligible instance —\nroute-level header writes win under multiple same-type instances and\npriority overrides. The Istio VirtualService translator auto-emits a\nproxy-scoped instance with `rules: []` + `apply_route_overrides: true`\non routes that carry `headers.request.{set,add,remove}` and have no\noperator-configured `request_transformer`. That exact translator-owned\nconsumer — generated id, proxy scope and ownership, empty `rules`, and\n`apply_route_overrides: true` — is ADDITIVE: a same-name global\ntransformer keeps its operator-authored header / query / body rules, so\na VS-translated route does not silently lose them and no shadowing\nwarning is emitted for it. An ordinary operator-configured proxy-scoped\ninstance keeps the normal proxy-replaces-global contract.\n\nAt least one of a non-empty `rules` array or `apply_route_overrides:\ntrue` is required: a config with no effect is rejected at plugin load\ntime. Per-operation required and forbidden properties are modelled in\nthe target-specific rule schemas below. Operation-incompatible extras\nare rejected by PRESENCE, so an explicit `null` fails exactly as a\nstring would; explicit `null` on an optional top-level field is\naccepted and treated as absent.\n",
+      "description": "Plugin: request_transformer — Modifies request headers, query params,\nand JSON body. Configuration is fail-closed: unknown top-level keys\nand unknown per-rule keys are rejected at plugin load time. Header\nand query rules enforce operation-exact fields (only add/update\naccept `value`; only rename accepts `new_key`; remove accepts\nneither). Every configured header `value` must be a valid HTTP\n`HeaderValue` (same complete syntax accepted at H1/H2/H3 emission),\nincluding rejection of CR/LF and other forbidden control bytes.\nBody rules apply to application/json, +json, text/json and\napplication/x-json bodies, and to JSON sent without a Content-Type.\nWith body rules, a JSON body that is content-coded, declared in a\ncharset other than UTF-8, or not one JSON document is refused with 400.\nSo is one with a member that differs from the path of a remove, update\nor rename rule only in letter case, unless a rule names that spelling.\nUnknown operations / targets and missing required fields are also\nrejected. Every rule must set an explicit `target` (`header`,\n`query`, or `body`); there is no default.\n\nWhen `apply_route_overrides: true`, the plugin accepts an empty `rules`\narray so it can participate in the chain-level route-header final\nphase for per-rule transforms published by `mesh_route_dispatch` onto\n`RequestContext.route_override_request_transform`. Every enabled\ninstance applies only its static `rules` first; proxy core then applies\nthe matched route list exactly once after the last eligible instance —\nroute-level header writes win under multiple same-type instances and\npriority overrides. The Istio VirtualService translator auto-emits a\nproxy-scoped instance with `rules: []` + `apply_route_overrides: true`\non routes that carry `headers.request.{set,add,remove}` and have no\noperator-configured `request_transformer`. That exact translator-owned\nconsumer — generated id, proxy scope and ownership, empty `rules`, and\n`apply_route_overrides: true` — is ADDITIVE: a same-name global\ntransformer keeps its operator-authored header / query / body rules, so\na VS-translated route does not silently lose them and no shadowing\nwarning is emitted for it. An ordinary operator-configured proxy-scoped\ninstance keeps the normal proxy-replaces-global contract.\n\nAt least one of a non-empty `rules` array or `apply_route_overrides:\ntrue` is required: a config with no effect is rejected at plugin load\ntime. Per-operation required and forbidden properties are modelled in\nthe target-specific rule schemas below. Operation-incompatible extras\nare rejected by PRESENCE, so an explicit `null` fails exactly as a\nstring would; explicit `null` on an optional top-level field is\naccepted and treated as absent.\n",
       "anyOf": [
         {
           "required": [
@@ -196,7 +196,7 @@
             "update",
             "rename"
           ],
-          "description": "add: insert if absent (does not overwrite). Note: this is\nthe historical Ferrum semantics, not Istio's \"append to\nmulti-value\" semantics — use `update` to overwrite.\nupdate: write the header value.\nremove: delete the header.\nrename: move old → new header name.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
+          "description": "add: insert if absent (does not overwrite). Note: this is\nthe historical Ferrum semantics, not Istio's \"append to\nmulti-value\" semantics — use `update` to overwrite.\nupdate: write the header value.\nremove: delete the header.\nrename: move old → new header name.\nBefore the rules run, request headers that differ from a rule's\n`key` or `new_key` only in `_` versus `-` are removed.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
         },
         "target": {
           "type": "string",
@@ -249,7 +249,7 @@
             "update",
             "rename"
           ],
-          "description": "add: append if the decoded name is absent (does not overwrite;\nexisting duplicates are left untouched).\nupdate: rewrite every matching decoded-name pair's value, or\nappend when absent.\nremove: delete every matching decoded-name pair.\nrename: rename every matching pair, preserving value encoding\nand key-without-equals shape; existing destination names stay.\nMutations apply to an ordered, duplicate-aware representation of\nthe retained raw query after authentication-owned credential\npairs (`auth.strip_query_param.*`) are removed from that input,\nand are published as the outbound query for every primary\nbackend URL builder and request_mirror. The proxy still applies\na final strip pass as defense in depth. A rename/update of a\nmarked credential name therefore cannot relocate the secret.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
+          "description": "add: append if the decoded name is absent (does not overwrite;\nexisting duplicates are left untouched).\nupdate: rewrite every matching decoded-name pair's value, or\nappend when absent.\nremove: delete every matching decoded-name pair.\nrename: rename every matching pair, preserving value encoding\nand key-without-equals shape; existing destination names stay.\nupdate, remove and rename drop a whole `&` segment that carries\nthe name behind a raw `;` (`a=1;name=2`), and match `+` in a\nname as a space.\nMutations apply to an ordered, duplicate-aware representation of\nthe retained raw query after authentication-owned credential\npairs (`auth.strip_query_param.*`) are removed from that input,\nand are published as the outbound query for every primary\nbackend URL builder and request_mirror. The proxy still applies\na final strip pass as defense in depth. A rename/update of a\nmarked credential name therefore cannot relocate the secret.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
         },
         "target": {
           "type": "string",
@@ -280,7 +280,7 @@
     },
     "TransformerBodyRenamePath": {
       "type": "string",
-      "description": "A dot-notation body path usable as a `rename` source or destination.\nArray indices are rejected at plugin load time: rename over an array is\nambiguous (move? swap? overwrite?) and `Vec::remove`'s leftward shift\nwould silently drop a trailing element. Use `remove` + `add` to relocate\nan array element. An ESCAPED numeric segment (`counts\\.0` — a literal\nkey named `counts.0`) remains valid, so the exclusion applies only to an\nunescaped path whose dot-delimited segments contain a plain integer.\n",
+      "description": "A dot-notation body path usable as a `rename` source or destination.\nArray indices are rejected at plugin load time: rename over an array is\nambiguous (move? swap? overwrite?) and `Vec::remove`'s leftward shift\nwould silently drop a trailing element. Body rules cannot reorder an\narray: `add` never inserts into an array (it skips an occupied index and\ncannot append), so `remove` + `add` drops the removed element. Replace a\nknown array whole with `update` instead. An ESCAPED numeric segment (`counts\\.0` — a literal\nkey named `counts.0`) remains valid, so the exclusion applies only to an\nunescaped path whose dot-delimited segments contain a plain integer.\n",
       "anyOf": [
         {
           "pattern": "\\\\"

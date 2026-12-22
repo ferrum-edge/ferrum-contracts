@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/key_auth.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/key_auth.schema.json",
   "title": "key_auth plugin config",
-  "description": "The `config` object of an enabled `key_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component KeyAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `key_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component KeyAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "key_auth",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/KeyAuthConfig"
     },
     "config_required_when_enabled": false
@@ -45,7 +45,7 @@
         "hide_credentials": {
           "type": "boolean",
           "default": true,
-          "description": "Remove every configured API-key header and query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. For each query location this also removes a `;`-separated sub-parameter alias. Disable only when a legacy backend explicitly requires the reusable credential."
+          "description": "Remove every configured API-key header and query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. A header is removed in every ASCII case and `_` / `-` spelling (`X_Api_Key` goes with `X-API-Key`). For each query location this also removes a `;`-separated sub-parameter alias. Disable only when a legacy backend explicitly requires the reusable credential."
         }
       }
     }

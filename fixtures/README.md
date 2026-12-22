@@ -138,6 +138,16 @@ timestamps, duration bucket and the H3 fixture's configured backend origin are
 illustrative values retained from the tagged OpenAPI example, not captured
 traffic. Both fixtures represent `all`-mode references with no gateway token.
 
+## Edge v1.2.0 refresh fixtures
+
+The two new valid fixtures below transcribe emission branches of
+`ferrum-edge/ferrum-edge` tag `v1.2.0`, full commit `@@EDGE_COMMIT@@`.
+
+| Fixture | Source and transcription |
+|---|---|
+| `diagnostic-ref/valid/no-upstream-target.json` | Transcription of the tagged `openapi.yaml` `GET /diagnostics/v1/refs/{ref}` `plugin_rejection` example, with `protocol: http1`, `status: 503`, and gateway `detail.rejection.phase: no_upstream_target`. `src/proxy/mod.rs` refuses a request whose upstream has no target to select, before any dial, and logs it with `NO_UPSTREAM_TARGET_PHASE` and the configured backend target; `src/http3/server.rs` does the same on HTTP/3. `src/diagnostic_ref.rs` lists the raw phase; `src/retry.rs` `token_for_rejection_phase` maps it to no token. The timestamps have six fractional digits, because `src/diagnostic_ref.rs` writes the recorded precision (0, 3, 6 or 9 digits). Reference, namespace, proxy, backend target and duration bucket are illustrative values retained from the tagged OpenAPI example. |
+| `admin-deployment-mutation-acknowledgement/valid/unsupported-store-not-started.json` | `src/admin/deployment_mutations.rs` `read_error`, the `501` of a failed snapshot read or pre-transaction check on a store without the needed transactions, with its exact body. Releases before `v1.2.0` answered `durable: not_committed` here. |
+
 ## Invalid fixtures
 
 | Fixture | Why it must fail |
@@ -146,6 +156,7 @@ traffic. Both fixtures represent `all`-mode references with no gateway token.
 | `vocabulary-plugin-catalog/invalid/edge-0.9.21-unknown-failure-policy.json` | From `valid/edge-0.9.21-metadata.json`: change only `/plugins/0/failure_policy` from `keep_last_known_good` to `fail_open`; `enum` rejects the unknown policy. |
 | `diagnostic-ref/invalid/query-trigger-admission-as-detail-phase.json` | From `valid/query-trigger-admission.json`: change only `/detail/rejection_phase` from null to `query_trigger_admission`; the raw label has no token mapping, so the closed `enum` rejects it with top-level `oneOf`. |
 | `diagnostic-ref/invalid/gateway-closed-h3-upload-as-detail-phase.json` | From `valid/gateway-closed-h3-upload.json`: change only `/detail/rejection_phase` from null to `gateway_closed_h3_upload`; the raw label has no token mapping, so the closed `enum` rejects it with top-level `oneOf`. |
+| `diagnostic-ref/invalid/no-upstream-target-as-detail-phase.json` | From `valid/no-upstream-target.json`: change only `/detail/rejection_phase` from null to `no_upstream_target`; the raw label has no token mapping, so the closed `enum` rejects it with top-level `oneOf`. |
 | `vocabulary-gateway-headers/invalid/mesh-identity-availability-without-v.json` | From `valid/mesh-identity-assertions.json`: change only `/headers/0/availability` from `v0.9.19` to `0.9.19`; `pattern` requires an Edge tag. |
 | `vocabulary-plugin-catalog/invalid/edge-0.9.19-unknown-failure-policy.json` | From `valid/edge-0.9.19-metadata.json`: change only `/plugins/0/failure_policy` from `keep_last_known_good` to `fail_open`; `enum` rejects the unknown policy. |
 | `diagnostic-ref/invalid/proxy-hop-limit-as-detail-phase.json`, `proxy-hops-invalid-as-detail-phase.json`, `client-disconnect-upload-as-detail-phase.json` | From each same-named valid response, change only detail.rejection_phase from null to its raw label. The closed token-mapped enum rejects it at /detail/rejection_phase; the top-level failure is oneOf. |

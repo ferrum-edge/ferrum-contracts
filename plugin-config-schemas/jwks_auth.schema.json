@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/jwks_auth.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/jwks_auth.schema.json",
   "title": "jwks_auth plugin config",
-  "description": "The `config` object of an enabled `jwks_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component JwksAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `jwks_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component JwksAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "jwks_auth",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/JwksAuthConfig"
     },
     "config_required_when_enabled": true
@@ -180,6 +180,51 @@
                 "type": "boolean",
                 "default": true,
                 "description": "Whether to forward the token-bearing header or query parameter upstream"
+              },
+              "allow_id_tokens": {
+                "type": "boolean",
+                "default": false,
+                "description": "Admit tokens that identify themselves as OpenID Connect ID tokens. By default this provider refuses a verified token that carries an ID-token marker: a payload typ claim of ID (any case), a token_use claim of id (any case), an at_hash or c_hash claim, or a JOSE header typ of id_token+jwt (any case, optional application/ prefix). An ID token is addressed to the client that requested it, not to an API. The request gets the generic 401 unless another provider accepts the token, and the provider logs one warning the first time it refuses one. For an IdP whose ID tokens carry none of these markers, use required_token_types or required_claims to require the IdP's access-token shape. Set true only to keep admitting ID tokens as API credentials. Providers that share one exact issuer must agree on this value."
+              },
+              "required_token_types": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "description": "Accepted JOSE header typ values, for example [\"at+jwt\"] (RFC 9068 access tokens). Compared case-insensitively, with the optional application/ prefix ignored (RFC 7515 section 4.1.9). A verified token whose header typ is absent or not listed is refused with the generic 401. Applies after signature, issuer, audience and expiry checks, and in addition to the allow_id_tokens refusal. Omit it to accept any header typ. Providers that share one exact issuer must declare the same set."
+              },
+              "required_claims": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 16,
+                "propertyNames": {
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  ]
+                },
+                "description": "Top-level claims a verified token must carry, each mapped to one accepted string value or a list of accepted string values, for example {\"token_use\": \"access\"}. A string claim must equal an accepted value; an array claim must contain one. Comparison is exact. A claim name is a literal top-level key (a dot is part of the name). A token missing any named claim, or carrying it in another shape, is refused with the generic 401. Applies after signature, issuer, audience and expiry checks. Omit it to require no claim. Providers that share one exact issuer must declare the same map."
               },
               "require_exp": {
                 "type": "boolean",

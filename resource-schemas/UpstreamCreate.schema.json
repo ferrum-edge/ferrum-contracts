@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.1.1/UpstreamCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.2.0/UpstreamCreate.schema.json",
   "title": "UpstreamCreate request body",
-  "description": "Edge's UpstreamCreate request schema (openapi.yaml components.schemas.UpstreamCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's UpstreamCreate request schema (openapi.yaml components.schemas.UpstreamCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "UpstreamCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/UpstreamCreate"
     }
   },
@@ -421,6 +421,16 @@
           "maximum": 100,
           "description": "Maximum percentage of targets that may be passively ejected at the\nsame time. When passive ejections exceed this cap, the earliest\npassive ejections are re-admitted first. Null means no cap.\n"
         },
+        "min_health_percent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Minimum percentage of targets (0-100) that must remain healthy for\npassive outlier detection to stay active (Istio\n`outlierDetection.minHealthPercent`). When applying passive\nejections would leave the pool's healthy percentage strictly below\nthis floor, passive outlier ejections are disabled for that\nselection and all passive-only ejections are re-admitted. Null or 0\ndisables the floor.\n"
+        },
         "consecutive_error_mode": {
           "type": "boolean",
           "default": false,
@@ -429,7 +439,32 @@
         "consecutive_5xx_ejection_disabled": {
           "type": "boolean",
           "default": false,
-          "description": "When true, the Istio consecutive-5xx detector is disabled\n(`consecutive5xxErrors: 0`). Matching `unhealthy_status_codes` and\nlocally originated connection failures are ignored — Envoy's\ndefault `splitExternalLocalOriginErrors=false` puts those\nconnection failures in the same 5xx bucket, and Ferrum has no\nsplit local-origin bucket. Set automatically for translated\nIstio DestinationRules that explicitly disable the 5xx detector.\nDirect native configuration may opt into the same sentinel.\n"
+          "description": "When true, the Istio consecutive-5xx detector is disabled\n(`consecutive5xxErrors: 0`). Matching `unhealthy_status_codes` (and\nlocally originated connection failures when\n`split_external_local_origin_errors` is false) do not increment the\n5xx bucket. Gateway-error and split local-origin detectors, if\nconfigured, remain independent. Set automatically for translated\nIstio DestinationRules that explicitly disable the 5xx detector.\nDirect native configuration may opt into the same sentinel.\n"
+        },
+        "consecutive_gateway_errors": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 16777215,
+          "description": "Number of consecutive gateway errors (`502`, `503`, `504`, plus\nlocally originated connection errors when\n`split_external_local_origin_errors` is false) before ejecting a\ntarget (Istio `outlierDetection.consecutiveGatewayErrors`). Null or\n0 disables the gateway-error bucket.\n"
+        },
+        "consecutive_local_origin_failures": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 16777215,
+          "description": "Number of consecutive locally originated connection errors before\nejecting a target when `split_external_local_origin_errors` is true\n(Istio `outlierDetection.consecutiveLocalOriginFailures`). Null or 0\ndisables the local-origin bucket; ignored when\n`split_external_local_origin_errors` is false.\n"
+        },
+        "split_external_local_origin_errors": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, locally originated connection errors are tracked in the\ndedicated `consecutive_local_origin_failures` bucket and excluded\nfrom the external 5xx and gateway buckets (Istio\n`outlierDetection.splitExternalLocalOriginErrors`).\n"
         }
       }
     },
@@ -612,7 +647,7 @@
             "null"
           ],
           "additionalProperties": false,
-          "description": "Ferrum mesh service configuration. Required when provider is `mesh`.",
+          "description": "Ferrum mesh service configuration. Required when provider is `mesh`. For HTTP-family proxies: a TCP, UDP or DTLS proxy cannot provide the mesh transport that every target from this provider requires, so it refuses a connection or session that selects one.",
           "required": [
             "service_name"
           ],
@@ -1445,7 +1480,7 @@
           "minimum": 1,
           "maximum": 65535,
           "default": 1,
-          "description": "Relative weight for weighted round-robin"
+          "description": "Relative weight. Sets the target's share of picks for weighted_round_robin and its share of new keys (hash-ring points) for consistent_hashing."
         },
         "tags": {
           "type": "object",
@@ -1468,7 +1503,7 @@
             "string",
             "null"
           ],
-          "description": "Optional path prefix that overrides the proxy's backend_path when this target is selected by the load balancer. If omitted or null, the proxy's backend_path is used."
+          "description": "Optional path prefix that overrides the proxy's backend_path when this target is selected by the load balancer. If omitted or null, the proxy's backend_path is used. Like backend_path it is a path only: a value containing ?, # or whitespace is refused on write. A row already stored in a database or received from a CP still loads, with a load-time warning naming the upstream."
         }
       }
     }

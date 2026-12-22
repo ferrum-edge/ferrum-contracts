@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.1.1/PluginConfigCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.2.0/PluginConfigCreate.schema.json",
   "title": "PluginConfigCreate request body",
-  "description": "Edge's PluginConfigCreate request schema (openapi.yaml components.schemas.PluginConfigCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's PluginConfigCreate request schema (openapi.yaml components.schemas.PluginConfigCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "PluginConfigCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/PluginConfigCreate"
     }
   },
@@ -1482,7 +1482,7 @@
     "AiPromptShieldConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_prompt_shield — HTTP-only PII detection and redaction in bare JSON AI prompts. Native gRPC is unsupported (not registered for the Grpc protocol view). Framed gRPC-Web bodies (recognized by the proxy's delimiter-aware gRPC-Web classifier, so application/grpc-webhook+json is ordinary JSON) remain outside the JSON inspection scope and are skipped without decoding. In content/all mode every other POST, PUT, and PATCH is in scope whatever its Content-Type: a JSON media type is declared JSON, and a non-UTF-8 body, a body the strict JSON parser refuses, an oversized body, or a non-UTF-8 charset declaration is refused by reject/redact (400 ai_shield_rejected=non_utf8_body / malformed_json / unsupported_charset, 413 above max_scan_bytes) and recorded by warn; any other or missing Content-Type is sniffed and held to the same rules whenever the body may be a JSON document (strict JSON, a BOM, UTF-16/UTF-32, a leading comment, or a JSON root scalar), while text and binary uploads are left alone. Enforcing actions claim encoded sniffed bodies so the representation gate decodes them first. Inspection is scoped to POST/PUT/PATCH (mcp_arguments: POST) on every hook, including the request-body transform, so a co-located body plugin that forces buffering cannot extend redaction to another method. Every in-scope request — scope decided again from the final headers, so a header rewrite cannot carry a request past it — is re-decided in on_final_request_body over the exact backend-visible body after all request-body transforms; reject and warn re-decide there and redact fails closed, because that hook cannot rewrite wire bytes.",
+      "description": "Plugin: ai_prompt_shield — HTTP-only PII detection and redaction in bare JSON AI prompts. Native gRPC is unsupported (not registered for the Grpc protocol view). A native gRPC label (which a grpc_web translation stamps) is outside the inspection scope. Without a grpc_web translation, a body under a gRPC-Web label (recognized by the proxy's delimiter-aware gRPC-Web classifier, so application/grpc-webhook+json is ordinary JSON) is buffered and sniffed like any other non-JSON label: complete gRPC-Web frames are left alone, while a body under the label that can be read as a JSON document, or any body under a label that declares a non-UTF-8 charset, is judged like any JSON body, exactly as under text/plain. In content/all mode every other POST, PUT, and PATCH is in scope whatever its Content-Type: a JSON media type is declared JSON, and a non-UTF-8 body, a body the strict JSON parser refuses, an oversized body, or a non-UTF-8 charset declaration is refused by reject/redact (400 ai_shield_rejected=non_utf8_body / malformed_json / unsupported_charset, 413 above max_scan_bytes) and recorded by warn; any other or missing Content-Type is sniffed and held to the same rules whenever the body may be a JSON document (strict JSON, a BOM, UTF-16/UTF-32, a leading comment, or a JSON root scalar), while text and binary uploads are left alone. Enforcing actions claim encoded sniffed bodies so the representation gate decodes them first. Inspection is scoped to POST/PUT/PATCH (mcp_arguments: POST) on every hook, including the request-body transform, so a co-located body plugin that forces buffering cannot extend redaction to another method. Every in-scope request — scope decided again from the final headers, so a header rewrite cannot carry a request past it — is re-decided in on_final_request_body over the exact backend-visible body after all request-body transforms; reject and warn re-decide there and redact fails closed, because that hook cannot rewrite wire bytes.",
       "anyOf": [
         {
           "not": {
@@ -1579,7 +1579,7 @@
             "mcp_arguments"
           ],
           "default": "content",
-          "description": "Which parts of the request to scan. 'mcp_arguments' scans only params.arguments of MCP JSON-RPC tools/call requests (a singleton or every tools/call member of a batch), accepts the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type), and refuses a body with duplicate member names under reject/redact (400, ai_shield_rejected=ambiguous_json). 'content' scans LLM prompt fields only: chat messages[].content plus top-level prompt, input, instructions, system, inputText, message, preamble, and inputs (completions/responses/embeddings/Anthropic-system/Bedrock-Titan/Cohere-v1/HuggingFace-TGI shapes), Google Gemini contents[].parts[].text and systemInstruction/system_instruction parts, Cohere chat_history[].message, Google Vertex legacy predict instances[].prompt, Bedrock Converse messages[].content[].toolResult content and guardContent text, Anthropic tool_result block content, tool-call arguments replayed in the history (OpenAI messages[].tool_calls[].function.arguments and function_call.arguments, Responses input[] function_call arguments, Anthropic tool_use/server_tool_use/mcp_tool_use input, Bedrock Converse toolUse.input, Gemini parts[].functionCall.args), and Azure On Your Data role_information — including content blocks that carry no type discriminator (Bedrock Converse) and matches split across adjacent text parts. Detection and redaction cover the same field set. 'all' scans the entire request body recursively while exempting only top-level structural scalar values such as model/id/role and numeric tuning parameters; nested occurrences remain scannable. Use 'all' for request shapes that carry prompt text in non-standard fields."
+          "description": "Which parts of the request to scan. 'mcp_arguments' scans only params.arguments of MCP JSON-RPC tools/call requests (a singleton or every tools/call member of a batch), reads the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type), holds a body under any other label except native gRPC to the same rules when it may be a JSON document that could carry a tools/call, and refuses a body with duplicate member names under reject/redact (400, ai_shield_rejected=ambiguous_json). 'content' scans LLM prompt fields only: chat messages[].content plus top-level prompt, input, instructions, system, inputText, message, preamble, and inputs (completions/responses/embeddings/Anthropic-system/Bedrock-Titan/Cohere-v1/HuggingFace-TGI shapes), Google Gemini contents[].parts[].text and systemInstruction/system_instruction parts, Cohere chat_history[].message, Google Vertex legacy predict instances[].prompt, Bedrock Converse messages[].content[].toolResult content and guardContent text, Anthropic tool_result block content, tool-call arguments replayed in the history (OpenAI messages[].tool_calls[].function.arguments and function_call.arguments, Responses input[] function_call arguments, Anthropic tool_use/server_tool_use/mcp_tool_use input, Bedrock Converse toolUse.input, Gemini parts[].functionCall.args), and Azure On Your Data role_information — including content blocks that carry no type discriminator (Bedrock Converse) and matches split across adjacent text parts. Detection and redaction cover the same field set. 'all' scans the entire request body recursively while exempting only top-level structural scalar values such as model/id/role and numeric tuning parameters; nested occurrences remain scannable. Use 'all' for request shapes that carry prompt text in non-standard fields."
         },
         "exclude_roles": {
           "type": "array",
@@ -1606,7 +1606,7 @@
     "AiRateLimiterConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_rate_limiter — HTTP-only token-aware rate limiting for LLM APIs. Native gRPC is unsupported (not registered for the Grpc protocol view): protobuf message frames have no supported usage schema, so an attachment there would never charge the budget. Framed gRPC-Web bodies are likewise never classified as JSON AI traffic and are never charged as zero usage. Pre-dispatch prompt estimates walk the request JSON once, counting billable string values, visited object member names (including tool/function schema property names), and JSON scalar literals at serialized width so a present recognized field cannot suppress unknown billed text; exclusions are path/context aware (unsigned numeric output caps only at the exact paths also read for completion-budget reservation — negative/fractional values count fail-closed; multimodal URL/base64/file leaves only inside matching provider content-part family and part type — member names and unrelated textual siblings still count; wrong-family/malformed parts and ordinary strings including data: URLs in instructions/schemas always count). The estimate weights each character by its UTF-8 width (ASCII at chars/4 as before; two-byte scalars such as Cyrillic or Greek at two per token; CJK, kana, Hangul, Indic, and emoji at one token each) and adds media_token_estimate per recognized image/audio/file part; it is a reservation heuristic, not provider tokenizer parity. Only identified AI calls (or POST bodies it cannot inspect) consult the budget: GETs, framed gRPC-Web, and parsed non-LLM JSON are never refused or counted. Every uncompressed POST is classified from its bytes whatever its Content-Type label, and a body a request transform turns into an AI call is re-classified and admitted at the final request-body stage. Budget refusals (429) carry Retry-After. A request whose own reservation estimate exceeds the effective token ceiling can never be admitted and is refused with a non-retryable 400 without Retry-After. Supports centralized Redis-backed mode for cross-instance token budget coordination. Counter storage supports only local memory and Redis; database-backed counters are intentionally unsupported. When Redis is unavailable at terminal reconciliation, actual usage is charged locally within the existing identity cap and the reservation lifecycle is finalized, including zero-token reservations and committed streams. Successful fallback sets instance-scoped ai_ratelimit_locally_accounted=true. Local usage is not replayed to Redis. Process counters ferrum_ai_rate_limit_local_accounting_tokens_total and ferrum_ai_rate_limit_unaccounted_tokens_total expose fallback charges and capacity-limited accounting gaps. Admission remains fail closed; buffered/federated successful responses still receive 503 and committed streams retain their response.",
+      "description": "Plugin: ai_rate_limiter — HTTP-only token-aware rate limiting for LLM APIs. Native gRPC is unsupported (not registered for the Grpc protocol view): protobuf message frames have no supported usage schema, so an attachment there would never charge the budget. Framed gRPC-Web bodies are likewise never classified as JSON AI traffic and are never charged as zero usage. Pre-dispatch prompt estimates walk the request JSON once, counting billable string values, visited object member names (including tool/function schema property names), and JSON scalar literals at serialized width so a present recognized field cannot suppress unknown billed text; exclusions are path/context aware (unsigned numeric output caps only at the exact paths also read for completion-budget reservation — negative/fractional values count fail-closed; multimodal URL/base64/file leaves only inside matching provider content-part family and part type — member names and unrelated textual siblings still count; wrong-family/malformed parts and ordinary strings including data: URLs in instructions/schemas always count). The estimate weights each character by its UTF-8 width (ASCII at chars/4 as before; two-byte scalars such as Cyrillic or Greek at two per token; CJK, kana, Hangul, Indic, and emoji at one token each) and adds media_token_estimate per recognized image/audio/file part; it is a reservation heuristic, not provider tokenizer parity. Only identified AI calls (or POST bodies it cannot inspect) consult the budget: GETs, framed gRPC-Web, and parsed non-LLM JSON are never refused or counted. Every POST is classified from its bytes whatever its Content-Type label: an encoded body under a label that does not declare JSON is decoded by the shared representation gate and classified at the final request-body stage (a coding the gate cannot decode is refused with 400), and a body that may be a JSON document but cannot be read as UTF-8 JSON, or that declares a charset other than UTF-8, is an uninspectable AI candidate. A body a request transform turns into an AI call is re-classified and admitted at the final request-body stage. Budget refusals (429) carry Retry-After. A request whose own reservation estimate exceeds the effective token ceiling can never be admitted and is refused with a non-retryable 400 without Retry-After. Supports centralized Redis-backed mode for cross-instance token budget coordination. Counter storage supports only local memory and Redis; database-backed counters are intentionally unsupported. When Redis is unavailable at terminal reconciliation, actual usage is charged locally within the existing identity cap and the reservation lifecycle is finalized, including zero-token reservations and committed streams. Successful fallback sets instance-scoped ai_ratelimit_locally_accounted=true. Local usage is not replayed to Redis. Process counters ferrum_ai_rate_limit_local_accounting_tokens_total and ferrum_ai_rate_limit_unaccounted_tokens_total expose fallback charges and capacity-limited accounting gaps. Admission remains fail closed; buffered/federated successful responses still receive 503 and committed streams retain their response.",
       "required": [
         "token_limit"
       ],
@@ -1691,9 +1691,9 @@
         },
         "provider": {
           "type": "string",
-          "pattern": "^[\t-\r    -     　]*(?:[Aa][Uu][Tt][Oo]|[Oo][Pp][Ee][Nn][Aa][Ii]|[Aa][Nn][Tt][Hh][Rr][Oo][Pp][Ii][Cc]|[Gg][Oo][Oo][Gg][Ll][Ee]|[Cc][Oo][Hh][Ee][Rr][Ee]|[Mm][Ii][Ss][Tt][Rr][Aa][Ll]|[Bb][Ee][Dd][Rr][Oo][Cc][Kk]|[Tt][Gg][Ii])[\t-\r    -     　]*$",
+          "pattern": "^[\t-\r    -     　]*(?:[Aa][Uu][Tt][Oo]|[Oo][Pp][Ee][Nn][Aa][Ii]|[Aa][Nn][Tt][Hh][Rr][Oo][Pp][Ii][Cc]|[Gg][Oo][Oo][Gg][Ll][Ee]|[Cc][Oo][Hh][Ee][Rr][Ee]|[Mm][Ii][Ss][Tt][Rr][Aa][Ll]|[Bb][Ee][Dd][Rr][Oo][Cc][Kk]|[Tt][Gg][Ii]|[Oo][Ll][Ll][Aa][Mm][Aa])[\t-\r    -     　]*$",
           "default": "auto",
-          "description": "LLM provider format for token extraction. Accepted values: auto, openai, anthropic, google, cohere, mistral, bedrock, tgi. The constructor trims surrounding Unicode whitespace and lower-cases the value, so `\" OpenAI \"` is accepted and normalizes to `openai`; the pattern above admits exactly those spellings and no others. Gemini/Vertex payloads use `google`; Hugging Face TGI native `/generate` and `/generate_stream` shapes use `tgi`, whose authoritative counter is `details.generated_tokens` (TGI's OpenAI-compatible surface stays `openai`)."
+          "description": "LLM provider format for token extraction. Accepted values: auto, openai, anthropic, google, cohere, mistral, bedrock, tgi, ollama. The constructor trims surrounding Unicode whitespace and lower-cases the value, so `\" OpenAI \"` is accepted and normalizes to `openai`; the pattern above admits exactly those spellings and no others. Gemini/Vertex payloads use `google`; Hugging Face TGI native `/generate` and `/generate_stream` shapes use `tgi`, whose authoritative counter is `details.generated_tokens` (TGI's OpenAI-compatible surface stays `openai`). Ollama native `/api/*` shapes use `ollama`, whose counters are `prompt_eval_count` and `eval_count`."
         },
         "on_unmetered_response": {
           "type": "string",
@@ -1703,7 +1703,7 @@
             "warn"
           ],
           "default": "charge_estimate",
-          "description": "Action for successful responses without usage metadata. charge_estimate keeps the pre-request reservation, reject returns a 502 and keeps the reservation (the 502 carries the x-ai-ratelimit-* headers when expose_headers is on), warn logs and releases the reservation. On a STREAMED response the headers are already committed, so reject cannot substitute a 502; it degrades to its fail-closed accounting half (the reservation stays charged) and logs the violation."
+          "description": "Action for successful responses without usage metadata. charge_estimate keeps the pre-request reservation, reject returns a 502 and keeps the reservation (the 502 carries the x-ai-ratelimit-* headers when expose_headers is on), warn logs and releases the reservation. Except under warn, a response that delivered more output than its usage reports and reservation cover is charged an estimate of that output, and a model stream charge_estimate cannot read is refused with a 502 before its headers are sent when the request reserved nothing. On a STREAMED response the headers are already committed, so reject cannot substitute a 502; it degrades to its fail-closed accounting half (the reservation stays charged) and logs the violation."
         },
         "consumer_limits": {
           "type": "object",
@@ -1810,7 +1810,7 @@
     "AiRequestGuardConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_request_guard — Validates and constrains AI/LLM API requests. All five numeric limits (`max_tokens_limit`, `default_max_tokens`, `max_choices`, `max_messages`, `max_prompt_characters`) are unsigned 64-bit integers: negative, fractional, and above-`uint64` values are rejected at plugin construction, and `0` is a valid, maximally strict setting rather than \"unset\" (omit the field to leave the policy unconfigured). Two relationships between sibling values are also enforced at construction and are **not** expressible in JSON Schema 2020-12, so a schema-valid configuration can still be refused by `ferrum-edge validate` and at startup; operator tooling must apply them as supplemental validation: `default_max_tokens` must be `<=` `max_tokens_limit` when both are set, and `temperature_range[0]` must be `<=` `temperature_range[1]`.",
+      "description": "Plugin: ai_request_guard — Validates and constrains AI/LLM API requests. It does not read WebSocket messages, so a route that carries it refuses a WebSocket upgrade with 403. All five numeric limits (`max_tokens_limit`, `default_max_tokens`, `max_choices`, `max_messages`, `max_prompt_characters`) are unsigned 64-bit integers: negative, fractional, and above-`uint64` values are rejected at plugin construction, and `0` is a valid, maximally strict setting rather than \"unset\" (omit the field to leave the policy unconfigured). Two relationships between sibling values are also enforced at construction and are **not** expressible in JSON Schema 2020-12, so a schema-valid configuration can still be refused by `ferrum-edge validate` and at startup; operator tooling must apply them as supplemental validation: `default_max_tokens` must be `<=` `max_tokens_limit` when both are set, and `temperature_range[0]` must be `<=` `temperature_range[1]`.",
       "anyOf": [
         {
           "required": [
@@ -2025,14 +2025,14 @@
         "fail_on_uninspectable_body": {
           "type": "boolean",
           "default": true,
-          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, or a document over the duplicate-scan budgets), or still compressed after request transforms (no compression/decompress_request decoded it). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
+          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, or a document over the duplicate-scan budgets), declared in a charset other than UTF-8, or still compressed after request transforms (no compression/decompress_request decoded it). A compressed body under a label that does not declare JSON is decoded by the shared request representation gate and evaluated as plaintext, and refused with 400 when the gate cannot decode it. In scope are declared-JSON bodies, bodies under a missing or non-JSON Content-Type that may be a JSON document to some decoder (strict JSON, a BOM, UTF-16/UTF-32, NUL bytes or Unicode whitespace ahead of a JSON-shaped character, a leading comment, a root array or scalar; the same sniff ai_prompt_shield and ai_semantic_firewall use), and native gRPC requests (for application/grpc+json the request is buffered, every message must be an uncompressed gRPC DATA frame and is evaluated as a JSON request, with malformed_grpc_frames / compressed_grpc_message otherwise; for other native gRPC labels a bounded prefix decides whether the body is gRPC-framed — non-framed bodies are buffered and inspected as JSON or refused as malformed_grpc_frames, while valid gRPC streams pass through with incremental frame validation and fail closed only on strict JSON documents in the bounded first frame or malformed/truncated frames). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
         }
       }
     },
     "AiResponseGuardConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_response_guard — validation and filtering for AI/LLM API responses. Enforcing actions fail closed when a governed buffered response is oversized or uninspectable. Native gRPC protobuf responses are inspected only for methods enrolled in the descriptor-based grpc block; unenrolled methods are never decoded and never buffered. With grpc, JSON-only rules must be inactive: require_json must be omitted or false, and required_fields must be omitted or empty.",
+      "description": "Plugin: ai_response_guard — validation and filtering for AI/LLM API responses. Enforcing actions fail closed when a governed buffered response is oversized or uninspectable. Native gRPC protobuf responses are inspected only for methods enrolled in the descriptor-based grpc block; unenrolled methods are never decoded and never buffered, and a successful answer to one that is not a gRPC response is uninspectable. An instance that can refuse a response also refuses native gRPC requests on its routes when it has no grpc block, and WebSocket upgrades always. With grpc, JSON-only rules must be inactive: require_json must be omitted or false, and required_fields must be omitted or empty.",
       "allOf": [
         {
           "if": {
@@ -3281,7 +3281,7 @@
         "fail_on_uninspectable_body": {
           "type": "boolean",
           "default": true,
-          "description": "When true, missing, empty, malformed, encoded, oversized (above the 10 MiB inspection ceiling), governed LLM JSON with no extractable content, or a body yielding more than 1024 segments is handled through on_error (rejecting by default in enforce mode). In enforce mode with on_error=reject this also caps buffered governed request bodies at 10 MiB, refused at collection. Set false only as an explicit compatibility opt-out on a generic shared JSON proxy that intentionally forwards such bodies uninspected."
+          "description": "When true, missing, empty, malformed, non-UTF-8, declared in a charset other than UTF-8, encoded, oversized (above the 10 MiB inspection ceiling), governed LLM JSON with no extractable content, or a body yielding more than 1024 segments is handled through on_error (rejecting by default in enforce mode). A body under a missing or non-JSON Content-Type that may be a JSON document to some decoder (strict JSON, a BOM, UTF-16/UTF-32, NUL bytes or Unicode whitespace ahead of a JSON-shaped character, a leading comment, a root array or scalar) is held to the same rules, so one the strict parser refuses is uninspectable rather than forwarded. In enforce mode with on_error=reject an encoded body under such a label is decoded by the shared request representation gate and inspected as plaintext (refused with 400 when the gate cannot decode it), and this setting also caps buffered governed request bodies at 10 MiB, refused at collection. Set false only as an explicit compatibility opt-out on a generic shared JSON proxy that intentionally forwards such bodies uninspected."
         },
         "streaming_response": {
           "type": "string",
@@ -4227,7 +4227,7 @@
     "AiTokenMetricsConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_token_metrics — Extracts token usage from HTTP JSON LLM response bodies and from streamed SSE / AWS event-stream responses. Native gRPC protobuf messages are unsupported and the plugin is not registered for the Grpc protocol view. Unknown keys are rejected. Streamed responses are metered incrementally without buffering; buffer_streaming_responses instead collects SSE before inspection and disables live delivery. A collected body above 4 MiB (before decoding) is not inspected. Cohere counts come from usage.tokens, delta.usage.tokens, or meta.tokens, not billed_units; configured cost rates estimate cost from those token counts, not provider billing units.",
+      "description": "Plugin: ai_token_metrics — Extracts token usage from HTTP JSON LLM response bodies and from streamed SSE, AWS event-stream, and newline-delimited JSON responses. Native gRPC protobuf messages are unsupported and the plugin is not registered for the Grpc protocol view. Unknown keys are rejected. Streamed responses are metered incrementally without buffering; buffer_streaming_responses instead collects SSE before inspection and disables live delivery. A collected body above 4 MiB (before decoding) is not inspected. Cohere counts come from usage.tokens, delta.usage.tokens, or meta.tokens, not billed_units; configured cost rates estimate cost from those token counts, not provider billing units.",
       "properties": {
         "provider": {
           "type": "string",
@@ -4240,9 +4240,10 @@
             "cohere",
             "mistral",
             "bedrock",
-            "tgi"
+            "tgi",
+            "ollama"
           ],
-          "description": "Exact lowercase LLM provider format; surrounding whitespace and alternate casing are rejected. `tgi` selects Hugging Face TGI native `/generate` shapes (`details.generated_tokens`)."
+          "description": "Exact lowercase LLM provider format; surrounding whitespace and alternate casing are rejected. `tgi` selects Hugging Face TGI native `/generate` shapes (`details.generated_tokens`). `ollama` selects Ollama native `/api/*` shapes (`prompt_eval_count`, `eval_count`)."
         },
         "include_model": {
           "type": "boolean",
@@ -4369,7 +4370,7 @@
     },
     "AiToolGovernorConfig": {
       "type": "object",
-      "description": "Plugin: ai_tool_governor — Deterministic allow/deny/approval policy for AI tool/function calls. Inspects request tool definitions across every provider shape (OpenAI tools[].function.name / functions[].name, Anthropic tools[].name, Google tools[].functionDeclarations[].name, Bedrock toolConfig.tools[].toolSpec.name), buffered response tool calls (OpenAI choices[].message.tool_calls[] and legacy function_call, OpenAI Responses output[] function_call items, Anthropic content[] tool_use blocks, Google candidates[].content.parts[].functionCall, Cohere v2 message.tool_calls[], Bedrock Converse output.message.content[].toolUse), streaming SSE tool-call deltas in the OpenAI Chat Completions, OpenAI Responses (response.output_item.added / response.function_call_arguments.delta, with every .done / response.completed restatement required to match the accumulated call exactly), Anthropic (content_block_start / input_json_delta), Cohere v2 (tool-call-start / tool-call-delta), and Google shapes (held until complete and cleared by policy/approval, then released — or the stream is cut with an SSE error event, never leaking the held call), and optionally MCP tools/call and A2A JSON-RPC methods. A payload carrying a tool-call marker this plugin cannot read is ungovernable and fails closed in enforce mode by default (see unknown_shape_action). Complements ai_semantic_firewall (which catches intent): every decision here is a deterministic function of names, arguments, JSON Schema, regexes, identity, and an optional approval webhook. In enforce mode, governed bodies the plugin cannot inspect fail closed: Content-Encoding'd, oversized (>4 MiB), non-UTF-8, or unparseable JSON request bodies are rejected when request inspection is enabled, oversized JSON responses are rejected, a JSON response that is well-formed but beyond the inspection parser's nesting/numeric limits is rejected (malformed JSON is still forwarded), an SSE event that is not valid UTF-8 or carries such JSON cuts the stream, and streaming holds past the 4 MiB cap cut the stream. Configuration is strict: unknown root, inspect, tool-policy, blocked-pattern, approval, response, and observability properties are rejected (with path-qualified diagnostics). The free-form `tools` name map and arbitrary per-tool `json_schema` document remain open. Does not execute tools or replace mcp_gateway/A2A routing. HTTP-family only.",
+      "description": "Plugin: ai_tool_governor — Deterministic allow/deny/approval policy for AI tool/function calls. Inspects request tool definitions across every provider shape (OpenAI tools[].function.name / functions[].name, Anthropic tools[].name, Google tools[].functionDeclarations[].name, Bedrock toolConfig.tools[].toolSpec.name), buffered response tool calls (OpenAI choices[].message.tool_calls[] and legacy function_call, OpenAI Responses output[] function_call items, Anthropic content[] tool_use blocks, Google candidates[].content.parts[].functionCall, Cohere v2 message.tool_calls[], Bedrock Converse output.message.content[].toolUse), streaming SSE tool-call deltas in the OpenAI Chat Completions, OpenAI Responses (response.output_item.added / response.function_call_arguments.delta, with every .done / response.completed restatement required to match the accumulated call exactly), Anthropic (content_block_start / input_json_delta), Cohere v2 (tool-call-start / tool-call-delta), and Google shapes (held until complete and cleared by policy/approval, then released — or the stream is cut with an SSE error event, never leaking the held call), and optionally MCP tools/call and A2A JSON-RPC methods. A payload carrying a tool-call marker this plugin cannot read is ungovernable and fails closed in enforce mode by default (see unknown_shape_action). Complements ai_semantic_firewall (which catches intent): every decision here is a deterministic function of names, arguments, JSON Schema, regexes, identity, and an optional approval webhook. In enforce mode, governed bodies the plugin cannot inspect fail closed: Content-Encoding'd, oversized (>4 MiB), non-UTF-8, or unparseable JSON request bodies, and ones whose Content-Type declares a charset other than UTF-8, are rejected when request inspection is enabled; the request Content-Type does not narrow the scope, so a POST body under any other label (native gRPC excepted) is governed like declared JSON when it may be a JSON document, and an encoded one is decoded by the shared representation gate first; oversized JSON responses are rejected, a JSON response that is well-formed but beyond the inspection parser's nesting/numeric limits is rejected (malformed JSON is still forwarded), an SSE event that is not valid UTF-8 or carries such JSON cuts the stream, and streaming holds past the 4 MiB cap cut the stream. Configuration is strict: unknown root, inspect, tool-policy, blocked-pattern, approval, response, and observability properties are rejected (with path-qualified diagnostics). The free-form `tools` name map and arbitrary per-tool `json_schema` document remain open. Does not execute tools or replace mcp_gateway/A2A routing. HTTP-family only.",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -5273,7 +5274,7 @@
                 "null"
               ],
               "default": true,
-              "description": "Treat MCP JSON-RPC tools/call requests (a singleton, or a batch with a tools/call member) as audit candidates for JSON-ish content types. Content-Type-less POSTs are buffered and captured when they carry a tools/call (a byte pre-scan skips parsing and staging for anything else); set capture.mcp_endpoint_path to limit this to one exact path; add an mcp section to records with the public tool name, keyed arguments_hash, optional excerpt, outcome, and bounded gateway metadata. At most 32 calls per record; later ones are counted in calls_omitted."
+              "description": "Treat MCP JSON-RPC tools/call requests (a singleton, or a batch with a tools/call member) as audit candidates for JSON-ish content types. Content-Type-less POSTs are buffered and captured when they carry a tools/call (a byte pre-scan skips parsing and staging for anything else); set capture.mcp_endpoint_path to limit this to one exact path; add an mcp section to records with the public tool name, keyed arguments_hash, optional excerpt, outcome (result is result, error, no_response, or undecodable), and bounded gateway metadata. At most 32 calls per record; later ones are counted in calls_omitted."
             },
             "mcp_endpoint_path": {
               "type": [
@@ -5302,7 +5303,7 @@
                 null
               ],
               "default": "capped",
-              "description": "How much of a streamed (SSE) response the exported keyed HMAC-SHA256 response_hash covers. capped (default) stops hashing at limits.max_stream_capture_bytes, so limits.max_stream_capture_bytes bounds audit CPU as well as retained bytes and an indefinitely long high-bandwidth stream cannot keep a keyed hash running for the life of the connection; the digest is then marked response_hash_scope=partial, carries the exact response_hash_bytes it covered, and is domain-separated so it can never collide with or be presented as a full-stream digest. full is the explicit opt-in for deployments whose evidence chain genuinely re-derives the provider's complete response, and accepts unbounded per-byte keyed-hashing cost. The response_hash is a tamper-evidence/correlation token over the captured transcript, not an integrity attestation of the client's byte stream — abnormally terminated and downstream-cut streams already omit it entirely. Buffered (non-streamed) responses are complete by construction and always hash full."
+              "description": "How much of a streamed (SSE) response the exported keyed HMAC-SHA256 response_hash covers. capped (default) stops hashing at limits.max_stream_capture_bytes, so limits.max_stream_capture_bytes bounds audit CPU as well as retained bytes and an indefinitely long high-bandwidth stream cannot keep a keyed hash running for the life of the connection; the digest is then marked response_hash_scope=partial, carries the exact response_hash_bytes it covered, and is domain-separated so it can never collide with or be presented as a full-stream digest. full is the explicit opt-in for deployments whose evidence chain genuinely re-derives the provider's complete response, and accepts unbounded per-byte keyed-hashing cost. The response_hash is a tamper-evidence/correlation token over the captured transcript, not an integrity attestation of the client's byte stream — abnormally terminated and downstream-cut streams already omit it entirely. Buffered (non-streamed) responses are complete by construction and hash full. A response under a Content-Encoding (gzip, br, or zstd) is decoded first, so equal answers have equal digests; when it cannot be decoded the digest covers its coded bytes and response_hash_scope is coded, or coded_partial for a bounded stream prefix."
             }
           }
         },
@@ -5338,7 +5339,7 @@
                 "null"
               ],
               "default": true,
-              "description": "Override a losing sampling roll for a failed transaction. Fires on an HTTP status >= 400, on a streamed body that did not complete, and on the final client-visible gRPC application status: a native gRPC call normally fails under HTTP 200 with a non-zero grpc-status, and that status (from the terminal trailers, a Trailers-Only header block, or the UNKNOWN a gRPC transaction with no terminal status carries) is treated as an error at buffered commit, stream termination, and the transaction-log fallback alike. grpc-status 0 remains a success and stays subject to ordinary sampling."
+              "description": "Override a losing sampling roll for a failed transaction. Fires on an HTTP status >= 400, on a streamed body that did not complete, on a buffered answer to a recorded MCP tools/call that is a JSON-RPC error, an isError tool result, or undecodable under its Content-Encoding, and on the final client-visible gRPC application status: a native gRPC call normally fails under HTTP 200 with a non-zero grpc-status, and that status (from the terminal trailers, a Trailers-Only header block, or the UNKNOWN a gRPC transaction with no terminal status carries) is treated as an error at buffered commit, stream termination, and the transaction-log fallback alike. grpc-status 0 remains a success and stays subject to ordinary sampling."
             },
             "max_records_per_minute": {
               "type": [
@@ -5365,6 +5366,7 @@
                 "array",
                 "null"
               ],
+              "uniqueItems": true,
               "items": {
                 "type": "string",
                 "enum": [
@@ -5378,7 +5380,7 @@
                   "iban"
                 ]
               },
-              "description": "Built-in PII patterns, shared with ai_prompt_shield/ai_response_guard. Omit or null for the default set; an explicit empty array with no custom_patterns is refused in redacted_body/metadata_only, and under privacy.path_mode: redact in every mode."
+              "description": "Built-in PII patterns, shared with ai_prompt_shield/ai_response_guard. Each name at most once. Omit or null for the default set; an explicit empty array with no custom_patterns is refused in redacted_body/metadata_only, and under privacy.path_mode: redact in every mode."
             },
             "custom_patterns": {
               "type": "array",
@@ -5471,7 +5473,7 @@
               "minimum": 4096,
               "maximum": 8388608,
               "default": 1048576,
-              "description": "Independent hard processing bound for redacted-mode request classification, model/tool extraction, and body shaping. In mode=redacted_body the raw length is checked before serde_json: payloads above this bound are never JSON-parsed, model/tool scanned, redaction-scanned, or copied into an excerpt. An oversized POST application/json is conservatively audited as a possible AI request and treated as potentially streaming (so capture does not buffer a possibly unbounded SSE response); parse-derived model/tool fields are omitted and fail-closed queue/byte admission still applies. The record carries request_body_omitted_reason / response_body_omitted_reason = redaction_scan_limit with the body_truncated flag set. Hashes, envelope, status, and bounded guardrail metadata still export. Streaming redacted capture enforces this bound while chunks arrive: if it is smaller than max_stream_capture_bytes, no more than max_redaction_scan_bytes is copied and crossing the bound records response_body_omitted_reason = redaction_scan_limit rather than exporting a raw boundary fragment. The keyed digest still follows capture.stream_hash until reservation expiry revokes all audit work. mode=full_body caps on a UTF-8 boundary first and never scans past the cap, so it is unaffected."
+              "description": "Independent hard processing bound for redacted-mode request classification, model/tool extraction, and body shaping. In mode=redacted_body the raw length is checked before serde_json: payloads above this bound are never JSON-parsed, model/tool scanned, redaction-scanned, or copied into an excerpt. An oversized POST application/json is conservatively audited as a possible AI request and treated as potentially streaming (so capture does not buffer a possibly unbounded SSE response); parse-derived model/tool fields are omitted and fail-closed queue/byte admission still applies. The record carries request_body_omitted_reason / response_body_omitted_reason = redaction_scan_limit with the body_truncated flag set. Hashes, envelope, status, and bounded guardrail metadata still export. Streaming redacted capture enforces this bound while chunks arrive: if it is smaller than max_stream_capture_bytes, no more than max_redaction_scan_bytes is copied and crossing the bound records response_body_omitted_reason = redaction_scan_limit rather than exporting a raw boundary fragment. The keyed digest still follows capture.stream_hash until reservation expiry revokes all audit work. mode=full_body caps on a UTF-8 boundary first and never scans past the cap, so it is unaffected. In every mode this also bounds the text decoded from a response under a Content-Encoding. A response that decodes to more records response_body_omitted_reason = decoded_size_limit; one whose coding is unknown or whose coded bytes are malformed records undecodable_content_encoding; one the gateway-wide response-buffer budget has no room to decode records decode_capacity."
             },
             "max_entry_bytes": {
               "type": [
@@ -5797,7 +5799,7 @@
     "ApiChargebackConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: api_chargeback — Per-consumer API usage charge tracking across\nthree independent pricing dimensions: per-call pricing by billable\nstatus code, per-byte bandwidth pricing (both client->backend and\nbackend->client, applied to HTTP-family AND stream proxies), and\nper-connection pricing for stream proxies (TCP/TCP+TLS/UDP/DTLS).\nOrdinary HTTP uses the wire status. Native gRPC and translated\ngRPC-Web use the final client-visible grpc-status mapped to the\ncanonical effective HTTP status; missing/malformed/unknown terminal\nstatus, and a terminal status present on the wire but unreadable by the\ngateway, fail closed to 500. Explicitly zero-priced tiers still meter calls.\nBandwidth pricing bills WebSocket sessions from the parsed relay's\npayload byte counters, so a bandwidth-priced instance keeps its proxy's\nWebSocket sessions off the raw tunnel relay and is refused on a\n`websocket_permessage_deflate: passthrough` proxy.\nSuccessful H1/H2/H3 WebSocket handshakes share the 101 pricing tier;\nrejected handshakes retain their error status.\nAt least one of `pricing_tiers`, `bandwidth_pricing`, or\n`stream_connection_pricing` must be configured.\nUnknown top-level keys and unknown `pricing_tiers[]` keys are\nrejected so a misspelled pricing dimension cannot silently bill\nat zero.\nExactly-once accounting: after scope merging, each proxy may retain\nat most one effective `api_chargeback` instance. Multiple proxy-scoped,\nproxy-group-scoped, or mixed attachments on one proxy are rejected\nbecause the process-global `/charges` registry has no ledger/instance\ndimension. Distinct proxies may each attach one instance (including\ndifferent currencies/pricing). Shared render/cleanup/budget tunables\n(`render_cache_ttl_seconds`, `stale_entry_ttl_seconds`,\n`cache_invalidation_min_age_ms`, `cleanup_interval_seconds`,\n`max_entries`, `max_retained_bytes`) must\nagree across every enabled instance in the process.\nCardinality budget: the shared registry retains at most `max_entries`\nbilling rows (complete registry entry keys) and at most\n`max_retained_bytes` of state. Keys include consumer, proxy, status,\nprotocol family, currency, namespace, and prices, so one principal can\noccupy many slots. A new ordinary row beyond either ceiling uses its\nprepared aggregate fallback, preserving totals while losing per-identity\nattribution. Outside a prepared matrix, an aggregate that cannot reserve\nbytes drops the charge and increments `dropped_charges_total`. The\naggregate `consumer` label is the internal sentinel\n`__cardinality_overflow__~sha256:ferrum-edge/api-chargeback/overflow/v1`,\npreserving billable totals while losing only per-identity attribution.\nThe aggregate overflow rows are created and their missing bytes reserved\natomically while staging, before the cache generation can serve. There\nis one row per priced status, one shared status-0 bandwidth row when\nbandwidth is priced, or one row per stream proxy. Global instances also\nreserve unknown-proxy fallback rows in their own and all known namespaces.\nRows stay pinned while a cache generation owns them; unused preallocations\nconsume estimated bytes but do not appear as billing series. Ordinary\nadmission leaves an additional matrix of reload headroom. This cannot\nguarantee that a larger matrix or repeated repricing fits beside history.\nThat sentinel lives in the digest-form billing-identity class, so a real\nauthenticated or configured identity can never share its registry key.\nBilling identities are never prefix-truncated: an external identity\nclaim above 512 bytes is rejected at authentication, and any remaining\noversized value is represented as a prefix plus a domain-separated\nSHA-256 digest of the complete value.\nRuntime-only admission (not expressible here): every enabled instance\nmust resolve to the same shared tunables and the same projection; a\n`schema_ref` must name a definition a `transaction_log_schema` plugin\nregistered; a status code must not appear in more than one tier across\nthe whole `pricing_tiers` array; `max_retained_bytes` must hold twice\nthe configured overflow-row matrix, and a reload whose not-yet-created\noverflow rows do not fit beside the billing state the live registry\nretains is refused wholesale when a node builds that generation (not by\noffline validation). This includes a budget-lowering reload needing new\nfallback rows; if every fallback row already exists, a lower budget is\naccepted and existing state drains through eviction. Current aggregate\nrows and their cumulative exported series remain retained while pinned.\n`stale_entry_ttl_seconds` /\n`cleanup_interval_seconds` interact with the collection contract\ndescribed in docs/plugins.md.\n",
+      "description": "Plugin: api_chargeback — Per-consumer API usage charge tracking across\nthree independent pricing dimensions: per-call pricing by billable\nstatus code, per-byte bandwidth pricing (both client->backend and\nbackend->client, applied to HTTP-family AND stream proxies), and\nper-connection pricing for stream proxies (TCP/TCP+TLS/UDP/DTLS).\nOrdinary HTTP uses the wire status, and so does an ordinary HTTP\nresponse to a request sent as gRPC or gRPC-Web. A gRPC response to such\na request uses the final client-visible grpc-status mapped to the\ncanonical effective HTTP status; missing/malformed/unknown terminal\nstatus, and a terminal status present on the wire but unreadable by the\ngateway, fail closed to 500. Explicitly zero-priced tiers still meter calls.\nBandwidth pricing bills WebSocket sessions from the parsed relay's\npayload byte counters, so a bandwidth-priced instance keeps its proxy's\nWebSocket sessions off the raw tunnel relay and is refused on a\n`websocket_permessage_deflate: passthrough` proxy.\nSuccessful H1/H2/H3 WebSocket handshakes share the 101 pricing tier;\nrejected handshakes retain their error status.\nAt least one of `pricing_tiers`, `bandwidth_pricing`, or\n`stream_connection_pricing` must be configured.\nUnknown top-level keys and unknown `pricing_tiers[]` keys are\nrejected so a misspelled pricing dimension cannot silently bill\nat zero.\nExactly-once accounting: after scope merging, each proxy may retain\nat most one effective `api_chargeback` instance. Multiple proxy-scoped,\nproxy-group-scoped, or mixed attachments on one proxy are rejected\nbecause the process-global `/charges` registry has no ledger/instance\ndimension. Distinct proxies may each attach one instance (including\ndifferent currencies/pricing). Shared render/cleanup/budget tunables\n(`render_cache_ttl_seconds`, `stale_entry_ttl_seconds`,\n`cache_invalidation_min_age_ms`, `cleanup_interval_seconds`,\n`max_entries`, `max_retained_bytes`) must\nagree across every enabled instance in the process.\nCardinality budget: the shared registry retains at most `max_entries`\nbilling rows (complete registry entry keys) and at most\n`max_retained_bytes` of state. Keys include consumer, proxy, status,\nprotocol family, currency, namespace, and prices, so one principal can\noccupy many slots. A new ordinary row beyond either ceiling uses its\nprepared aggregate fallback, preserving totals while losing per-identity\nattribution. Outside a prepared matrix, an aggregate that cannot reserve\nbytes drops the charge and increments `dropped_charges_total`. The\naggregate `consumer` label is the internal sentinel\n`__cardinality_overflow__~sha256:ferrum-edge/api-chargeback/overflow/v1`,\npreserving billable totals while losing only per-identity attribution.\nThe aggregate overflow rows are created and their missing bytes reserved\natomically while staging, before the cache generation can serve. There\nis one row per priced status, one shared status-0 bandwidth row when\nbandwidth is priced, or one row per stream proxy. Global instances also\nreserve unknown-proxy fallback rows in their own and all known namespaces.\nRows stay pinned while a cache generation owns them; unused preallocations\nconsume estimated bytes but do not appear as billing series. Ordinary\nadmission leaves an additional matrix of reload headroom. This cannot\nguarantee that a larger matrix or repeated repricing fits beside history.\nThat sentinel lives in the digest-form billing-identity class, so a real\nauthenticated or configured identity can never share its registry key.\nBilling identities are never prefix-truncated: an external identity\nclaim above 512 bytes is rejected at authentication, and any remaining\noversized value is represented as a prefix plus a domain-separated\nSHA-256 digest of the complete value.\nRuntime-only admission (not expressible here): every enabled instance\nmust resolve to the same shared tunables and the same projection; a\n`schema_ref` must name a definition a `transaction_log_schema` plugin\nregistered; a status code must not appear in more than one tier across\nthe whole `pricing_tiers` array; `max_retained_bytes` must hold twice\nthe configured overflow-row matrix, and a reload whose not-yet-created\noverflow rows do not fit beside the billing state the live registry\nretains is refused wholesale when a node builds that generation (not by\noffline validation). This includes a budget-lowering reload needing new\nfallback rows; if every fallback row already exists, a lower budget is\naccepted and existing state drains through eviction. Current aggregate\nrows and their cumulative exported series remain retained while pinned.\n`stale_entry_ttl_seconds` /\n`cleanup_interval_seconds` interact with the collection contract\ndescribed in docs/plugins.md.\n",
       "allOf": [
         {
           "anyOf": [
@@ -6100,7 +6102,7 @@
       "required": [
         "clickhouse"
       ],
-      "description": "Plugin: api_chargeback_sink — Durable ClickHouse charge export. At most one\neffective sink is admitted per proxy after scope merging; independent\nevent_id keys would otherwise duplicate durable billing rows. Uses the\nsame `pricing_tiers`, `bandwidth_pricing`, `stream_connection_pricing`,\nand `currency` fields as `api_chargeback`, then exports either\nper-transaction events (`mode: per_event`) or periodic accumulator\ndeltas (`mode: snapshot`) to ClickHouse. Ordinary HTTP uses its wire\nstatus for pricing. Native gRPC and translated gRPC-Web use the final\nnormalized grpc-status mapped to the canonical effective HTTP status.\nExplicitly zero-priced tiers still count matching calls. Successful H1/H2/H3\nWebSocket handshakes use the 101 tier and ws protocol label; rejected\nhandshakes retain their error status. Admission into memory is not durable:\npending batches and spool handoffs can be lost on abrupt process termination.\nDurable events preserve that billable status, the raw HTTP status, and\nthe normalized gRPC status separately. Snapshot mode aggregates by every\nexported categorical dimension (namespace, consumer_id, consumer_name,\nproxy_id, proxy_name, route_id, billable status, raw HTTP status, final\ngRPC status, and protocol) so mixed route/protocol/name traffic cannot\nbe labeled with first-record metadata.\n\nAt least one nonempty pricing dimension must be configured with the same\nsemantics as runtime `PricingConfig::has_any_pricing`: a nonempty\n`pricing_tiers` array, `bandwidth_pricing` with at least one strictly\npositive per-byte rate, or `stream_connection_pricing` with a strictly\npositive `price_per_connection`.\n\nOpenAPI encodes material cross-field invariants that JSON Schema can\nrepresent accurately: `clickhouse` (with runtime-mandatory `url`) is\nrequired; snapshot mode forbids `spool.enabled=false`; nonempty\n`clickhouse.password_ref` requires `https://`, forbids disabled TLS\ncertificate/hostname verification, and requires a non-blank\n`clickhouse.username` (the password is sent as that user's HTTP Basic\npassword); `clickhouse.url` must be http(s) without user-info;\n`clickhouse.database` is a single identifier and `clickhouse.table` is\n`table` or `database.table`, each part not starting with a digit;\n`insert_query_params` may not name the reserved `database` / `query`\nparameters; an enabled spool's `max_bytes` is at least 1048576;\n`clickhouse.tls.client_cert_file` and\n`client_key_file` must be set together; `pricing_tiers[].status_codes`\nentries are unique within a tier; and batch/spool/snapshot numeric,\nlength, and character bounds match the constructor. Settings the\nconstructor ignores while `spool.enabled` is false (`dir`, `max_bytes`,\n`replay_interval_secs`, `delivery_queue_capacity`) are constrained only\nwhile spooling is enabled, which is the default.\n\nCold constructor validation (`validate`, Admin, file mode, and CP-DP all\nshare it) adds the checks that need no I/O but that OpenAPI 3.1 cannot\nexpress safely: `retry.max_delay_ms >= retry.initial_delay_ms`;\nworst-case cumulative inter-attempt delay\n(`retry.max_attempts` / `retry.initial_delay_ms` / `retry.max_delay_ms`)\nmust not exceed 600000 ms;\n`snapshot.stale_entry_ttl_secs >= snapshot.interval_secs`; ClickHouse\nURL egress IP screening; whitespace-only trimming for `currency` /\n`pricing_version` / `password_ref`; that a nonempty `password_ref` *is\nspelled* `FERRUM_PLUGIN_SECRET_<NAME>`; and UTF-8 byte bounds where `maxLength` above\ncounts characters instead.\n\nActivation (serving startup) adds the checks that require local files,\nthe process environment, or the filesystem, and therefore do NOT run\nunder `ferrum-edge validate`: resolving `password_ref` to a set\nenvironment variable, reading/parsing the TLS CA and client\ncertificate/key files, and creating the spool tree with private\npermissions (`ensure_private_dir`). A configuration accepted by\n`validate` can still abort serving startup on a node missing those\nfiles or variables.\n",
+      "description": "Plugin: api_chargeback_sink — Durable ClickHouse charge export. At most one\neffective sink is admitted per proxy after scope merging; independent\nevent_id keys would otherwise duplicate durable billing rows. Uses the\nsame `pricing_tiers`, `bandwidth_pricing`, `stream_connection_pricing`,\nand `currency` fields as `api_chargeback`, then exports either\nper-transaction events (`mode: per_event`) or periodic accumulator\ndeltas (`mode: snapshot`) to ClickHouse. Ordinary HTTP uses its wire\nstatus for pricing, and so does an ordinary HTTP response to a request\nsent as gRPC or gRPC-Web. A gRPC response to such a request uses the\nfinal normalized grpc-status mapped to the canonical effective HTTP\nstatus.\nExplicitly zero-priced tiers still count matching calls. Successful H1/H2/H3\nWebSocket handshakes use the 101 tier and ws protocol label; rejected\nhandshakes retain their error status. Admission into memory is not durable:\npending batches and spool handoffs can be lost on abrupt process termination.\nDurable events preserve that billable status, the raw HTTP status, and\nthe normalized gRPC status separately. Snapshot mode aggregates by every\nexported categorical dimension (namespace, consumer_id, consumer_name,\nproxy_id, proxy_name, route_id, billable status, raw HTTP status, final\ngRPC status, and protocol) so mixed route/protocol/name traffic cannot\nbe labeled with first-record metadata.\n\nAt least one nonempty pricing dimension must be configured with the same\nsemantics as runtime `PricingConfig::has_any_pricing`: a nonempty\n`pricing_tiers` array, `bandwidth_pricing` with at least one strictly\npositive per-byte rate, or `stream_connection_pricing` with a strictly\npositive `price_per_connection`.\n\nOpenAPI encodes material cross-field invariants that JSON Schema can\nrepresent accurately: `clickhouse` (with runtime-mandatory `url`) is\nrequired; snapshot mode forbids `spool.enabled=false`; nonempty\n`clickhouse.password_ref` requires `https://`, forbids disabled TLS\ncertificate/hostname verification, and requires a non-blank\n`clickhouse.username` (the password is sent as that user's HTTP Basic\npassword); `clickhouse.url` must be http(s) without user-info;\n`clickhouse.database` is a single identifier and `clickhouse.table` is\n`table` or `database.table`, each part not starting with a digit;\n`insert_query_params` may not name the reserved `database` / `query`\nparameters; an enabled spool's `max_bytes` is at least 1048576;\n`clickhouse.tls.client_cert_file` and\n`client_key_file` must be set together; `pricing_tiers[].status_codes`\nentries are unique within a tier; and batch/spool/snapshot numeric,\nlength, and character bounds match the constructor. Settings the\nconstructor ignores while `spool.enabled` is false (`dir`, `max_bytes`,\n`replay_interval_secs`, `delivery_queue_capacity`) are constrained only\nwhile spooling is enabled, which is the default.\n\nCold constructor validation (`validate`, Admin, file mode, and CP-DP all\nshare it) adds the checks that need no I/O but that OpenAPI 3.1 cannot\nexpress safely: `retry.max_delay_ms >= retry.initial_delay_ms`;\nworst-case cumulative inter-attempt delay\n(`retry.max_attempts` / `retry.initial_delay_ms` / `retry.max_delay_ms`)\nmust not exceed 600000 ms;\n`snapshot.stale_entry_ttl_secs >= snapshot.interval_secs`; ClickHouse\nURL egress IP screening; whitespace-only trimming for `currency` /\n`pricing_version` / `password_ref`; that a nonempty `password_ref` *is\nspelled* `FERRUM_PLUGIN_SECRET_<NAME>`; and UTF-8 byte bounds where `maxLength` above\ncounts characters instead.\n\nActivation (serving startup) adds the checks that require local files,\nthe process environment, or the filesystem, and therefore do NOT run\nunder `ferrum-edge validate`: resolving `password_ref` to a set\nenvironment variable, reading/parsing the TLS CA and client\ncertificate/key files, and creating the spool tree with private\npermissions (`ensure_private_dir`). A configuration accepted by\n`validate` can still abort serving startup on a node missing those\nfiles or variables.\n",
       "allOf": [
         {
           "not": {
@@ -6563,7 +6565,7 @@
               "format": "uri",
               "minLength": 1,
               "pattern": "^[hH][tT][tT][pP][sS]?://(?![^/?#]*@)(?:\\[[^\\]\\s]+\\]|[^/?#:\\s]+)(?::[0-9]+)?(?:[/?#]\\S*)?$",
-              "description": "ClickHouse HTTP endpoint. Must use http:// or https://, include a host, and must not contain user-info (use username/password_ref instead)."
+              "description": "ClickHouse HTTP endpoint. Must use http:// or https://, include a host, and must not contain user-info (use username/password_ref instead). A query string or fragment is deprecated: the sink replaces the URL query with its own INSERT parameters, so neither reaches ClickHouse. Such a URL is still accepted with a configuration-load warning, and a future release will refuse it; put ClickHouse settings in `insert_query_params`."
             },
             "database": {
               "type": "string",
@@ -6793,7 +6795,7 @@
             "dir": {
               "type": "string",
               "default": "/var/lib/ferrum/chargeback-spool",
-              "description": "Spool root. Constrained only while spooling is enabled (the default): the constructor requires a nonempty, NUL-free path, and ignores `dir`, `max_bytes`, `replay_interval_secs`, and `delivery_queue_capacity` entirely when `enabled` is false."
+              "description": "Spool root. Constrained only while spooling is enabled (the default): the constructor requires a nonempty, NUL-free path that neither starts with a `.` component nor contains any `..` component (an absolute path is recommended; a plain relative path such as `spool` resolves against the gateway's working directory), and ignores `dir`, `max_bytes`, `replay_interval_secs`, and `delivery_queue_capacity` entirely when `enabled` is false."
             },
             "max_bytes": {
               "type": "integer",
@@ -6906,7 +6908,7 @@
       ]
     },
     "ApiChargebackSinkLogSchema": {
-      "description": "Projection of the exported charge-event record. Supports omit, rename, order, static_fields, and derived_fields. The summary_type, timestamp_format, metadata, and transforms keys are forbidden, even with null or default values. received_at remains an epoch-nanosecond integer. Derived kinds are status_class (from billable status_code), summary_kind (always charge_event), and outcome (error for status_code >= 500 or a nonzero grpc_status, otherwise ok). backend_host is unavailable. Shared constructor checks still enforce output-key uniqueness, sensitive-data restrictions, omit/rename conflicts, and order coverage against the final output keys. See docs/log_schema.md.",
+      "description": "Projection of the exported charge-event record. Supports omit, rename, order, static_fields, and derived_fields. The summary_type, timestamp_format, metadata, and transforms keys are forbidden, even with null or default values. received_at is always serialized as a decimal Unix-seconds string with 9 fractional digits (for ClickHouse DateTime64(9, 'UTC') compatibility on ClickHouse 26.8+). Derived kinds are status_class (from billable status_code), summary_kind (always charge_event), and outcome (error for status_code >= 500 or a nonzero grpc_status, otherwise ok). backend_host is unavailable. Shared constructor checks still enforce output-key uniqueness, sensitive-data restrictions, omit/rename conflicts, and order coverage against the final output keys. See docs/log_schema.md.",
       "allOf": [
         {
           "$ref": "#/$defs/SummaryLogSchema"
@@ -6962,7 +6964,7 @@
     "BodyValidatorConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: body_validator — JSON Schema, XML, and gRPC protobuf validation for request/response bodies. Unknown top-level keys and unknown keys inside a protobuf_method_messages entry are rejected at construction, so a typo can never silently disable an intended rule; the plugin is fail-closed, and a rejected configuration keeps the last known-good generation. Configured JSON Schemas are compiled once at construction under an explicit draft, XML bodies are parsed by a real XML parser, and decoded protobuf messages must satisfy proto2 required-field initialization. Configuration errors use value-free field and category messages; supplied keys, paths, URIs, schema values, XML entries, and compiler diagnostics are not reproduced. Applicability follows the configured representation, never the request method: any request whose Content-Type matches content_types (or is application/grpc for protobuf configs) is buffered and validated, including GET, HEAD, OPTIONS, DELETE, PUT, PATCH, and non-standard methods. Once a configured rule applies, an empty, absent, or non-UTF-8 representation fails closed (400 request, 502 response) instead of being skipped, and native gRPC always runs frame validation. The only exemptions are protocol-defined: empty terminal gRPC error replies (a single valid non-zero grpc-status), and responses that carry no content by status/method semantics (1xx, 204, 205, 304, and responses to HEAD). Early before_proxy inspection prefers a rewritten UTF-8 request_body metadata view when present, falls back to raw buffered bytes when no text view exists, then the transport-proven-empty witness, and otherwise fails closed; the final request-body hook validates the exact backend-visible bytes. A request that declares a non-identity Content-Encoding is not judged early at all: the shared backend-visible representation gate decodes it under bounded, budget-charged limits and the final request-body hook validates the resulting plaintext before any byte reaches the backend, so a valid gzip JSON/XML upload succeeds while an undecodable coding is still refused. Representation-gap diagnostics are fixed strings and never echo body bytes. gRPC protobuf validation covers native gRPC and gRPC-Web (binary and text) framing in both directions, including a translated gRPC-Web response after the grpc_web plugin re-framed it; only methods a configured descriptor applies to are buffered, so unenrolled streaming RPCs keep streaming. Protobuf decoding is bounded before reflection (message, value, and 32-level depth budgets, for every descriptor pool) and its decompressed and reflected working set is charged to the aggregate decode budget; a budget refusal is a 503 / RESOURCE_EXHAUSTED capacity terminal. Response validation applies only to response_status_codes (default 2XX) and never to 206/226 fragments; an empty synthetic success (for example an empty response_mock body) is validated like an empty backend response. Every constraint below mirrors a runtime admission rule, so a configuration this schema accepts is one BodyValidator::new accepts, except for two dependencies that are node-local and cannot be expressed statically: protobuf_descriptor_path must name a readable FileDescriptorSet, and every configured message type must resolve inside it (and reject_unsupported_media_types paired only with response-direction protobuf_method_messages entries is refused at runtime).",
+      "description": "Plugin: body_validator — JSON Schema, XML, and gRPC protobuf validation for request/response bodies. Unknown top-level keys and unknown keys inside a protobuf_method_messages entry are rejected at construction, so a typo can never silently disable an intended rule; the plugin is fail-closed, and a rejected configuration keeps the last known-good generation. Configured JSON Schemas are compiled once at construction under an explicit draft, XML bodies are parsed by a real XML parser, and decoded protobuf messages must satisfy proto2 required-field initialization. Configuration errors use value-free field and category messages; supplied keys, paths, URIs, schema values, XML entries, and compiler diagnostics are not reproduced. Applicability follows the configured representation, never the request method: any request whose Content-Type matches content_types (or is application/grpc for protobuf configs) is buffered and validated, including GET, HEAD, OPTIONS, DELETE, PUT, PATCH, and non-standard methods. Once a configured rule applies, an empty, absent, or non-UTF-8 representation fails closed (400 request, 502 response) instead of being skipped, as does one whose Content-Type charset or XML declaration names an encoding that does not read the same as UTF-8, and native gRPC always runs frame validation. The only exemptions are protocol-defined: empty terminal gRPC error replies (a single valid non-zero grpc-status), and responses that carry no content by status/method semantics (1xx, 204, 205, 304, and responses to HEAD). Early before_proxy inspection prefers a rewritten UTF-8 request_body metadata view when present, falls back to raw buffered bytes when no text view exists, then the transport-proven-empty witness, and otherwise fails closed; the final request-body hook validates the exact backend-visible bytes. A request that declares a non-identity Content-Encoding is not judged early at all: the shared backend-visible representation gate decodes it under bounded, budget-charged limits and the final request-body hook validates the resulting plaintext before any byte reaches the backend, so a valid gzip JSON/XML upload succeeds while an undecodable coding is still refused. Representation-gap diagnostics are fixed strings and never echo body bytes. gRPC protobuf validation covers native gRPC and gRPC-Web (binary and text) framing in both directions, including a translated gRPC-Web response after the grpc_web plugin re-framed it; only methods a configured descriptor applies to are buffered, so unenrolled streaming RPCs keep streaming. Protobuf decoding is bounded before reflection (message, value, and 32-level depth budgets, for every descriptor pool) and its decompressed and reflected working set is charged to the aggregate decode budget; a budget refusal is a 503 / RESOURCE_EXHAUSTED capacity terminal. Response validation applies only to response_status_codes (default 2XX) and never to 206/226 fragments; an empty synthetic success (for example an empty response_mock body) is validated like an empty backend response. Every constraint below mirrors a runtime admission rule, so a configuration this schema accepts is one BodyValidator::new accepts, except for two dependencies that are node-local and cannot be expressed statically: protobuf_descriptor_path must name a readable FileDescriptorSet, and every configured message type must resolve inside it (and reject_unsupported_media_types paired only with response-direction protobuf_method_messages entries is refused at runtime).",
       "allOf": [
         {
           "if": {
@@ -7813,7 +7815,7 @@
     },
     "DisconnectCause": {
       "type": "string",
-      "description": "Stream session termination cause. `gateway_policy` is a gateway admission or dispatch-policy decision before any backend was selected (for example opaque-TLS SNI fail-closed refusal).",
+      "description": "Stream session termination cause. `gateway_policy` is a decision of the gateway itself: an admission or dispatch-policy refusal before any backend was selected (for example opaque-TLS SNI fail-closed refusal), or the end of an established UDP or DTLS session whose target left the route's pool.",
       "enum": [
         "idle_timeout",
         "recv_error",
@@ -7837,15 +7839,17 @@
         "response_body_too_large",
         "gateway_buffer_capacity",
         "request_body_too_large",
+        "request_header_too_large",
         "connection_pool_error",
         "port_exhaustion",
         "graceful_remote_close",
         "dispatch_policy_rejected",
         "backend_connection_limit",
         "trust_withdrawn",
+        "backend_protocol_mismatch",
         "request_error"
       ],
-      "description": "Stable classification of a backend dispatch failure. Emitted on\n`TransactionSummary.error_class` / `StreamTransactionSummary.error_class`\nand used by alert rules. `graceful_remote_close` is the HTTP/3 backend's\nspec-legal teardown signal (RFC 9114 §8.1) — the request still 502s but\nthe connection stays H3-capable. `dispatch_policy_rejected` covers\nterminal gateway decisions taken before any backend dial (for example\nan unsupportable backend TLS SNI override) and is intentionally not a\nconnection error, so retry policies do not fire.\n`gateway_buffer_capacity` is the gateway's process-wide budget for\n*retained* (buffered) response bodies refusing another response: the\nbackend answered correctly and within every configured per-response\nceiling, so the refusal is gateway-local transient capacity. It is\nhealth-neutral (no circuit-breaker, passive-health, or\nadaptive-concurrency effect) and not retried, and it surfaces as HTTP\n`503` or gRPC `RESOURCE_EXHAUSTED` — never as a backend `502` /\n`response_body_too_large`.\n`backend_connection_limit` is the gateway refusing to open one more\nphysical backend connection because the destination is already at its\nDestinationRule `connectionPool.tcp.maxConnections` ceiling. Nothing was\ndialed, so it is health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect) — a saturated\noperator-configured ceiling must never eject a healthy destination —\nwhile still being pre-wire, so `retry_on_connect_failure` may rotate to\nanother load-balanced target with its own admission lane.\n`trust_withdrawn` is a gateway-to-mesh transport refused because an\naccepted gateway trust publication withdrew an authority: the connection\nwas dialed under the outgoing trust generation, or a checked-out\ntransport was retired before it could open the next stream. Nothing was\nsent, so it is health-neutral for the same reason as\n`backend_connection_limit` — withdrawing a root is gateway policy, not\nevidence about the destination workload — while staying pre-wire, so a\nretry re-dials under the freshly published trust generation.\n"
+      "description": "Stable classification of a backend dispatch failure. Emitted on\n`TransactionSummary.error_class` / `StreamTransactionSummary.error_class`\nand used by alert rules. `graceful_remote_close` is the HTTP/3 backend's\nspec-legal teardown signal (RFC 9114 §8.1) — the request still 502s but\nthe connection stays H3-capable. `connection_pool_error` also covers a\nrequest an HTTP/3 backend refused without processing it\n(`H3_REQUEST_REJECTED`). `dispatch_policy_rejected` covers\nterminal gateway decisions taken before any backend dial (for example\nan unsupportable backend TLS SNI override) and is intentionally not a\nconnection error, so retry policies do not fire.\n`gateway_buffer_capacity` is the gateway's process-wide budget for\n*retained* (buffered) response bodies refusing another response: the\nbackend answered correctly and within every configured per-response\nceiling, so the refusal is gateway-local transient capacity. It is\nhealth-neutral (no circuit-breaker, passive-health, or\nadaptive-concurrency effect) and not retried, and it surfaces as HTTP\n`503` or gRPC `RESOURCE_EXHAUSTED` — never as a backend `502` /\n`response_body_too_large`.\n`backend_connection_limit` is the gateway refusing to open one more\nphysical backend connection because the destination is already at its\nDestinationRule `connectionPool.tcp.maxConnections` ceiling. Nothing was\ndialed, so it is health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect) — a saturated\noperator-configured ceiling must never eject a healthy destination —\nwhile still being pre-wire, so `retry_on_connect_failure` may rotate to\nanother load-balanced target with its own admission lane.\n`trust_withdrawn` is a gateway-to-mesh transport refused because an\naccepted gateway trust publication withdrew an authority: the connection\nwas dialed under the outgoing trust generation, or a checked-out\ntransport was retired before it could open the next stream. Nothing was\nsent, so it is health-neutral for the same reason as\n`backend_connection_limit` — withdrawing a root is gateway policy, not\nevidence about the destination workload — while staying pre-wire, so a\nretry re-dials under the freshly published trust generation.\n`backend_protocol_mismatch` is a backend that accepted the connection\nbut did not serve the HTTP version the request selected, and has never\nshown that it does: a gRPC `Content-Type` to a backend that serves\nHTTP/1.1, or a request without one (a WebSocket upgrade included) to a\nbackend that serves only HTTP/2. It describes the request, so it is\nhealth-neutral like `backend_connection_limit`. A backend that has\nserved the version before keeps the transport class, and so do refused\nconnections and certificate failures; all of those count against the\nbackend.\n`request_header_too_large` is a client request whose initial header\nsection or client-supplied request trailers exceeded a native HTTP/3\nbackend's advertised `SETTINGS_MAX_FIELD_SECTION_SIZE` (RFC 9114\n§4.2.2), refused locally by the HTTP/3 client stack (pre-wire for\ninitial headers; post-wire on an already-open stream for request\ntrailers). When the response has not started it surfaces as HTTP `431`\n(native gRPC Trailers-Only `RESOURCE_EXHAUSTED`) with no\n`X-Gateway-Error`; on full-duplex native-H3 gRPC after response headers\nare committed it ends with terminal `RESOURCE_EXHAUSTED` trailers while\nno response DATA bytes have been offered or a stream reset\n(`H3_INTERNAL_ERROR`) once response DATA bytes have been offered. It is\nnon-retryable, health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect), suppressed from\nsticky-session rebinding, and does not downgrade cached HTTP/3\ncapabilities.\n"
     },
     "FaultInjectionConfig": {
       "type": "object",
@@ -8068,7 +8072,7 @@
     "GraphqlConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: graphql — Query depth/complexity limiting, introspection control, and per-operation rate limiting. At least one effective protection rule is required (`max_depth`, `max_complexity`, `max_aliases`, `introspection_allowed: false`, a non-empty `type_rate_limits`, or a non-empty `operation_rate_limits`). `introspection_allowed: true` alone is not an effective rule. Unknown top-level keys are rejected. Unsupported GraphQL HTTP representations fail closed with HTTP 400 GraphQL-style JSON errors (non-POST methods including GraphQL GET/`?query=` and GraphQL-over-SSE GET, non-JSON content types including `application/graphql`, missing or unparseable bodies, JSON batch arrays, APQ envelopes without an inline query document, and multipart `operations`). The plugin attaches to HTTP and WebSocket proxies so WebSocket upgrade handshakes are refused before uninspectable GraphQL-over-WebSocket frames can be admitted; it does not inspect post-upgrade frames. gRPC, TCP, and UDP are unsupported. Rate-limit counter storage supports only local memory and Redis; database-backed counters are intentionally unsupported. When `sync_mode` is `redis`, `redis_url` is required. Explicit Redis fields are validated even in local mode so latent configuration cannot become invalid only when the mode is changed. Runtime numeric fields require integer JSON encoding (for example `2`, not `2.0`); JSON Schema treats those two encodings as the same mathematical integer. Runtime also rejects invalid Redis URL shapes that JSON Schema cannot fully cross-validate with every authoring tool.",
+      "description": "Plugin: graphql — Query depth/complexity limiting, introspection control, and per-operation rate limiting. At least one effective protection rule is required (`max_depth`, `max_complexity`, `max_aliases`, `introspection_allowed: false`, a non-empty `type_rate_limits`, or a non-empty `operation_rate_limits`). `introspection_allowed: true` alone is not an effective rule. Unknown top-level keys are rejected. Unsupported GraphQL HTTP representations fail closed with HTTP 400 GraphQL-style JSON errors (non-POST methods including GraphQL GET/`?query=` and GraphQL-over-SSE GET, non-JSON content types including `application/graphql` and form bodies, JSON declared with a charset other than UTF-8, `query`, `operationName`, `variables` or `extensions` in the URL query of a POST, missing or unparseable bodies, JSON batch arrays, APQ envelopes without an inline query document, and multipart `operations`). The plugin attaches to HTTP and WebSocket proxies so WebSocket upgrade handshakes are refused before uninspectable GraphQL-over-WebSocket frames can be admitted; it does not inspect post-upgrade frames. gRPC, TCP, and UDP are unsupported. Rate-limit counter storage supports only local memory and Redis; database-backed counters are intentionally unsupported. When `sync_mode` is `redis`, `redis_url` is required. Explicit Redis fields are validated even in local mode so latent configuration cannot become invalid only when the mode is changed. Runtime numeric fields require integer JSON encoding (for example `2`, not `2.0`); JSON Schema treats those two encodings as the same mathematical integer. Runtime also rejects invalid Redis URL shapes that JSON Schema cannot fully cross-validate with every authoring tool.",
       "allOf": [
         {
           "anyOf": [
@@ -8875,7 +8879,7 @@
           "default": 65536,
           "minimum": 1024,
           "maximum": 1048576,
-          "description": "Maximum serialized bytes for one admitted log record. Oversized records are dropped before enqueue."
+          "description": "Maximum serialized bytes for one admitted log record. A larger record is shortened and lists the cut fields in `truncated_fields`."
         },
         "buffer_max_bytes": {
           "type": "integer",
@@ -9116,6 +9120,51 @@
                 "type": "boolean",
                 "default": true,
                 "description": "Whether to forward the token-bearing header or query parameter upstream"
+              },
+              "allow_id_tokens": {
+                "type": "boolean",
+                "default": false,
+                "description": "Admit tokens that identify themselves as OpenID Connect ID tokens. By default this provider refuses a verified token that carries an ID-token marker: a payload typ claim of ID (any case), a token_use claim of id (any case), an at_hash or c_hash claim, or a JOSE header typ of id_token+jwt (any case, optional application/ prefix). An ID token is addressed to the client that requested it, not to an API. The request gets the generic 401 unless another provider accepts the token, and the provider logs one warning the first time it refuses one. For an IdP whose ID tokens carry none of these markers, use required_token_types or required_claims to require the IdP's access-token shape. Set true only to keep admitting ID tokens as API credentials. Providers that share one exact issuer must agree on this value."
+              },
+              "required_token_types": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "description": "Accepted JOSE header typ values, for example [\"at+jwt\"] (RFC 9068 access tokens). Compared case-insensitively, with the optional application/ prefix ignored (RFC 7515 section 4.1.9). A verified token whose header typ is absent or not listed is refused with the generic 401. Applies after signature, issuer, audience and expiry checks, and in addition to the allow_id_tokens refusal. Omit it to accept any header typ. Providers that share one exact issuer must declare the same set."
+              },
+              "required_claims": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 16,
+                "propertyNames": {
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  ]
+                },
+                "description": "Top-level claims a verified token must carry, each mapped to one accepted string value or a list of accepted string values, for example {\"token_use\": \"access\"}. A string claim must equal an accepted value; an array claim must contain one. Comparison is exact. A claim name is a literal top-level key (a dot is part of the name). A token missing any named claim, or carrying it in another shape, is refused with the generic 401. Applies after signature, issuer, audience and expiry checks. Omit it to require no claim. Providers that share one exact issuer must declare the same map."
               },
               "require_exp": {
                 "type": "boolean",
@@ -9466,7 +9515,7 @@
         "hide_credentials": {
           "type": "boolean",
           "default": false,
-          "description": "Remove the token-bearing header (for `header:Authorization`, only a `Bearer` value) or query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. Defaults to false so backends that re-verify the JWT keep receiving it."
+          "description": "Remove the token-bearing header (for `header:Authorization`, only a `Bearer` value) or query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. The header is removed in every ASCII case and `_` / `-` spelling. Defaults to false so backends that re-verify the JWT keep receiving it."
         }
       }
     },
@@ -9820,7 +9869,7 @@
           "default": 65536,
           "minimum": 1,
           "maximum": 1048576,
-          "description": "Maximum retained bytes for one pre-serialized Kafka payload plus its optional partition key. Oversized entries are dropped before enqueue. An explicit producer_config message.max.bytes must be at least max_entry_bytes + 128 bytes of record framing (a cross-field bound the constructor enforces); without one, message.max.bytes defaults to the larger of 1048576 and that floor. Hard maximum 1048576."
+          "description": "Maximum retained bytes for one pre-serialized Kafka payload plus its optional partition key. A larger payload is shortened and lists the cut fields in `truncated_fields`; a partition key is cut to a quarter of this limit. Below 256 bytes nothing is shortened and a larger entry is dropped. An explicit producer_config message.max.bytes must be at least max_entry_bytes + 128 bytes of record framing (a cross-field bound the constructor enforces); without one, message.max.bytes defaults to the larger of 1048576 and that floor. Hard maximum 1048576."
         },
         "buffer_max_bytes": {
           "type": "integer",
@@ -10083,7 +10132,7 @@
         "hide_credentials": {
           "type": "boolean",
           "default": true,
-          "description": "Remove every configured API-key header and query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. For each query location this also removes a `;`-separated sub-parameter alias. Disable only when a legacy backend explicitly requires the reusable credential."
+          "description": "Remove every configured API-key header and query parameter before forwarding an authenticated request upstream, including when another mechanism wins a multi-auth chain. A header is removed in every ASCII case and `_` / `-` spelling (`X_Api_Key` goes with `X-API-Key`). For each query location this also removes a `;`-separated sub-parameter alias. Disable only when a legacy backend explicitly requires the reusable credential."
         }
       }
     },
@@ -10823,7 +10872,7 @@
           "default": 65536,
           "minimum": 1024,
           "maximum": 1048576,
-          "description": "Maximum retained bytes for one serialized JSON line plus its Loki labels. Configuration is rejected unless the configured serializer's minimum HTTP and stream lines plus static, reserved, and worst-case dynamic label values fit this budget. Request-shaped fields can still make an individual serialized line exceed the budget; those oversized entries are dropped before enqueue."
+          "description": "Maximum retained bytes for one serialized JSON line plus its Loki labels. Configuration is rejected unless the configured serializer's minimum HTTP and stream lines plus static, reserved, and worst-case dynamic label values fit this budget. A line that request-shaped fields make larger is shortened and lists the cut fields in `truncated_fields`."
         },
         "buffer_max_bytes": {
           "type": "integer",
@@ -11545,7 +11594,7 @@
                     "pattern": "[\\u0000-\\u0008\\u000A-\\u001F\\u007F]"
                   }
                 },
-                "description": "Upstream request headers (name to value, at most 32) sent on every gateway-originated request to this MCP server — initialize, notifications/initialized, every */list page, and the session DELETE — and installed on every routed call to it, replacing any client-supplied spelling (re-asserted over the final backend headers after later header rules). Use it for a service credential such as Authorization or an API-key header. A value that is exactly `${FERRUM_PLUGIN_SECRET_<NAME>}` is resolved from the process environment at plugin load (any other `${...}` reference is rejected before anything is read, and an unset or empty variable is a load error); the final value must be a valid HTTP header value. Names are case-insensitive and join the route's credential-header registry (redacted, withheld from secondary egress). Rejected at plugin load: duplicate names differing only in case, hop-by-hop and framing names, Host, Content-Type, Accept, MCP-Protocol-Version, Last-Event-ID, Forwarded / X-Forwarded-*, X-Ferrum-Hops, gateway x-consumer-* assertion names, and the configured session header names. Not accepted on an openapi server."
+                "description": "Upstream request headers (name to value, at most 32) sent on every gateway-originated request to this MCP server — initialize, notifications/initialized, every */list page, and the session DELETE — and installed on every routed call to it, replacing any client-supplied spelling, `_` and `-` read as the same (re-asserted over the final backend headers after later header rules). Use it for a service credential such as Authorization or an API-key header. A value that is exactly `${FERRUM_PLUGIN_SECRET_<NAME>}` is resolved from the process environment at plugin load (any other `${...}` reference is rejected before anything is read, and an unset or empty variable is a load error); the final value must be a valid HTTP header value. Names are case-insensitive and join the route's credential-header registry (redacted, withheld from secondary egress). Rejected at plugin load: duplicate names differing only in case or in `_` versus `-`, hop-by-hop and framing names, Host, Content-Type, Accept, MCP-Protocol-Version, Last-Event-ID, Forwarded / X-Forwarded-*, X-Ferrum-Hops, gateway x-consumer-* assertion names, and the configured session header names. Not accepted on an openapi server."
               },
               "forward_client_credentials": {
                 "type": [
@@ -11633,7 +11682,7 @@
                 "object",
                 "null"
               ],
-              "description": "Public resource URI (mcp://{server_id}/...) or public resource-template URI (as resources/templates/list publishes it) to policy. A resource or template whose action is not allow is omitted from resources/list or resources/templates/list. resources/read is decided once the URI resolves to an upstream binding, before any upstream initialize or dispatch, and answers JSON-RPC -32001 when refused; an entry for the exact requested public URI wins, otherwise every catalog binding of the same upstream URI decides and any deny wins (each exact resource with that upstream URI and each matching template), so a denied resource cannot be read through an allowed template under another public spelling and a denied template covers the exact resources it matches (they are not listed either). Configured denies are decided from configuration against the resolved upstream URI (a deny key in mcp://{server_id}/... form is decoded at plugin load, and a template deny key must be a valid public resource-template URI or the configuration is rejected), so a deny holds even when that server's resources or templates have never listed; with a deny default, a template-routed read whose server's resources/list has never succeeded fails closed with -32006. The key set is operator-defined; each entry is a closed object.",
+              "description": "Public resource URI (mcp://{server_id}/...) or public resource-template URI (as resources/templates/list publishes it) to policy. A resource or template whose action is not allow is omitted from resources/list or resources/templates/list. resources/read is decided once the URI resolves to an upstream binding, before any upstream initialize or dispatch, and answers JSON-RPC -32001 when refused; an entry for the exact requested public URI wins, otherwise every catalog binding of the same upstream URI decides and any deny wins (each exact resource with that upstream URI and each matching template), so a denied resource cannot be read through an allowed template under another public spelling and a denied template covers the exact resources it matches (they are not listed either). Configured denies are decided from configuration against the resolved upstream URI (a deny key in mcp://{server_id}/... form is decoded at plugin load, and a template deny key must be a valid public resource-template URI or the configuration is rejected), so a deny holds even when that server's resources or templates have never listed. Denies compare the resource rather than its spelling, so percent-encoding, scheme and authority case, dot and empty path segments, and a fragment do not distinguish resources, and while the policy can deny a resource a URI percent-encoded more than 8 levels deep answers -32001 (a deny key nested that deep is rejected at plugin load). With a deny default, an allowed template covers only the resources below it, so a read whose decoded and resolved URI matches no allowed template or allowed exact resource is refused. Also with a deny default, a template-routed read whose server's resources/list has never succeeded fails closed with -32006. The key set is operator-defined; each entry is a closed object.",
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -16120,7 +16169,7 @@
       "required": [
         "operations"
       ],
-      "description": "Plugin: openapi_validator — validates request parameters (path, query,\nheader, cookie) and request and response bodies against operation\nschemas generated from an attached OpenAPI/Swagger document. Supports\nJSON, XML, form-urlencoded, multipart, text, and binary media types.\nJSON Schema `format` is asserted under every `schema_draft` (unknown\nformats such as OpenAPI's int32/int64/byte/password stay annotations).\nMust be proxy-scoped; every config load rejects global and\nproxy_group scope. Multipart Content-Disposition accepts ordinary\n`filename` or a single bounded RFC 5987/8187 `filename*` (UTF-8 only;\nunquoted ext-value) and rejects continuations, quoted `filename*`,\nbare/non-token parameter segments, conflicts, and hostile extended\nvalues.\nXML conversion honors OpenAPI XML Object fields\n`name`, `namespace`, `prefix`, `attribute`, and `wrapped` (namespace\nmatching uses the URI; `prefix` is serialization metadata only;\nmembers that collide with a modeled name but not its XML construct or\nnamespace are rejected fail-closed rather than dropped or rebound).\nScalar elements contain text without structural members; namespace\ndeclarations remain valid. A present empty wrapped array becomes [];\narray containers reject unmodeled attributes, text, and wrapper children.\nUTF-8 binary bodies receive full string-schema validation. Non-UTF-8\nbinary bodies support boolean schemas, optional string-compatible type,\nbyte-count minLength/maxLength, format: binary, and the annotations\nlisted in docs/openapi_validator.md. Other assertions require a text\nrepresentation and fail validation for non-UTF-8 bodies.\nUsually generated by `x-ferrum-validate` on\n`POST /api-specs` or `PUT /api-specs/{id}`; direct creation requires a\nproxy-scoped plugin attached to a proxy with `api_spec_id` set.\nStrict parameter import is selected with the import-only\n`x-ferrum-validate.reject_unsupported_parameters` boolean (default false),\nnot a field of this runtime config. When true, optional unsupported\nparameters refuse spec admission with `400 MalformedExtension` naming\nthe first affected operation, parameter, and reason; otherwise they are\nwarned about and dropped. Unsupported required parameters always refuse\nimport.\nEvery fixed-field object in this schema is closed: an unknown key at the\nroot or in `bypass`, `error_response`, an `operations[]` entry, or\n`request_body` is rejected at construction so a misspelled enforcement\ncontrol cannot silently fall back to a weaker default. An explicit\n`null` for a non-null field is likewise rejected instead of selecting\nits omission default. Free-form maps\n(media types, response status keys, `bypass.header_present`, encoding\nproperty names) stay open but their keys are shape-validated.\nResponse schema failures emit only a fixed generic message plus the\nallowlisted JSON Schema keyword; raw schema locations, backend instance values and\nJSON property names never appear in client problem bodies or\n`openapi_validator.response_error` metadata.\nThe REQUEST contract is decided in the dedicated\n`validate_client_request_body_contract` lifecycle phase over the original\nclient representation, before any `before_proxy` hook or request-body\ntransformer can add, remove, rename, coerce, or replace fields\n(`GHSA-896v-jx23-9g6p`). Buffering for that phase is selected from the\nmatched operation alone, never from a `Content-Type` a client can omit\nor mismatch; in `block` mode a missing required body and a nonempty body\nwith no applicable declared media type both fail closed\n(`GHSA-6p78-6x8c-9g9x`).\n",
+      "description": "Plugin: openapi_validator — validates request parameters (path, query,\nheader, cookie) and request and response bodies against operation\nschemas generated from an attached OpenAPI/Swagger document. Supports\nJSON, XML, form-urlencoded, multipart, text, and binary media types.\nJSON Schema `format` is asserted under every `schema_draft` (unknown\nformats such as OpenAPI's int32/int64/byte/password stay annotations).\nMust be proxy-scoped; every config load rejects global and\nproxy_group scope. Multipart Content-Disposition accepts ordinary\n`filename` or a single bounded RFC 5987/8187 `filename*` (UTF-8 only;\nunquoted ext-value) and rejects continuations, quoted `filename*`,\nbare/non-token parameter segments, conflicts, and hostile extended\nvalues. Multipart framing is exact: a boundary on its own CRLF line\nand nowhere else, one plain `boundary` and one plain `name`, no text\noutside the parts, and no `Content-Transfer-Encoding` other than\n7bit, 8bit or binary. A form or multipart body that supplies one\nobject property in two serializations is rejected. A multipart field\nunder an object schema is parsed as that object whatever content type\nthe part declares; file metadata (`filename`, `content_type`, `size`,\n`content`) stands only for a part with a file name whose schema names\nno other member.\nXML conversion honors OpenAPI XML Object fields\n`name`, `namespace`, `prefix`, `attribute`, and `wrapped` (namespace\nmatching uses the URI; `prefix` is serialization metadata only;\nmembers that collide with a modeled name but not its XML construct or\nnamespace are rejected fail-closed rather than dropped or rebound).\nScalar elements contain text without structural members; namespace\ndeclarations remain valid. A present empty wrapped array becomes [];\narray containers reject unmodeled attributes, text, and wrapper children.\nA declared encoding (Content-Type charset, XML declaration, multipart\npart, or `_charset_` form field) must be UTF-8, or ASCII-compatible with\nASCII-only text; any other is a validation error.\nUTF-8 binary bodies receive full string-schema validation. Non-UTF-8\nbinary bodies support boolean schemas, optional string-compatible type,\nbyte-count minLength/maxLength, format: binary, and the annotations\nlisted in docs/openapi_validator.md. Other assertions require a text\nrepresentation and fail validation for non-UTF-8 bodies.\nUsually generated by `x-ferrum-validate` on\n`POST /api-specs` or `PUT /api-specs/{id}`; direct creation requires a\nproxy-scoped plugin attached to a proxy with `api_spec_id` set.\nStrict parameter import is selected with the import-only\n`x-ferrum-validate.reject_unsupported_parameters` boolean (default false),\nnot a field of this runtime config. When true, optional unsupported\nparameters refuse spec admission with `400 MalformedExtension` naming\nthe first affected operation, parameter, and reason; otherwise they are\nwarned about and dropped. Unsupported required parameters always refuse\nimport.\nEvery fixed-field object in this schema is closed: an unknown key at the\nroot or in `bypass`, `error_response`, an `operations[]` entry, or\n`request_body` is rejected at construction so a misspelled enforcement\ncontrol cannot silently fall back to a weaker default. An explicit\n`null` for a non-null field is likewise rejected instead of selecting\nits omission default. Free-form maps\n(media types, response status keys, `bypass.header_present`, encoding\nproperty names) stay open but their keys are shape-validated.\nResponse schema failures emit only a fixed generic message plus the\nallowlisted JSON Schema keyword; raw schema locations, backend instance values and\nJSON property names never appear in client problem bodies or\n`openapi_validator.response_error` metadata.\nThe REQUEST contract is decided in the dedicated\n`validate_client_request_body_contract` lifecycle phase over the original\nclient representation, before any `before_proxy` hook or request-body\ntransformer can add, remove, rename, coerce, or replace fields\n(`GHSA-896v-jx23-9g6p`). Buffering for that phase is selected from the\nmatched operation alone, never from a `Content-Type` a client can omit\nor mismatch; in `block` mode a missing required body and a nonempty body\nwith no applicable declared media type both fail closed\n(`GHSA-6p78-6x8c-9g9x`).\n",
       "properties": {
         "enforcement_mode": {
           "type": "string",
@@ -17234,7 +17283,7 @@
             "null"
           ],
           "default": {},
-          "description": "Plugin-specific JSON configuration. When admin namespace-claim enforcement is on, or the token carries an `ns` claim even with enforcement off, an `operator` may introduce gateway TLS material in a plugin field only as inline PEM, `system://`, or a `k8s://` Secret in the addressed namespace. It may not introduce a field that names a gateway filesystem path or native library setting at all, and it may not create or change a non-built-in plugin's config. Such writes are refused with `400`. Values already stored at the same field path are exempt, and `admin`-role tokens are not restricted. May be JSON `null` when the selected plugin's schema permits it (for example `stdout_logging`); object-only plugins still reject null while enabled. Resource-level size and depth constraints are always validated. Plugin-specific construction schemas in this document apply only when `enabled` is true or omitted (`POST` defaults `enabled` to true), matching admin admission: construction itself runs on create/update and config reload only when `enabled` is true. For plugins registered FailClosed or KeepLastKnownGood, unknown plugin names or invalid enabled plugin-specific config are validation-fatal when the plugin cache is built: they block gateway startup in file mode, and on DB/CP polling the new config snapshot is rejected as a whole (the gateway keeps serving the prior good config). Admin API create/update always performs strict construction for an enabled config and returns HTTP 400 before storage when that config is invalid, regardless of serving-mode failure policy. During file-mode load, pre-existing DB/CP snapshot application, or cache rebuild, plugins registered OptionalFailOpen (metrics, tracing, and alerting instrumentation such as `prometheus_metrics`, `otel_tracing`, and `proxy_alerts`) instead emit a validation/construction warning and omit that plugin instance from the published cache while admitting the surrounding snapshot. Log sinks (`stdout_logging`, `http_logging`, `tcp_logging`, `udp_logging`, `kafka_logging`, `loki_logging`, `statsd_logging`, `ws_logging`, `ws_frame_logging`) are KeepLastKnownGood: an invalid enabled log sink rejects the candidate and the prior generation keeps serving. Disabled plugin configs are stored without construction, allowing secret-dependent plugins such as `basic_auth` to be staged before their runtime secret is provisioned. Enabling performs full validation. See `PluginConfigs` section for per-plugin schema definitions. Viewer/operator responses use the audit-safe projection while admin responses remain raw. For loki_logging, that projection preserves only endpoint scheme/host/port and redacts the path, query, authorization, and every custom-header value."
+          "description": "Plugin-specific JSON configuration. When admin namespace-claim enforcement is on, or the token carries an `ns` claim even with enforcement off, an `operator` may introduce gateway TLS material in a plugin field only as inline PEM, `system://`, or a `k8s://` Secret in the addressed namespace. It may not introduce a field that names a gateway filesystem path or native library setting at all, and it may not create or change a non-built-in plugin's config. Such writes are refused with `400`. Values already stored at the same field path are exempt, and `admin`-role tokens are not restricted. May be JSON `null` when the selected plugin's schema permits it (for example `stdout_logging`); object-only plugins still reject null while enabled. An omitted `config` is the empty object `{}` (the default above), except for plugins whose branch below requires `config` while enabled: for them an omission is refused, never defaulted. Resource-level size and depth constraints are always validated. Plugin-specific construction schemas in this document apply only when `enabled` is true or omitted (`POST` defaults `enabled` to true), matching admin admission: construction itself runs on create/update and config reload only when `enabled` is true. For plugins registered FailClosed or KeepLastKnownGood, unknown plugin names or invalid enabled plugin-specific config are validation-fatal when the plugin cache is built: they block gateway startup in file mode, and on DB/CP polling the new config snapshot is rejected as a whole (the gateway keeps serving the prior good config). Admin API create/update always performs strict construction for an enabled config and returns HTTP 400 before storage when that config is invalid, regardless of serving-mode failure policy. During file-mode load, pre-existing DB/CP snapshot application, or cache rebuild, plugins registered OptionalFailOpen (metrics, tracing, and alerting instrumentation such as `prometheus_metrics`, `otel_tracing`, and `proxy_alerts`) instead emit a validation/construction warning and omit that plugin instance from the published cache while admitting the surrounding snapshot. Log sinks (`stdout_logging`, `http_logging`, `tcp_logging`, `udp_logging`, `kafka_logging`, `loki_logging`, `statsd_logging`, `ws_logging`, `ws_frame_logging`) are KeepLastKnownGood: an invalid enabled log sink rejects the candidate and the prior generation keeps serving. Disabled plugin configs are stored without construction, allowing secret-dependent plugins such as `basic_auth` to be staged before their runtime secret is provisioned. Enabling performs full validation. See `PluginConfigs` section for per-plugin schema definitions. Viewer/operator responses use the audit-safe projection while admin responses remain raw. For loki_logging, that projection preserves only endpoint scheme/host/port and redacts the path, query, authorization, and every custom-header value."
         },
         "scope": {
           "$ref": "#/$defs/PluginScope"
@@ -17709,6 +17758,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/MeshOutboundRegistryConfig"
@@ -17747,6 +17799,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/CorsConfig"
@@ -17917,6 +17972,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/RequestTransformerConfig"
@@ -17936,6 +17994,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/ResponseTransformerConfig"
@@ -17977,6 +18038,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/GraphqlConfig"
@@ -17996,6 +18060,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/GrpcMethodRouterConfig"
@@ -18015,6 +18082,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/GrpcDeadlineConfig"
@@ -18138,6 +18208,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/BodyValidatorConfig"
@@ -18604,6 +18677,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/A2aGatewayConfig"
@@ -18916,6 +18992,9 @@
                   }
                 },
                 "then": {
+                  "required": [
+                    "config"
+                  ],
                   "properties": {
                     "config": {
                       "$ref": "#/$defs/ApiChargebackConfig"
@@ -19508,6 +19587,13 @@
         }
       }
     },
+    "ProxyAlertsBaseHttpUrl": {
+      "type": "string",
+      "minLength": 1,
+      "format": "uri",
+      "pattern": "^[hH][tT][tT][pP][sS]?://(?![^/?#]*@)(?:\\[[^\\]%\\s\\x00-\\x1f\\x7f-\\x9f]+\\]|[^/?#:\\\\%\\s\\x00-\\x1f\\x7f-\\x9f]+)(?::0*(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?(?:/[^?#\\s\\x00-\\x1f\\x7f-\\x9f]*)?$",
+      "description": "HTTP or HTTPS base URL with a host (no percent-encoding or\nbackslashes), optional 0..=65535 port (leading zeros permitted), no\n`user:pass@` userinfo, no whitespace or C0/C1 control characters, and\nno query string or fragment. Used by native channels that append API\npaths (such as Opsgenie `/v2/alerts`). The constructor additionally\nparses the URL to validate full hostname and IPv6 literal syntax.\n"
+    },
     "ProxyAlertsChannel": {
       "oneOf": [
         {
@@ -19524,6 +19610,12 @@
         },
         {
           "$ref": "#/$defs/ProxyAlertsEmailChannel"
+        },
+        {
+          "$ref": "#/$defs/ProxyAlertsPagerDutyChannel"
+        },
+        {
+          "$ref": "#/$defs/ProxyAlertsOpsgenieChannel"
         }
       ],
       "discriminator": {
@@ -19533,13 +19625,15 @@
           "teams": "#/$defs/ProxyAlertsTeamsChannel",
           "discord": "#/$defs/ProxyAlertsDiscordChannel",
           "webhook": "#/$defs/ProxyAlertsWebhookChannel",
-          "email": "#/$defs/ProxyAlertsEmailChannel"
+          "email": "#/$defs/ProxyAlertsEmailChannel",
+          "pagerduty": "#/$defs/ProxyAlertsPagerDutyChannel",
+          "opsgenie": "#/$defs/ProxyAlertsOpsgenieChannel"
         }
       }
     },
     "ProxyAlertsConfig": {
       "type": "object",
-      "description": "Plugin: proxy_alerts — in-gateway anomaly notifications for proxy\ntraffic. Observes HTTP/gRPC transaction summaries, TCP/UDP stream\ndisconnect summaries, and WebSocket disconnect summaries, then sends\nTrigger/Resolve notifications to Slack, Microsoft Teams, Discord,\ngeneric HTTP webhooks, or SMTP email. See docs/proxy_alerts.md.\n\nUnknown top-level keys are rejected. Present values must match their\ndeclared types (`enabled` boolean, `quiet_hours_utc` array,\n`max_concurrent_dispatches` integer 1..=4294967295, `max_delivery_retries`\ninteger 0..=8, `delivery_retry_base_ms` / `delivery_retry_max_ms`\nintegers in [10, 60000]). The constructor additionally requires\n`delivery_retry_max_ms >= delivery_retry_base_ms`; standard JSON Schema\ncannot compare those sibling numbers, so this schema does not claim\ncomplete admission equivalence for that pair. The `channels` map remains\nopen for arbitrary channel names; each channel/rule variant is closed\nto its selected shape. Rules may also be `enabled: false` drafts.\nWebhook `method` is case-insensitive (constructor normalizes to\nPOST / PUT / PATCH). Channel URL and `*_env` strings must be nonempty;\nHTTP webhook URLs must be HTTP(S) with a host and no userinfo.\n\nEmail `subject_template` / `body_template` reject empty strings.\nSchema `maxLength` on those fields is a character ceiling for tooling;\nthe constructor enforces UTF-8 byte bounds (1024 / 65536) and balanced\n`${` template syntax. SMTP `username` / `username_env` must be paired\nwith `password` / `password_env` and vice versa. `from` / `to` use the\nconstructor's ASCII addr-spec grammar (not annotation-only `format: email`).\n\nRegistration is OptionalFailOpen. Admin create/update performs strict\nconstruction and returns HTTP 400 for an invalid enabled config before\nstoring it. During file-mode load, `ferrum-edge validate`, pre-existing\nDB/CP snapshot application, or cache rebuild, invalid enabled configs\nproduce a validation/construction warning and omit this instance from\nthe published plugin cache rather than rejecting the surrounding\nsnapshot. `ferrum-edge validate` can therefore exit 0 with optional\nplugin warnings; inspect those warnings to confirm the alert instance\nis active.\n",
+      "description": "Plugin: proxy_alerts — in-gateway anomaly notifications for proxy\ntraffic. Observes HTTP/gRPC transaction summaries, TCP/UDP stream\ndisconnect summaries, and WebSocket disconnect summaries, then sends\nTrigger/Resolve notifications to Slack, Microsoft Teams, Discord,\nPagerDuty, Opsgenie, generic HTTP webhooks, or SMTP email. See\ndocs/proxy_alerts.md.\n\nUnknown top-level keys are rejected. Present values must match their\ndeclared types (`enabled` boolean, `quiet_hours_utc` array,\n`max_concurrent_dispatches` integer 1..=4294967295, `max_delivery_retries`\ninteger 0..=8, `delivery_retry_base_ms` / `delivery_retry_max_ms`\nintegers in [10, 60000]). The constructor additionally requires\n`delivery_retry_max_ms >= delivery_retry_base_ms`; standard JSON Schema\ncannot compare those sibling numbers, so this schema does not claim\ncomplete admission equivalence for that pair. The `channels` map remains\nopen for arbitrary channel names; each channel/rule variant is closed\nto its selected shape. Rules may also be `enabled: false` drafts.\nWebhook `method` is case-insensitive (constructor normalizes to\nPOST / PUT / PATCH). Channel URL and `*_env` strings must be nonempty;\nHTTP webhook URLs must be HTTP(S) with a host and no userinfo.\n\nEmail `subject_template` / `body_template` reject empty strings.\nSchema `maxLength` on those fields is a character ceiling for tooling;\nthe constructor enforces UTF-8 byte bounds (1024 / 65536) and balanced\n`${` template syntax. SMTP `username` / `username_env` must be paired\nwith `password` / `password_env` and vice versa. `from` / `to` use the\nconstructor's ASCII addr-spec grammar (not annotation-only `format: email`).\n\nRegistration is OptionalFailOpen. Admin create/update performs strict\nconstruction and returns HTTP 400 for an invalid enabled config before\nstoring it. During file-mode load, `ferrum-edge validate`, pre-existing\nDB/CP snapshot application, or cache rebuild, invalid enabled configs\nproduce a validation/construction warning and omit this instance from\nthe published plugin cache rather than rejecting the surrounding\nsnapshot. `ferrum-edge validate` can therefore exit 0 with optional\nplugin warnings; inspect those warnings to confirm the alert instance\nis active.\n",
       "additionalProperties": false,
       "required": [
         "channels",
@@ -19693,14 +19787,28 @@
             "webhook_url_env": "FERRUM_PLUGIN_SECRET_ALERTS_SLACK_WEBHOOK",
             "channel_override": "#alerts-prod"
           },
-          "pagerduty_v2": {
+          "ops_pagerduty": {
+            "type": "pagerduty",
+            "routing_key_env": "FERRUM_PLUGIN_SECRET_PAGERDUTY_ROUTING_KEY",
+            "region": "us"
+          },
+          "ops_opsgenie": {
+            "type": "opsgenie",
+            "api_key_env": "FERRUM_PLUGIN_SECRET_OPSGENIE_API_KEY",
+            "region": "us",
+            "tags": [
+              "edge",
+              "prod"
+            ]
+          },
+          "custom_webhook": {
             "type": "webhook",
-            "url_env": "FERRUM_PLUGIN_SECRET_PAGERDUTY_EVENTS_URL",
+            "url_env": "FERRUM_PLUGIN_SECRET_ALERTS_CUSTOM_WEBHOOK_URL",
             "method": "POST",
             "headers": {
               "Content-Type": "application/json"
             },
-            "body_template": "{\"routing_key\":\"$ROUTING_KEY\",\"event_action\":\"${event_action}\",\"dedup_key\":\"${incident_key}\",\"payload\":{\"summary\":\"${rule_name}: ${reason}\",\"source\":\"${proxy_name}\",\"severity\":\"${severity}\"}}"
+            "body_template": "{\"event_action\":\"${event_action}\",\"dedup_key\":\"${incident_key}\",\"summary\":\"${rule_name}: ${reason}\",\"source\":\"${proxy_name}\",\"severity\":\"error\"}"
           }
         },
         "rules": [
@@ -19720,7 +19828,8 @@
             "window_seconds": 60,
             "channels": [
               "ops_slack",
-              "pagerduty_v2"
+              "ops_pagerduty",
+              "ops_opsgenie"
             ],
             "cooldown_seconds": 300,
             "recovery": {
@@ -20222,6 +20331,238 @@
         }
       ]
     },
+    "ProxyAlertsNativeHttpUrl": {
+      "type": "string",
+      "minLength": 1,
+      "format": "uri",
+      "pattern": "^[hH][tT][tT][pP][sS]?://(?![^/?#]*@)(?:\\[[^\\]%\\s\\x00-\\x1f\\x7f-\\x9f]+\\]|[^/?#:\\\\%\\s\\x00-\\x1f\\x7f-\\x9f]+)(?::0*(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?(?:[/?#][^\\s\\x00-\\x1f\\x7f-\\x9f]*)?$",
+      "description": "Strict HTTP or HTTPS URL for native channel overrides (such as\nPagerDuty `api_url`). Requires a host without percent-encoding or\nbackslashes, optional 0..=65535 port (leading zeros permitted), no\n`user:pass@` userinfo, and no whitespace or C0/C1 control characters.\n`format: uri` is a Draft 2020-12 annotation; the constructor also\nparses the URL to validate full hostname and IPv6 literal syntax.\n"
+    },
+    "ProxyAlertsOpsgenieChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Native Opsgenie Alert API v2 channel. Creates alerts at\n`POST <base>/v2/alerts` on Trigger/Info notifications and closes them\nat `POST <base>/v2/alerts/{alias}/close?identifierType=alias` on\nResolve notifications, authenticating with\n`Authorization: GenieKey <api_key>`. Exactly one of `api_key` or\n`api_key_env` is required, and `api_url` / `api_url_env` are mutually\nexclusive.\n",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "api_key"
+              ]
+            },
+            {
+              "required": [
+                "api_key_env"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "api_url",
+              "api_url_env"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "opsgenie"
+          ]
+        },
+        "api_key": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[!-~]+$",
+          "description": "Opsgenie Alert API v2 integration key (printable ASCII, no whitespace or control characters). Prefer `api_key_env` for secrets."
+        },
+        "api_key_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing the Opsgenie API key."
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us",
+            "eu"
+          ],
+          "default": "us",
+          "description": "Opsgenie service region (`us` -> `https://api.opsgenie.com`, `eu` -> `https://api.eu.opsgenie.com`). Ignored when `api_url` / `api_url_env` is set."
+        },
+        "api_url": {
+          "$ref": "#/$defs/ProxyAlertsBaseHttpUrl",
+          "description": "Optional custom Opsgenie Alert API base URL without query or fragment (overrides `region`)."
+        },
+        "api_url_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing a custom Opsgenie Alert API base URL."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `source` override (truncated to 100 characters on wire)."
+        },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `entity` override (defaults to proxy subject when present)."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional Opsgenie alert tags (at most 20 tags, each 1..=50 characters).",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          }
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5"
+          ],
+          "description": "Optional static Opsgenie priority override (defaults to mapping notification severity Critical..Info -> P1..P5)."
+        }
+      }
+    },
+    "ProxyAlertsPagerDutyChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Native PagerDuty Events API v2 channel. Sends `trigger` and `resolve`\nevents correlated by `dedup_key` (populated from `proxy_alerts`\n`incident_key`). Exactly one of `routing_key` or `routing_key_env` is\nrequired, and `api_url` / `api_url_env` are mutually exclusive.\n",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "routing_key"
+              ]
+            },
+            {
+              "required": [
+                "routing_key_env"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "api_url",
+              "api_url_env"
+            ]
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "api_url"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "api_url_env"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "api_url"
+                ],
+                "properties": {
+                  "api_url": {
+                    "pattern": "^[hH][tT][tT][pP][sS]?://[eE][vV][eE][nN][tT][sS](?:\\.[eE][uU])?\\.[pP][aA][gG][eE][rR][dD][uU][tT][yY]\\.[cC][oO][mM]\\.?(?:[:/?#]|$)"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "routing_key": {
+                "pattern": "^[0-9a-fA-F]{32}$"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "pagerduty"
+          ]
+        },
+        "routing_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!-~]+$",
+          "description": "PagerDuty Events API v2 integration/routing key. Must be a 32-character hexadecimal key whenever the resolved endpoint targets native PagerDuty (`events.pagerduty.com` or `events.eu.pagerduty.com`, whether via `region`, `api_url`, or `api_url_env`); custom relay endpoints accept any printable non-whitespace ASCII token up to 256 characters. Prefer `routing_key_env` for secrets."
+        },
+        "routing_key_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing the PagerDuty Events API v2 routing key."
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us",
+            "eu"
+          ],
+          "default": "us",
+          "description": "PagerDuty service region (`us` -> `https://events.pagerduty.com/v2/enqueue`, `eu` -> `https://events.eu.pagerduty.com/v2/enqueue`). Ignored when `api_url` / `api_url_env` is set."
+        },
+        "api_url": {
+          "$ref": "#/$defs/ProxyAlertsNativeHttpUrl",
+          "description": "Optional custom Events API v2 enqueue endpoint URL (overrides `region`)."
+        },
+        "api_url_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing a custom PagerDuty Events API v2 enqueue URL."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional default `payload.source` override (defaults to proxy subject or notification source)."
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.component` value included on Trigger events."
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.group` value included on Trigger events."
+        },
+        "class": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.class` value included on Trigger events."
+        }
+      }
+    },
     "ProxyAlertsQuietHourWindow": {
       "type": "object",
       "additionalProperties": false,
@@ -20713,7 +21054,7 @@
             "null"
           ],
           "additionalProperties": false,
-          "description": "Count MCP JSON-RPC tools/call requests instead of HTTP requests (null or omitted counts requests). Only tools/call is charged: each tools/call member of a JSON-RPC batch is one charge, including notification-form tools/call members (a tools/call without an id is still charged); notifications/* methods, initialize, tools/list, and every other method pass uncounted. The charge runs in before_proxy over the buffered body, with the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type); a body with duplicate member names, or a batch past 32 members / 1 MiB / 256 KiB per member, is refused with JSON-RPC -32600. So is an in-scope request whose Content-Type declares a charset other than UTF-8, and a body strict UTF-8 JSON cannot read (UTF-16/32, a byte-order mark, NaN, comments, invalid UTF-8) that could still carry a tools/call for a lenient upstream parser. These recognizer bounds are fixed at 32 members / 1 MiB / 256 KiB per member; setting mcp_gateway validation.max_batch_* above these values makes the limiter refuse the larger request with -32600. An in-scope request with non-identity Content-Encoding is refused with JSON-RPC -32017 unless an earlier decompression hook has removed the encoding. An exhausted budget is answered on HTTP 200 with a JSON-RPC error (code -32015, one per request-form batch member) plus x-ratelimit-* headers when expose_headers is set; a fail-closed Redis outage answers -32016. The mode is HTTP-only.",
+          "description": "Count MCP JSON-RPC tools/call requests instead of HTTP requests (null or omitted counts requests). Only tools/call is charged: each tools/call member of a JSON-RPC batch is one charge, including notification-form tools/call members (a tools/call without an id is still charged); notifications/* methods, initialize, tools/list, and every other method pass uncounted. The charge runs in before_proxy over the buffered body, with the media types mcp_gateway admits (application/json, application/json-rpc, +json, or no Content-Type). A body under any other label except native gRPC is held to the same rules when it may be a JSON document that could carry a tools/call, and passes uncounted otherwise; an encoded one is decoded by the shared representation gate first and counted after request transforms (a coding the gate cannot decode is refused with 400). A body with duplicate member names, or a batch past 32 members / 1 MiB / 256 KiB per member, is refused with JSON-RPC -32600. So is an in-scope request whose Content-Type declares a charset other than UTF-8, and a body strict UTF-8 JSON cannot read (UTF-16/32, a byte-order mark, NaN, comments, invalid UTF-8) that could still carry a tools/call for a lenient upstream parser. These recognizer bounds are fixed at 32 members / 1 MiB / 256 KiB per member; setting mcp_gateway validation.max_batch_* above these values makes the limiter refuse the larger request with -32600. A request under one of those media types (or with no Content-Type) with non-identity Content-Encoding is refused with JSON-RPC -32017 unless an earlier decompression hook has removed the encoding. An exhausted budget is answered on HTTP 200 with a JSON-RPC error (code -32015, one per request-form batch member) plus x-ratelimit-* headers when expose_headers is set; a fail-closed Redis outage answers -32016. The mode is HTTP-only.",
           "properties": {
             "endpoint_path": {
               "type": [
@@ -21806,7 +22147,7 @@
     "RequestTransformerConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: request_transformer — Modifies request headers, query params,\nand JSON body. Configuration is fail-closed: unknown top-level keys\nand unknown per-rule keys are rejected at plugin load time. Header\nand query rules enforce operation-exact fields (only add/update\naccept `value`; only rename accepts `new_key`; remove accepts\nneither). Every configured header `value` must be a valid HTTP\n`HeaderValue` (same complete syntax accepted at H1/H2/H3 emission),\nincluding rejection of CR/LF and other forbidden control bytes.\nUnknown operations / targets and missing required fields are also\nrejected. Every rule must set an explicit `target` (`header`,\n`query`, or `body`); there is no default.\n\nWhen `apply_route_overrides: true`, the plugin accepts an empty `rules`\narray so it can participate in the chain-level route-header final\nphase for per-rule transforms published by `mesh_route_dispatch` onto\n`RequestContext.route_override_request_transform`. Every enabled\ninstance applies only its static `rules` first; proxy core then applies\nthe matched route list exactly once after the last eligible instance —\nroute-level header writes win under multiple same-type instances and\npriority overrides. The Istio VirtualService translator auto-emits a\nproxy-scoped instance with `rules: []` + `apply_route_overrides: true`\non routes that carry `headers.request.{set,add,remove}` and have no\noperator-configured `request_transformer`. That exact translator-owned\nconsumer — generated id, proxy scope and ownership, empty `rules`, and\n`apply_route_overrides: true` — is ADDITIVE: a same-name global\ntransformer keeps its operator-authored header / query / body rules, so\na VS-translated route does not silently lose them and no shadowing\nwarning is emitted for it. An ordinary operator-configured proxy-scoped\ninstance keeps the normal proxy-replaces-global contract.\n\nAt least one of a non-empty `rules` array or `apply_route_overrides:\ntrue` is required: a config with no effect is rejected at plugin load\ntime. Per-operation required and forbidden properties are modelled in\nthe target-specific rule schemas below. Operation-incompatible extras\nare rejected by PRESENCE, so an explicit `null` fails exactly as a\nstring would; explicit `null` on an optional top-level field is\naccepted and treated as absent.\n",
+      "description": "Plugin: request_transformer — Modifies request headers, query params,\nand JSON body. Configuration is fail-closed: unknown top-level keys\nand unknown per-rule keys are rejected at plugin load time. Header\nand query rules enforce operation-exact fields (only add/update\naccept `value`; only rename accepts `new_key`; remove accepts\nneither). Every configured header `value` must be a valid HTTP\n`HeaderValue` (same complete syntax accepted at H1/H2/H3 emission),\nincluding rejection of CR/LF and other forbidden control bytes.\nBody rules apply to application/json, +json, text/json and\napplication/x-json bodies, and to JSON sent without a Content-Type.\nWith body rules, a JSON body that is content-coded, declared in a\ncharset other than UTF-8, or not one JSON document is refused with 400.\nSo is one with a member that differs from the path of a remove, update\nor rename rule only in letter case, unless a rule names that spelling.\nUnknown operations / targets and missing required fields are also\nrejected. Every rule must set an explicit `target` (`header`,\n`query`, or `body`); there is no default.\n\nWhen `apply_route_overrides: true`, the plugin accepts an empty `rules`\narray so it can participate in the chain-level route-header final\nphase for per-rule transforms published by `mesh_route_dispatch` onto\n`RequestContext.route_override_request_transform`. Every enabled\ninstance applies only its static `rules` first; proxy core then applies\nthe matched route list exactly once after the last eligible instance —\nroute-level header writes win under multiple same-type instances and\npriority overrides. The Istio VirtualService translator auto-emits a\nproxy-scoped instance with `rules: []` + `apply_route_overrides: true`\non routes that carry `headers.request.{set,add,remove}` and have no\noperator-configured `request_transformer`. That exact translator-owned\nconsumer — generated id, proxy scope and ownership, empty `rules`, and\n`apply_route_overrides: true` — is ADDITIVE: a same-name global\ntransformer keeps its operator-authored header / query / body rules, so\na VS-translated route does not silently lose them and no shadowing\nwarning is emitted for it. An ordinary operator-configured proxy-scoped\ninstance keeps the normal proxy-replaces-global contract.\n\nAt least one of a non-empty `rules` array or `apply_route_overrides:\ntrue` is required: a config with no effect is rejected at plugin load\ntime. Per-operation required and forbidden properties are modelled in\nthe target-specific rule schemas below. Operation-incompatible extras\nare rejected by PRESENCE, so an explicit `null` fails exactly as a\nstring would; explicit `null` on an optional top-level field is\naccepted and treated as absent.\n",
       "anyOf": [
         {
           "required": [
@@ -21910,7 +22251,7 @@
             "update",
             "rename"
           ],
-          "description": "add: insert if absent (does not overwrite). Note: this is\nthe historical Ferrum semantics, not Istio's \"append to\nmulti-value\" semantics — use `update` to overwrite.\nupdate: write the header value.\nremove: delete the header.\nrename: move old → new header name.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
+          "description": "add: insert if absent (does not overwrite). Note: this is\nthe historical Ferrum semantics, not Istio's \"append to\nmulti-value\" semantics — use `update` to overwrite.\nupdate: write the header value.\nremove: delete the header.\nrename: move old → new header name.\nBefore the rules run, request headers that differ from a rule's\n`key` or `new_key` only in `_` versus `-` are removed.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
         },
         "target": {
           "type": "string",
@@ -21963,7 +22304,7 @@
             "update",
             "rename"
           ],
-          "description": "add: append if the decoded name is absent (does not overwrite;\nexisting duplicates are left untouched).\nupdate: rewrite every matching decoded-name pair's value, or\nappend when absent.\nremove: delete every matching decoded-name pair.\nrename: rename every matching pair, preserving value encoding\nand key-without-equals shape; existing destination names stay.\nMutations apply to an ordered, duplicate-aware representation of\nthe retained raw query after authentication-owned credential\npairs (`auth.strip_query_param.*`) are removed from that input,\nand are published as the outbound query for every primary\nbackend URL builder and request_mirror. The proxy still applies\na final strip pass as defense in depth. A rename/update of a\nmarked credential name therefore cannot relocate the secret.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
+          "description": "add: append if the decoded name is absent (does not overwrite;\nexisting duplicates are left untouched).\nupdate: rewrite every matching decoded-name pair's value, or\nappend when absent.\nremove: delete every matching decoded-name pair.\nrename: rename every matching pair, preserving value encoding\nand key-without-equals shape; existing destination names stay.\nupdate, remove and rename drop a whole `&` segment that carries\nthe name behind a raw `;` (`a=1;name=2`), and match `+` in a\nname as a space.\nMutations apply to an ordered, duplicate-aware representation of\nthe retained raw query after authentication-owned credential\npairs (`auth.strip_query_param.*`) are removed from that input,\nand are published as the outbound query for every primary\nbackend URL builder and request_mirror. The proxy still applies\na final strip pass as defense in depth. A rename/update of a\nmarked credential name therefore cannot relocate the secret.\nOperation-incompatible extras are rejected: only add/update\nmay set `value`; only rename may set `new_key`; remove may\nset neither.\n"
         },
         "target": {
           "type": "string",
@@ -22886,7 +23227,7 @@
     "ServerlessFunctionConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: serverless_function — Invokes AWS Lambda, Azure Functions, or\nGoogle Cloud Functions as middleware in the proxy pipeline. The function\nis invoked in the finalized-request-egress phase, after request-body\ntransforms and after every final request-policy hook (WAF body rules,\nOpenAPI request schema, body validation, the post-transform request-size\nceiling) has accepted the exact backend-visible body, so those policies\nnever reject only after the function was contacted. Backend admission,\ncircuit-breaker, or transport checks can still fail later. In\n`pre_proxy` mode the function response can inject request headers and\nmetadata before the backend call. In `terminate` mode the function\nresponse is returned directly to the client. Native gRPC terminate\nrequires a JSON contract with `grpc_status` plus optional\n`message_base64` (raw protobuf bytes), `grpc_message`,\n`status_details_base64`, and custom `trailers`; the gateway frames an\nuncompressed unary DATA message and owns reserved terminal metadata.\nThe request is classified as native gRPC by the HTTP flavor the\nfrontend stamps at intake, not by a mutable effective content-type.\nEvery terminal trailer value is bounded by an 8 KiB wire-value\nceiling, measured after sanitization and after base64 or\npercent-encoding, and the complete terminal metadata block —\n`grpc-status`, `grpc-message`, `grpc-status-details-bin`, every\ncustom trailer, and `content-type` — is bounded by a separate 16 KiB\naggregate budget charged as name + value + 32 bytes per field, the\nway HTTP/2 charges `SETTINGS_MAX_HEADER_LIST_SIZE` and HTTP/3 charges\n`SETTINGS_MAX_FIELD_SECTION_SIZE`. Custom trailers are additionally\ncapped at 32 entries. `grpc_message` is authored as human-readable text\nand emitted in the canonical percent-encoded `grpc-message` wire form\n(uppercase hex for `%` and every byte outside the grammar's\nunescaped range). Custom trailers use the gRPC Custom-Metadata name\nalphabet and printable-ASCII value grammar; `-bin` values must be\nstandard base64 with or without padding. Names are case-insensitive,\nso two `trailers` members differing only in case are rejected rather\nthan one silently overwriting the other. The raw function output is\nalso screened for duplicate JSON object member names before parsing —\nbyte-identical, escaped-equivalent, or nested inside `trailers` — so a\ndocument whose terminal outcome depends on which parser reads it is\nrefused instead of resolved.\ngRPC-Web terminate is rejected with 500. Streaming and compression\ncontract shapes fail closed. Malformed or oversized function output\nfails closed without reflecting untrusted bodies. The validated\nframed response enters the shared response-body policy lifecycle, so\nconfigured gRPC response validators and limits still apply; if a body\npolicy or transform invalidates that authorized representation, the\nresponse fails closed to a nonzero gRPC error rather than degrading to\nan empty successful trailers-only reply. An over-limit raw function\nresponse on a native gRPC terminate request is likewise a mandatory\nrejection rather than a fall-through, even with `on_error: continue`.\nThe same representation is produced on HTTP/1.1, HTTP/2, and HTTP/3:\nthe HTTP/3 finalized-request-egress rejection is written through the\ncontext-aware writer, so the authored frame, the terminal metadata, and\nan original gRPC-Web client's browser framing all survive that\nboundary. The status-only shape carries\nthe same provenance: unchanged, it stays trailers-only and restores its\ncomplete terminal metadata (grpc-status, optional grpc-message,\ngrpc-status-details-bin, and validated custom trailers) from the\nvalidated contract rather than the reject header map, with an omitted\ngrpc-message emitted as omission rather than a synthesized reason; a\nchanged status or an unauthored body fails closed the same way and\ndiscards every authored terminal key with it, and it can never\nauthorize DATA. Cloud credential\nfields fall\nback to well-known environment variables. Every recognized provider\nfield is validated whenever it is SUPPLIED, independently of which\nprovider the row selects: JSON type, the Lambda Invoke identifier\ngrammars, the HTTP field-value grammar for credential headers, and the\nlexical URL contract. A well-typed, well-formed field belonging to an\ninactive provider stays accepted, so changing `provider` later cannot\nturn an already-admitted row into a constructor error. Terminate mode forwards\napplicable end-to-end response headers, preserving repeated Set-Cookie\nand list-valued Link while requiring Location, Content-Location, and\nRefresh to remain singleton,\nwhile stripping hop-by-hop, Connection-listed, transport-managed,\nprovider-control, and credential-bearing fields. URL-valued Location,\nContent-Location, Refresh (url= and bare URI forms after semicolon,\ncomma, or ASCII-whitespace delay separators), and every Link target are removed\nwhen a relative, absolute, encoded, or nested target exposes the\nconfigured signed function path/query. Duplicate singleton URL-valued\nfields fail closed instead of being comma-folded; repeated Link lines\nare revalidated as the exact combined list returned downstream.\nComplete signed paths match at\nslash-delimited segment boundaries even with added prefix or descendant\nsegments, not inside arbitrary substrings. The complete slash-trimmed\nsigned path is also protected when copied exactly into either side of a\ndecoded query pair; longer scalar lookalikes remain observable. Both\nnon-empty components of every configured query pair are protected\ncredential scalars: a key\nremains protected whether it is key-only (`?SIGNED_TOKEN=`) or paired\nwith a value (`?SIGNED_TOKEN=1`), and a non-empty value is protected\nindependently. Exact ASCII-case-insensitive URI scheme copies are also\ngoverned. Leading and trailing slashes remain part of each scalar;\na slash-only scalar remains protected and makes ambiguous URL-path\nsurfaces fail closed. Each scalar remains protected if copied into\neither side of another query pair or into decoded paths at URI-component\nboundaries (including path-parameter/query delimiters), and decoded fragments are checked\ndirectly at URI-component boundaries even when they are scalar rather\nthan URI-shaped. Query comparison\npercent-decodes generic URI components but preserves literal `+` characters\ninstead of applying form-data space conversion. Inspection checks\nexplicit numeric authority ports before normalization can erase default\nports, and is bounded to 16 KiB per field, 32 Link targets, 32 embedded\npath URI references, eight percent-decoding transforms, and two nested\nURI-reference hops. URI userinfo, residual\nencoding, malformed target syntax, malformed percent triplets,\npercent-decoded non-UTF-8 bytes, budget overflow, or another structural\nURI reference at the nesting boundary fails closed even for root\nfunction destinations, while unrelated URL targets, non-URL\nRefresh directives, quoted Link parameters, and scalar labels without\nsigned components remain observable.\nLater body rewrites invalidate ranges, validators, integrity metadata,\nand content-bound signatures while unmodified responses retain them;\n206 Partial Content and 226 IM Used responses skip rewriting to preserve\nrange and delta semantics; transform-dependent header hooks also decline\nthem rather than relabelling untouched bytes. Inspection still runs,\nand enforcing\nredaction-dependent plugins reject governed content when those bytes\ncannot be safely rewritten.\nProven pre-invocation payload-validation, unsupported-gRPC-Web,\nDNS-policy,\nand literal-IP-policy rejections release every acquired deduplication\nowner after commit. Real remote 502 responses remain application\nresponses; uncertain post-invocation failures retain their protection.\nDeduplicated terminal replays preserve the final status/body but use\nsanitized headers: session/authentication fields, Retry-After,\ntrace/correlation fields, and rate-limit counters are not replayed. The\nstored body is already finalized and bypasses ordinary presentation\ntransforms on replay while remaining subject to response inspection and\nfinal-body validation. A current-policy redaction decision runs only its\nrequired transform and fails closed with 502 if rewriting cannot\ncomplete.\nIf request_deduplication is attached, every same-protocol instance must\nhave a strictly lower effective priority than terminate mode; candidate\nadmission rejects equal or reversed ordering before persistence. This\ncandidate check derives static serverless capabilities without resolving\nCP-local cloud credentials; runtime construction still validates the\nnode-local credentials and environment fail closed. CP and admin\nadmission of the plugin config itself is shape-only for the same\nreason: every supplied field is validated, while AWS/Azure/GCP\ncredentials that intentionally exist only on data planes are resolved\nand enforced when the serving node builds its plugin cache. `validate`\ntherefore checks the shape of the row rather than whether the\nvalidating node holds the credentials the row needs at serve time.\nHEAD/204/205/304 bodies are empty. Automatic redirects are disabled;\npre_proxy accepts only 2xx as approval, while terminate may\nintentionally return only final 2xx-5xx statuses (200-599).\nInformational and out-of-range three-digit function statuses follow the\nconfigured error path. For aws_lambda, every non-2xx Lambda Invoke API\nstatus (throttling, access denied, a missing function, an oversized\npayload, a service fault) is authored by the Lambda service rather than\nby the function, so it is an invocation failure\n(`lambda_service_error`) under `on_error` / `error_status_code` in\nevery mode, and the AWS error body is never returned.\n",
+      "description": "Plugin: serverless_function — Invokes AWS Lambda, Azure Functions, or\nGoogle Cloud Functions as middleware in the proxy pipeline. The function\nis invoked in the finalized-request-egress phase, after request-body\ntransforms and after every final request-policy hook (WAF body rules,\nOpenAPI request schema, body validation, the post-transform request-size\nceiling) has accepted the exact backend-visible body, so those policies\nnever reject only after the function was contacted. Backend admission,\ncircuit-breaker, or transport checks can still fail later. In\n`pre_proxy` mode the function response can inject request headers and\nmetadata before the backend call. In `terminate` mode the function\nresponse is returned directly to the client. The function is not called\nfor a WebSocket upgrade, so a route that carries the plugin refuses one\nwith 403. Native gRPC terminate\nrequires a JSON contract with `grpc_status` plus optional\n`message_base64` (raw protobuf bytes), `grpc_message`,\n`status_details_base64`, and custom `trailers`; the gateway frames an\nuncompressed unary DATA message and owns reserved terminal metadata.\nThe request is classified as native gRPC by the HTTP flavor the\nfrontend stamps at intake, not by a mutable effective content-type.\nEvery terminal trailer value is bounded by an 8 KiB wire-value\nceiling, measured after sanitization and after base64 or\npercent-encoding, and the complete terminal metadata block —\n`grpc-status`, `grpc-message`, `grpc-status-details-bin`, every\ncustom trailer, and `content-type` — is bounded by a separate 16 KiB\naggregate budget charged as name + value + 32 bytes per field, the\nway HTTP/2 charges `SETTINGS_MAX_HEADER_LIST_SIZE` and HTTP/3 charges\n`SETTINGS_MAX_FIELD_SECTION_SIZE`. Custom trailers are additionally\ncapped at 32 entries. `grpc_message` is authored as human-readable text\nand emitted in the canonical percent-encoded `grpc-message` wire form\n(uppercase hex for `%` and every byte outside the grammar's\nunescaped range). Custom trailers use the gRPC Custom-Metadata name\nalphabet and printable-ASCII value grammar; `-bin` values must be\nstandard base64 with or without padding. Names are case-insensitive,\nso two `trailers` members differing only in case are rejected rather\nthan one silently overwriting the other. The raw function output is\nalso screened for duplicate JSON object member names before parsing —\nbyte-identical, escaped-equivalent, or nested inside `trailers` — so a\ndocument whose terminal outcome depends on which parser reads it is\nrefused instead of resolved.\ngRPC-Web terminate is rejected with 500. Streaming and compression\ncontract shapes fail closed. Malformed or oversized function output\nfails closed without reflecting untrusted bodies. The validated\nframed response enters the shared response-body policy lifecycle, so\nconfigured gRPC response validators and limits still apply; if a body\npolicy or transform invalidates that authorized representation, the\nresponse fails closed to a nonzero gRPC error rather than degrading to\nan empty successful trailers-only reply. An over-limit raw function\nresponse on a native gRPC terminate request is likewise a mandatory\nrejection rather than a fall-through, even with `on_error: continue`.\nThe same representation is produced on HTTP/1.1, HTTP/2, and HTTP/3:\nthe HTTP/3 finalized-request-egress rejection is written through the\ncontext-aware writer, so the authored frame, the terminal metadata, and\nan original gRPC-Web client's browser framing all survive that\nboundary. The status-only shape carries\nthe same provenance: unchanged, it stays trailers-only and restores its\ncomplete terminal metadata (grpc-status, optional grpc-message,\ngrpc-status-details-bin, and validated custom trailers) from the\nvalidated contract rather than the reject header map, with an omitted\ngrpc-message emitted as omission rather than a synthesized reason; a\nchanged status or an unauthored body fails closed the same way and\ndiscards every authored terminal key with it, and it can never\nauthorize DATA. Cloud credential\nfields fall\nback to well-known environment variables. Every recognized provider\nfield is validated whenever it is SUPPLIED, independently of which\nprovider the row selects: JSON type, the Lambda Invoke identifier\ngrammars, the HTTP field-value grammar for credential headers, and the\nlexical URL contract. A well-typed, well-formed field belonging to an\ninactive provider stays accepted, so changing `provider` later cannot\nturn an already-admitted row into a constructor error. Terminate mode forwards\napplicable end-to-end response headers, preserving repeated Set-Cookie\nand list-valued Link while requiring Location, Content-Location, and\nRefresh to remain singleton,\nwhile stripping hop-by-hop, Connection-listed, transport-managed,\nprovider-control, and credential-bearing fields. URL-valued Location,\nContent-Location, Refresh (url= and bare URI forms after semicolon,\ncomma, or ASCII-whitespace delay separators), and every Link target are removed\nwhen a relative, absolute, encoded, or nested target exposes the\nconfigured signed function path/query. Duplicate singleton URL-valued\nfields fail closed instead of being comma-folded; repeated Link lines\nare revalidated as the exact combined list returned downstream.\nComplete signed paths match at\nslash-delimited segment boundaries even with added prefix or descendant\nsegments, not inside arbitrary substrings. The complete slash-trimmed\nsigned path is also protected when copied exactly into either side of a\ndecoded query pair; longer scalar lookalikes remain observable. Both\nnon-empty components of every configured query pair are protected\ncredential scalars: a key\nremains protected whether it is key-only (`?SIGNED_TOKEN=`) or paired\nwith a value (`?SIGNED_TOKEN=1`), and a non-empty value is protected\nindependently. Exact ASCII-case-insensitive URI scheme copies are also\ngoverned. Leading and trailing slashes remain part of each scalar;\na slash-only scalar remains protected and makes ambiguous URL-path\nsurfaces fail closed. Each scalar remains protected if copied into\neither side of another query pair or into decoded paths at URI-component\nboundaries (including path-parameter/query delimiters), and decoded fragments are checked\ndirectly at URI-component boundaries even when they are scalar rather\nthan URI-shaped. Query comparison\npercent-decodes generic URI components but preserves literal `+` characters\ninstead of applying form-data space conversion. Inspection checks\nexplicit numeric authority ports before normalization can erase default\nports, and is bounded to 16 KiB per field, 32 Link targets, 32 embedded\npath URI references, eight percent-decoding transforms, and two nested\nURI-reference hops. URI userinfo, residual\nencoding, malformed target syntax, malformed percent triplets,\npercent-decoded non-UTF-8 bytes, budget overflow, or another structural\nURI reference at the nesting boundary fails closed even for root\nfunction destinations, while unrelated URL targets, non-URL\nRefresh directives, quoted Link parameters, and scalar labels without\nsigned components remain observable.\nLater body rewrites invalidate ranges, validators, integrity metadata,\nand content-bound signatures while unmodified responses retain them;\n206 Partial Content and 226 IM Used responses skip rewriting to preserve\nrange and delta semantics; transform-dependent header hooks also decline\nthem rather than relabelling untouched bytes. Inspection still runs,\nand enforcing\nredaction-dependent plugins reject governed content when those bytes\ncannot be safely rewritten.\nProven pre-invocation payload-validation, unsupported-gRPC-Web,\nDNS-policy,\nand literal-IP-policy rejections release every acquired deduplication\nowner after commit. Real remote 502 responses remain application\nresponses; uncertain post-invocation failures retain their protection.\nDeduplicated terminal replays preserve the final status/body but use\nsanitized headers: session/authentication fields, Retry-After,\ntrace/correlation fields, and rate-limit counters are not replayed. The\nstored body is already finalized and bypasses ordinary presentation\ntransforms on replay while remaining subject to response inspection and\nfinal-body validation. A current-policy redaction decision runs only its\nrequired transform and fails closed with 502 if rewriting cannot\ncomplete.\nIf request_deduplication is attached, every same-protocol instance must\nhave a strictly lower effective priority than terminate mode; candidate\nadmission rejects equal or reversed ordering before persistence. This\ncandidate check derives static serverless capabilities without resolving\nCP-local cloud credentials; runtime construction still validates the\nnode-local credentials and environment fail closed. CP and admin\nadmission of the plugin config itself is shape-only for the same\nreason: every supplied field is validated, while AWS/Azure/GCP\ncredentials that intentionally exist only on data planes are resolved\nand enforced when the serving node builds its plugin cache. `validate`\ntherefore checks the shape of the row rather than whether the\nvalidating node holds the credentials the row needs at serve time.\nHEAD/204/205/304 bodies are empty. Automatic redirects are disabled;\npre_proxy accepts only 2xx as approval, while terminate may\nintentionally return only final 2xx-5xx statuses (200-599).\nInformational and out-of-range three-digit function statuses follow the\nconfigured error path. For aws_lambda, every non-2xx Lambda Invoke API\nstatus (throttling, access denied, a missing function, an oversized\npayload, a service fault) is authored by the Lambda service rather than\nby the function, so it is an invocation failure\n(`lambda_service_error`) under `on_error` / `error_status_code` in\nevery mode, and the AWS error body is never returned.\n",
       "required": [
         "provider"
       ],
@@ -22998,7 +23339,7 @@
             "minLength": 1,
             "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
           },
-          "description": "Each entry must be a non-empty RFC 9110 HTTP field-name token (no empty string, spaces, or other separators), matching runtime admission. Header names to forward into the function payload (lowercased at config load). Values come from the finalized backend-visible header view (the function is invoked in the finalized-request-egress phase, after request-body transforms and every final request-policy hook), so a header an earlier plugin removed - authorization under strip_authorization_on_success, or a gateway-owned claim_headers destination with no verified claim - is omitted rather than re-read from the client's original request."
+          "description": "Each entry must be a non-empty RFC 9110 HTTP field-name token (no empty string, spaces, or other separators), matching runtime admission. Header names to forward into the function payload (lowercased at config load). Values come from the finalized backend-visible header view (the function is invoked in the finalized-request-egress phase, after request-body transforms and every final request-policy hook), so a header an earlier plugin removed - authorization under strip_authorization_on_success, or a gateway-owned claim_headers destination with no verified claim - is omitted rather than re-read from the client's original request. In pre_proxy mode a request that carries another spelling of a listed name (x_tenant for x-tenant) is rejected before the call with code ambiguous_header_spelling, even with on_error=continue; list both spellings to forward both."
         },
         "forward_query_params": {
           "type": "boolean",
@@ -24975,7 +25316,7 @@
           "default": 65536,
           "minimum": 1024,
           "maximum": 1048576,
-          "description": "Maximum serialized bytes for one admitted NDJSON record. Oversized records are dropped before enqueue."
+          "description": "Maximum serialized bytes for one admitted NDJSON record. A larger record is shortened and lists the cut fields in `truncated_fields`."
         },
         "buffer_max_bytes": {
           "type": "integer",
@@ -25396,7 +25737,7 @@
     },
     "TransformerBodyRenamePath": {
       "type": "string",
-      "description": "A dot-notation body path usable as a `rename` source or destination.\nArray indices are rejected at plugin load time: rename over an array is\nambiguous (move? swap? overwrite?) and `Vec::remove`'s leftward shift\nwould silently drop a trailing element. Use `remove` + `add` to relocate\nan array element. An ESCAPED numeric segment (`counts\\.0` — a literal\nkey named `counts.0`) remains valid, so the exclusion applies only to an\nunescaped path whose dot-delimited segments contain a plain integer.\n",
+      "description": "A dot-notation body path usable as a `rename` source or destination.\nArray indices are rejected at plugin load time: rename over an array is\nambiguous (move? swap? overwrite?) and `Vec::remove`'s leftward shift\nwould silently drop a trailing element. Body rules cannot reorder an\narray: `add` never inserts into an array (it skips an occupied index and\ncannot append), so `remove` + `add` drops the removed element. Replace a\nknown array whole with `update` instead. An ESCAPED numeric segment (`counts\\.0` — a literal\nkey named `counts.0`) remains valid, so the exclusion applies only to an\nunescaped path whose dot-delimited segments contain a plain integer.\n",
       "anyOf": [
         {
           "pattern": "\\\\"
@@ -25683,7 +26024,7 @@
           "default": 65536,
           "minimum": 1024,
           "maximum": 1048576,
-          "description": "Maximum serialized bytes for one admitted JSON record. Oversized records are dropped before enqueue."
+          "description": "Maximum serialized bytes for one admitted JSON record. A larger record is shortened and lists the cut fields in `truncated_fields`."
         },
         "buffer_max_bytes": {
           "type": "integer",
@@ -27967,7 +28308,7 @@
           "default": 65536,
           "minimum": 1024,
           "maximum": 1048576,
-          "description": "Maximum serialized size of one admitted log record"
+          "description": "Maximum serialized size of one admitted log record. A larger record is shortened and lists the cut fields in `truncated_fields`."
         },
         "buffer_max_bytes": {
           "type": "integer",

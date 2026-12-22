@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/ai_request_guard.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/ai_request_guard.schema.json",
   "title": "ai_request_guard plugin config",
-  "description": "The `config` object of an enabled `ai_request_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component AiRequestGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_request_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component AiRequestGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_request_guard",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/AiRequestGuardConfig"
     },
     "config_required_when_enabled": true
@@ -21,7 +21,7 @@
     "AiRequestGuardConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: ai_request_guard — Validates and constrains AI/LLM API requests. All five numeric limits (`max_tokens_limit`, `default_max_tokens`, `max_choices`, `max_messages`, `max_prompt_characters`) are unsigned 64-bit integers: negative, fractional, and above-`uint64` values are rejected at plugin construction, and `0` is a valid, maximally strict setting rather than \"unset\" (omit the field to leave the policy unconfigured). Two relationships between sibling values are also enforced at construction and are **not** expressible in JSON Schema 2020-12, so a schema-valid configuration can still be refused by `ferrum-edge validate` and at startup; operator tooling must apply them as supplemental validation: `default_max_tokens` must be `<=` `max_tokens_limit` when both are set, and `temperature_range[0]` must be `<=` `temperature_range[1]`.",
+      "description": "Plugin: ai_request_guard — Validates and constrains AI/LLM API requests. It does not read WebSocket messages, so a route that carries it refuses a WebSocket upgrade with 403. All five numeric limits (`max_tokens_limit`, `default_max_tokens`, `max_choices`, `max_messages`, `max_prompt_characters`) are unsigned 64-bit integers: negative, fractional, and above-`uint64` values are rejected at plugin construction, and `0` is a valid, maximally strict setting rather than \"unset\" (omit the field to leave the policy unconfigured). Two relationships between sibling values are also enforced at construction and are **not** expressible in JSON Schema 2020-12, so a schema-valid configuration can still be refused by `ferrum-edge validate` and at startup; operator tooling must apply them as supplemental validation: `default_max_tokens` must be `<=` `max_tokens_limit` when both are set, and `temperature_range[0]` must be `<=` `temperature_range[1]`.",
       "anyOf": [
         {
           "required": [
@@ -236,7 +236,7 @@
         "fail_on_uninspectable_body": {
           "type": "boolean",
           "default": true,
-          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, or a document over the duplicate-scan budgets), or still compressed after request transforms (no compression/decompress_request decoded it). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
+          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, or a document over the duplicate-scan budgets), declared in a charset other than UTF-8, or still compressed after request transforms (no compression/decompress_request decoded it). A compressed body under a label that does not declare JSON is decoded by the shared request representation gate and evaluated as plaintext, and refused with 400 when the gate cannot decode it. In scope are declared-JSON bodies, bodies under a missing or non-JSON Content-Type that may be a JSON document to some decoder (strict JSON, a BOM, UTF-16/UTF-32, NUL bytes or Unicode whitespace ahead of a JSON-shaped character, a leading comment, a root array or scalar; the same sniff ai_prompt_shield and ai_semantic_firewall use), and native gRPC requests (for application/grpc+json the request is buffered, every message must be an uncompressed gRPC DATA frame and is evaluated as a JSON request, with malformed_grpc_frames / compressed_grpc_message otherwise; for other native gRPC labels a bounded prefix decides whether the body is gRPC-framed — non-framed bodies are buffered and inspected as JSON or refused as malformed_grpc_frames, while valid gRPC streams pass through with incremental frame validation and fail closed only on strict JSON documents in the bounded first frame or malformed/truncated frames). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
         }
       }
     }

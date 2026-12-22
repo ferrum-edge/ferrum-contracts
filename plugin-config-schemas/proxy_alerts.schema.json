@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.1.1/proxy_alerts.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/proxy_alerts.schema.json",
   "title": "proxy_alerts plugin config",
-  "description": "The `config` object of an enabled `proxy_alerts` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.1.1 (ff9cd8e0fc4a1456505d378d922773e9b3fbdb13), component ProxyAlertsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `proxy_alerts` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component ProxyAlertsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "proxy_alerts",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.1.1",
-      "commit": "ff9cd8e0fc4a1456505d378d922773e9b3fbdb13",
+      "ref": "v1.2.0",
+      "commit": "@@EDGE_COMMIT@@",
       "path": "openapi.yaml",
-      "sha256": "b14909f8f08ba870604110248db9fc1561e7db624b9198c3fe2318d4dfac0c4b",
+      "sha256": "@@EDGE_OPENAPI_SHA256@@",
       "pointer": "#/components/schemas/ProxyAlertsConfig"
     },
     "config_required_when_enabled": true
@@ -20,7 +20,7 @@
   "$defs": {
     "DisconnectCause": {
       "type": "string",
-      "description": "Stream session termination cause. `gateway_policy` is a gateway admission or dispatch-policy decision before any backend was selected (for example opaque-TLS SNI fail-closed refusal).",
+      "description": "Stream session termination cause. `gateway_policy` is a decision of the gateway itself: an admission or dispatch-policy refusal before any backend was selected (for example opaque-TLS SNI fail-closed refusal), or the end of an established UDP or DTLS session whose target left the route's pool.",
       "enum": [
         "idle_timeout",
         "recv_error",
@@ -44,15 +44,24 @@
         "response_body_too_large",
         "gateway_buffer_capacity",
         "request_body_too_large",
+        "request_header_too_large",
         "connection_pool_error",
         "port_exhaustion",
         "graceful_remote_close",
         "dispatch_policy_rejected",
         "backend_connection_limit",
         "trust_withdrawn",
+        "backend_protocol_mismatch",
         "request_error"
       ],
-      "description": "Stable classification of a backend dispatch failure. Emitted on\n`TransactionSummary.error_class` / `StreamTransactionSummary.error_class`\nand used by alert rules. `graceful_remote_close` is the HTTP/3 backend's\nspec-legal teardown signal (RFC 9114 §8.1) — the request still 502s but\nthe connection stays H3-capable. `dispatch_policy_rejected` covers\nterminal gateway decisions taken before any backend dial (for example\nan unsupportable backend TLS SNI override) and is intentionally not a\nconnection error, so retry policies do not fire.\n`gateway_buffer_capacity` is the gateway's process-wide budget for\n*retained* (buffered) response bodies refusing another response: the\nbackend answered correctly and within every configured per-response\nceiling, so the refusal is gateway-local transient capacity. It is\nhealth-neutral (no circuit-breaker, passive-health, or\nadaptive-concurrency effect) and not retried, and it surfaces as HTTP\n`503` or gRPC `RESOURCE_EXHAUSTED` — never as a backend `502` /\n`response_body_too_large`.\n`backend_connection_limit` is the gateway refusing to open one more\nphysical backend connection because the destination is already at its\nDestinationRule `connectionPool.tcp.maxConnections` ceiling. Nothing was\ndialed, so it is health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect) — a saturated\noperator-configured ceiling must never eject a healthy destination —\nwhile still being pre-wire, so `retry_on_connect_failure` may rotate to\nanother load-balanced target with its own admission lane.\n`trust_withdrawn` is a gateway-to-mesh transport refused because an\naccepted gateway trust publication withdrew an authority: the connection\nwas dialed under the outgoing trust generation, or a checked-out\ntransport was retired before it could open the next stream. Nothing was\nsent, so it is health-neutral for the same reason as\n`backend_connection_limit` — withdrawing a root is gateway policy, not\nevidence about the destination workload — while staying pre-wire, so a\nretry re-dials under the freshly published trust generation.\n"
+      "description": "Stable classification of a backend dispatch failure. Emitted on\n`TransactionSummary.error_class` / `StreamTransactionSummary.error_class`\nand used by alert rules. `graceful_remote_close` is the HTTP/3 backend's\nspec-legal teardown signal (RFC 9114 §8.1) — the request still 502s but\nthe connection stays H3-capable. `connection_pool_error` also covers a\nrequest an HTTP/3 backend refused without processing it\n(`H3_REQUEST_REJECTED`). `dispatch_policy_rejected` covers\nterminal gateway decisions taken before any backend dial (for example\nan unsupportable backend TLS SNI override) and is intentionally not a\nconnection error, so retry policies do not fire.\n`gateway_buffer_capacity` is the gateway's process-wide budget for\n*retained* (buffered) response bodies refusing another response: the\nbackend answered correctly and within every configured per-response\nceiling, so the refusal is gateway-local transient capacity. It is\nhealth-neutral (no circuit-breaker, passive-health, or\nadaptive-concurrency effect) and not retried, and it surfaces as HTTP\n`503` or gRPC `RESOURCE_EXHAUSTED` — never as a backend `502` /\n`response_body_too_large`.\n`backend_connection_limit` is the gateway refusing to open one more\nphysical backend connection because the destination is already at its\nDestinationRule `connectionPool.tcp.maxConnections` ceiling. Nothing was\ndialed, so it is health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect) — a saturated\noperator-configured ceiling must never eject a healthy destination —\nwhile still being pre-wire, so `retry_on_connect_failure` may rotate to\nanother load-balanced target with its own admission lane.\n`trust_withdrawn` is a gateway-to-mesh transport refused because an\naccepted gateway trust publication withdrew an authority: the connection\nwas dialed under the outgoing trust generation, or a checked-out\ntransport was retired before it could open the next stream. Nothing was\nsent, so it is health-neutral for the same reason as\n`backend_connection_limit` — withdrawing a root is gateway policy, not\nevidence about the destination workload — while staying pre-wire, so a\nretry re-dials under the freshly published trust generation.\n`backend_protocol_mismatch` is a backend that accepted the connection\nbut did not serve the HTTP version the request selected, and has never\nshown that it does: a gRPC `Content-Type` to a backend that serves\nHTTP/1.1, or a request without one (a WebSocket upgrade included) to a\nbackend that serves only HTTP/2. It describes the request, so it is\nhealth-neutral like `backend_connection_limit`. A backend that has\nserved the version before keeps the transport class, and so do refused\nconnections and certificate failures; all of those count against the\nbackend.\n`request_header_too_large` is a client request whose initial header\nsection or client-supplied request trailers exceeded a native HTTP/3\nbackend's advertised `SETTINGS_MAX_FIELD_SECTION_SIZE` (RFC 9114\n§4.2.2), refused locally by the HTTP/3 client stack (pre-wire for\ninitial headers; post-wire on an already-open stream for request\ntrailers). When the response has not started it surfaces as HTTP `431`\n(native gRPC Trailers-Only `RESOURCE_EXHAUSTED`) with no\n`X-Gateway-Error`; on full-duplex native-H3 gRPC after response headers\nare committed it ends with terminal `RESOURCE_EXHAUSTED` trailers while\nno response DATA bytes have been offered or a stream reset\n(`H3_INTERNAL_ERROR`) once response DATA bytes have been offered. It is\nnon-retryable, health-neutral (no circuit-breaker, passive-health,\nload-balancer-penalty, or adaptive-concurrency effect), suppressed from\nsticky-session rebinding, and does not downgrade cached HTTP/3\ncapabilities.\n"
+    },
+    "ProxyAlertsBaseHttpUrl": {
+      "type": "string",
+      "minLength": 1,
+      "format": "uri",
+      "pattern": "^[hH][tT][tT][pP][sS]?://(?![^/?#]*@)(?:\\[[^\\]%\\s\\x00-\\x1f\\x7f-\\x9f]+\\]|[^/?#:\\\\%\\s\\x00-\\x1f\\x7f-\\x9f]+)(?::0*(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?(?:/[^?#\\s\\x00-\\x1f\\x7f-\\x9f]*)?$",
+      "description": "HTTP or HTTPS base URL with a host (no percent-encoding or\nbackslashes), optional 0..=65535 port (leading zeros permitted), no\n`user:pass@` userinfo, no whitespace or C0/C1 control characters, and\nno query string or fragment. Used by native channels that append API\npaths (such as Opsgenie `/v2/alerts`). The constructor additionally\nparses the URL to validate full hostname and IPv6 literal syntax.\n"
     },
     "ProxyAlertsChannel": {
       "oneOf": [
@@ -70,6 +79,12 @@
         },
         {
           "$ref": "#/$defs/ProxyAlertsEmailChannel"
+        },
+        {
+          "$ref": "#/$defs/ProxyAlertsPagerDutyChannel"
+        },
+        {
+          "$ref": "#/$defs/ProxyAlertsOpsgenieChannel"
         }
       ],
       "discriminator": {
@@ -79,13 +94,15 @@
           "teams": "#/$defs/ProxyAlertsTeamsChannel",
           "discord": "#/$defs/ProxyAlertsDiscordChannel",
           "webhook": "#/$defs/ProxyAlertsWebhookChannel",
-          "email": "#/$defs/ProxyAlertsEmailChannel"
+          "email": "#/$defs/ProxyAlertsEmailChannel",
+          "pagerduty": "#/$defs/ProxyAlertsPagerDutyChannel",
+          "opsgenie": "#/$defs/ProxyAlertsOpsgenieChannel"
         }
       }
     },
     "ProxyAlertsConfig": {
       "type": "object",
-      "description": "Plugin: proxy_alerts — in-gateway anomaly notifications for proxy\ntraffic. Observes HTTP/gRPC transaction summaries, TCP/UDP stream\ndisconnect summaries, and WebSocket disconnect summaries, then sends\nTrigger/Resolve notifications to Slack, Microsoft Teams, Discord,\ngeneric HTTP webhooks, or SMTP email. See docs/proxy_alerts.md.\n\nUnknown top-level keys are rejected. Present values must match their\ndeclared types (`enabled` boolean, `quiet_hours_utc` array,\n`max_concurrent_dispatches` integer 1..=4294967295, `max_delivery_retries`\ninteger 0..=8, `delivery_retry_base_ms` / `delivery_retry_max_ms`\nintegers in [10, 60000]). The constructor additionally requires\n`delivery_retry_max_ms >= delivery_retry_base_ms`; standard JSON Schema\ncannot compare those sibling numbers, so this schema does not claim\ncomplete admission equivalence for that pair. The `channels` map remains\nopen for arbitrary channel names; each channel/rule variant is closed\nto its selected shape. Rules may also be `enabled: false` drafts.\nWebhook `method` is case-insensitive (constructor normalizes to\nPOST / PUT / PATCH). Channel URL and `*_env` strings must be nonempty;\nHTTP webhook URLs must be HTTP(S) with a host and no userinfo.\n\nEmail `subject_template` / `body_template` reject empty strings.\nSchema `maxLength` on those fields is a character ceiling for tooling;\nthe constructor enforces UTF-8 byte bounds (1024 / 65536) and balanced\n`${` template syntax. SMTP `username` / `username_env` must be paired\nwith `password` / `password_env` and vice versa. `from` / `to` use the\nconstructor's ASCII addr-spec grammar (not annotation-only `format: email`).\n\nRegistration is OptionalFailOpen. Admin create/update performs strict\nconstruction and returns HTTP 400 for an invalid enabled config before\nstoring it. During file-mode load, `ferrum-edge validate`, pre-existing\nDB/CP snapshot application, or cache rebuild, invalid enabled configs\nproduce a validation/construction warning and omit this instance from\nthe published plugin cache rather than rejecting the surrounding\nsnapshot. `ferrum-edge validate` can therefore exit 0 with optional\nplugin warnings; inspect those warnings to confirm the alert instance\nis active.\n",
+      "description": "Plugin: proxy_alerts — in-gateway anomaly notifications for proxy\ntraffic. Observes HTTP/gRPC transaction summaries, TCP/UDP stream\ndisconnect summaries, and WebSocket disconnect summaries, then sends\nTrigger/Resolve notifications to Slack, Microsoft Teams, Discord,\nPagerDuty, Opsgenie, generic HTTP webhooks, or SMTP email. See\ndocs/proxy_alerts.md.\n\nUnknown top-level keys are rejected. Present values must match their\ndeclared types (`enabled` boolean, `quiet_hours_utc` array,\n`max_concurrent_dispatches` integer 1..=4294967295, `max_delivery_retries`\ninteger 0..=8, `delivery_retry_base_ms` / `delivery_retry_max_ms`\nintegers in [10, 60000]). The constructor additionally requires\n`delivery_retry_max_ms >= delivery_retry_base_ms`; standard JSON Schema\ncannot compare those sibling numbers, so this schema does not claim\ncomplete admission equivalence for that pair. The `channels` map remains\nopen for arbitrary channel names; each channel/rule variant is closed\nto its selected shape. Rules may also be `enabled: false` drafts.\nWebhook `method` is case-insensitive (constructor normalizes to\nPOST / PUT / PATCH). Channel URL and `*_env` strings must be nonempty;\nHTTP webhook URLs must be HTTP(S) with a host and no userinfo.\n\nEmail `subject_template` / `body_template` reject empty strings.\nSchema `maxLength` on those fields is a character ceiling for tooling;\nthe constructor enforces UTF-8 byte bounds (1024 / 65536) and balanced\n`${` template syntax. SMTP `username` / `username_env` must be paired\nwith `password` / `password_env` and vice versa. `from` / `to` use the\nconstructor's ASCII addr-spec grammar (not annotation-only `format: email`).\n\nRegistration is OptionalFailOpen. Admin create/update performs strict\nconstruction and returns HTTP 400 for an invalid enabled config before\nstoring it. During file-mode load, `ferrum-edge validate`, pre-existing\nDB/CP snapshot application, or cache rebuild, invalid enabled configs\nproduce a validation/construction warning and omit this instance from\nthe published plugin cache rather than rejecting the surrounding\nsnapshot. `ferrum-edge validate` can therefore exit 0 with optional\nplugin warnings; inspect those warnings to confirm the alert instance\nis active.\n",
       "additionalProperties": false,
       "required": [
         "channels",
@@ -239,14 +256,28 @@
             "webhook_url_env": "FERRUM_PLUGIN_SECRET_ALERTS_SLACK_WEBHOOK",
             "channel_override": "#alerts-prod"
           },
-          "pagerduty_v2": {
+          "ops_pagerduty": {
+            "type": "pagerduty",
+            "routing_key_env": "FERRUM_PLUGIN_SECRET_PAGERDUTY_ROUTING_KEY",
+            "region": "us"
+          },
+          "ops_opsgenie": {
+            "type": "opsgenie",
+            "api_key_env": "FERRUM_PLUGIN_SECRET_OPSGENIE_API_KEY",
+            "region": "us",
+            "tags": [
+              "edge",
+              "prod"
+            ]
+          },
+          "custom_webhook": {
             "type": "webhook",
-            "url_env": "FERRUM_PLUGIN_SECRET_PAGERDUTY_EVENTS_URL",
+            "url_env": "FERRUM_PLUGIN_SECRET_ALERTS_CUSTOM_WEBHOOK_URL",
             "method": "POST",
             "headers": {
               "Content-Type": "application/json"
             },
-            "body_template": "{\"routing_key\":\"$ROUTING_KEY\",\"event_action\":\"${event_action}\",\"dedup_key\":\"${incident_key}\",\"payload\":{\"summary\":\"${rule_name}: ${reason}\",\"source\":\"${proxy_name}\",\"severity\":\"${severity}\"}}"
+            "body_template": "{\"event_action\":\"${event_action}\",\"dedup_key\":\"${incident_key}\",\"summary\":\"${rule_name}: ${reason}\",\"source\":\"${proxy_name}\",\"severity\":\"error\"}"
           }
         },
         "rules": [
@@ -266,7 +297,8 @@
             "window_seconds": 60,
             "channels": [
               "ops_slack",
-              "pagerduty_v2"
+              "ops_pagerduty",
+              "ops_opsgenie"
             ],
             "cooldown_seconds": 300,
             "recovery": {
@@ -767,6 +799,238 @@
           }
         }
       ]
+    },
+    "ProxyAlertsNativeHttpUrl": {
+      "type": "string",
+      "minLength": 1,
+      "format": "uri",
+      "pattern": "^[hH][tT][tT][pP][sS]?://(?![^/?#]*@)(?:\\[[^\\]%\\s\\x00-\\x1f\\x7f-\\x9f]+\\]|[^/?#:\\\\%\\s\\x00-\\x1f\\x7f-\\x9f]+)(?::0*(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?(?:[/?#][^\\s\\x00-\\x1f\\x7f-\\x9f]*)?$",
+      "description": "Strict HTTP or HTTPS URL for native channel overrides (such as\nPagerDuty `api_url`). Requires a host without percent-encoding or\nbackslashes, optional 0..=65535 port (leading zeros permitted), no\n`user:pass@` userinfo, and no whitespace or C0/C1 control characters.\n`format: uri` is a Draft 2020-12 annotation; the constructor also\nparses the URL to validate full hostname and IPv6 literal syntax.\n"
+    },
+    "ProxyAlertsOpsgenieChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Native Opsgenie Alert API v2 channel. Creates alerts at\n`POST <base>/v2/alerts` on Trigger/Info notifications and closes them\nat `POST <base>/v2/alerts/{alias}/close?identifierType=alias` on\nResolve notifications, authenticating with\n`Authorization: GenieKey <api_key>`. Exactly one of `api_key` or\n`api_key_env` is required, and `api_url` / `api_url_env` are mutually\nexclusive.\n",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "api_key"
+              ]
+            },
+            {
+              "required": [
+                "api_key_env"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "api_url",
+              "api_url_env"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "opsgenie"
+          ]
+        },
+        "api_key": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[!-~]+$",
+          "description": "Opsgenie Alert API v2 integration key (printable ASCII, no whitespace or control characters). Prefer `api_key_env` for secrets."
+        },
+        "api_key_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing the Opsgenie API key."
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us",
+            "eu"
+          ],
+          "default": "us",
+          "description": "Opsgenie service region (`us` -> `https://api.opsgenie.com`, `eu` -> `https://api.eu.opsgenie.com`). Ignored when `api_url` / `api_url_env` is set."
+        },
+        "api_url": {
+          "$ref": "#/$defs/ProxyAlertsBaseHttpUrl",
+          "description": "Optional custom Opsgenie Alert API base URL without query or fragment (overrides `region`)."
+        },
+        "api_url_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing a custom Opsgenie Alert API base URL."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `source` override (truncated to 100 characters on wire)."
+        },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `entity` override (defaults to proxy subject when present)."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional Opsgenie alert tags (at most 20 tags, each 1..=50 characters).",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          }
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5"
+          ],
+          "description": "Optional static Opsgenie priority override (defaults to mapping notification severity Critical..Info -> P1..P5)."
+        }
+      }
+    },
+    "ProxyAlertsPagerDutyChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "description": "Native PagerDuty Events API v2 channel. Sends `trigger` and `resolve`\nevents correlated by `dedup_key` (populated from `proxy_alerts`\n`incident_key`). Exactly one of `routing_key` or `routing_key_env` is\nrequired, and `api_url` / `api_url_env` are mutually exclusive.\n",
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "routing_key"
+              ]
+            },
+            {
+              "required": [
+                "routing_key_env"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "api_url",
+              "api_url_env"
+            ]
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "api_url"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "api_url_env"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "api_url"
+                ],
+                "properties": {
+                  "api_url": {
+                    "pattern": "^[hH][tT][tT][pP][sS]?://[eE][vV][eE][nN][tT][sS](?:\\.[eE][uU])?\\.[pP][aA][gG][eE][rR][dD][uU][tT][yY]\\.[cC][oO][mM]\\.?(?:[:/?#]|$)"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "routing_key": {
+                "pattern": "^[0-9a-fA-F]{32}$"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "pagerduty"
+          ]
+        },
+        "routing_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[!-~]+$",
+          "description": "PagerDuty Events API v2 integration/routing key. Must be a 32-character hexadecimal key whenever the resolved endpoint targets native PagerDuty (`events.pagerduty.com` or `events.eu.pagerduty.com`, whether via `region`, `api_url`, or `api_url_env`); custom relay endpoints accept any printable non-whitespace ASCII token up to 256 characters. Prefer `routing_key_env` for secrets."
+        },
+        "routing_key_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing the PagerDuty Events API v2 routing key."
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "us",
+            "eu"
+          ],
+          "default": "us",
+          "description": "PagerDuty service region (`us` -> `https://events.pagerduty.com/v2/enqueue`, `eu` -> `https://events.eu.pagerduty.com/v2/enqueue`). Ignored when `api_url` / `api_url_env` is set."
+        },
+        "api_url": {
+          "$ref": "#/$defs/ProxyAlertsNativeHttpUrl",
+          "description": "Optional custom Events API v2 enqueue endpoint URL (overrides `region`)."
+        },
+        "api_url_env": {
+          "$ref": "#/$defs/ProxyAlertsEnvName",
+          "description": "Environment variable containing a custom PagerDuty Events API v2 enqueue URL."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional default `payload.source` override (defaults to proxy subject or notification source)."
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.component` value included on Trigger events."
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.group` value included on Trigger events."
+        },
+        "class": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional `payload.class` value included on Trigger events."
+        }
+      }
     },
     "ProxyAlertsQuietHourWindow": {
       "type": "object",

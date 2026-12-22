@@ -23,6 +23,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.0.1`](releases/contracts-edge-1.0.1.md) | `v1.0.1`, `a2974b9f1594de32fec3722612f899946486a8ab` | Wire shapes and admin rules unchanged from `v1.0.0`; repinned to Edge `v1.0.1` (`openapi.yaml` bumps `info.version` and five example version strings `1.0.0` -> `1.0.1`; ConfigSync build identity bumps to `1.0.1+configsync.r10`) |
 | [`1.1.0`](releases/contracts-edge-1.1.0.md) | `v1.1.0`, `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` | Wire shapes and admin rules unchanged from `v1.0.1` (`src/admin/` is byte-identical); [consumer credential descriptions](#edge-v110-consumer-credential-descriptions) corrected in `openapi.yaml` and `docs/admin_api.md`; ConfigSync build identity bumps to `1.1.0+configsync.r10` |
 | [`1.1.1`](releases/contracts-edge-1.1.1.md) | `v1.1.1`, `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` | Wire shapes and admin rules unchanged from `v1.1.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`; ConfigSync build identity bumps to `1.1.1+configsync.r10` |
+| [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `@@EDGE_COMMIT@@` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -334,7 +335,8 @@ keep unchanged wire shapes):
   The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0`,
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
-  unchanged across the `1.0`/`1.1` releases; mixed-version control and data
+  unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0` has
+  [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -388,21 +390,25 @@ is byte-identical to `v1.0.1`) and no wire shape. Its `openapi.yaml`
 The generated `resource-schemas/ConsumerCreate.schema.json` changes only those
 descriptions.
 
-### Unreleased on Edge main after v1.1.1
+### Edge v1.2.0 admin rules
 
-Checked at Edge `main`
-[`cac05e6b50eda257842df88ffefca3ac440193d7`](https://github.com/ferrum-edge/ferrum-edge/commit/cac05e6b50eda257842df88ffefca3ac440193d7);
-not in published `v1.1.1`. The versioned schemas in this repository
-(`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+Source: Edge `v1.2.0` (`@@EDGE_COMMIT@@`). The versioned schemas in this
+repository (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
 `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2 and
-`diagnostic-ref` v1) keep their wire shapes: the `ConditionalBackupMetadata`,
-`ResourceETagMap`, `BackendEgressPolicyResponse`,
-`DataPlaneEgressAttestation`, `DeploymentSnapshot`, `StoredContentDigest` and
-`DeploymentMutationAcknowledgement` components are unchanged, and
-`DiagnosticRefLookup` changes only descriptions. These are owner runtime rules
-and OpenAPI descriptions; the next release PR re-reads them from the published
-Edge tag.
+`diagnostic-ref` v1) keep their wire shapes. These are owner runtime rules and
+OpenAPI descriptions.
 
+- **Address class of one host in backend egress metadata** (Edge
+  [#8143](https://github.com/ferrum-edge/ferrum-edge/pull/8143)). Edge
+  classifies `168.63.129.16`, a cloud platform service address in a public
+  block, and its embedded IPv6 forms as `private-reserved`. Every other class
+  stays, and so do the label `ferrum-private-reserved-v1` and
+  `schema_version: 2`. `mode: public` therefore refuses that host, and
+  `public_only_guaranteed` keeps its rule and never covers more than before. A
+  consumer that reads the response changes nothing; one that classifies
+  addresses itself adds the host. The dangerous-ranges stage also covers more
+  cloud metadata hosts outside link-local; Edge's `docs/configuration.md` lists
+  them.
 - **`failure_class` on admin errors** (Edge
   [#7912](https://github.com/ferrum-edge/ferrum-edge/pull/7912)). `Error`
   gains optional `failure_class` (`connectivity`, `data_integrity`). Once a
@@ -426,14 +432,14 @@ Edge tag.
 - **Deployment snapshot read on standalone MongoDB** (Edge
   [#7909](https://github.com/ferrum-edge/ferrum-edge/pull/7909)). The `501`
   answers `durable: "not_started"` instead of `not_committed`; see
-  [deployment-contracts.md](deployment-contracts.md#unreleased-on-edge-main-after-v111).
+  [deployment-contracts.md](deployment-contracts.md#edge-v120-standalone-mongodb-acknowledgement).
 - **Omitted plugin `config`** (Edge
   [#7953](https://github.com/ferrum-edge/ferrum-edge/pull/7953)). An omitted
   `config` on `POST`/`PUT /plugins/config`, batch and file-mode entries is
   stored and validated as `{}` instead of `null`; an explicit `null` is kept.
-  `PluginConfigBase` now declares `config` required while enabled for ten
-  plugins whose omitted config the runtime keeps refusing (listed in the
-  `plugin-catalog` `main_branch_delta`).
+  `PluginConfigBase` declares `config` required while enabled for ten more
+  plugins whose omitted config Edge keeps refusing; see
+  [plugin-config-admission.md](plugin-config-admission.md#breaking-schema-changes).
 - **Backend paths** (Edge
   [#7894](https://github.com/ferrum-edge/ferrum-edge/pull/7894)). A proxy
   `backend_path` or upstream target `path` containing `?`, `#` or whitespace
@@ -450,12 +456,14 @@ Edge tag.
   [#7904](https://github.com/ferrum-edge/ferrum-edge/pull/7904),
   [#8067](https://github.com/ferrum-edge/ferrum-edge/pull/8067)).
   `DpConfigFreshnessSnapshot` adds the required `cp_source_stale_seconds` and
-  the status `cp_source_unavailable`: a connected control plane that reports
+  the reason `cp_source_unavailable`: a connected control plane that reports
   its configuration database unavailable no longer keeps a data plane fresh
   past `max_stale_seconds`, and a multi-namespace full reload that ends in a
   validation rejection still marks namespaces that failed to load as stale in
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
-  with Edge #7620), so control and data planes must again run the same build.
+  with Edge #7620), so the build
+  identity is `1.2.0+configsync.r12` and control and data planes run the same
+  build.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -476,36 +484,32 @@ Edge tag.
 - **Stream proxy port probe** (Edge
   [#7917](https://github.com/ferrum-edge/ferrum-edge/pull/7917)). The host
   port `409` probe is skipped for a namespace the gateway does not serve.
-- **OpenAPI `ErrorClass` adds `request_header_too_large`** (Edge
-  [#8082](https://github.com/ferrum-edge/ferrum-edge/pull/8082)). `ErrorClass`
-  in `openapi.yaml` adds `request_header_too_large` (raising access-log
-  `error_class` cardinality from 19 to 20 and
-  `ferrum_requests_total{error_class}` from 25 to 26), documenting HTTP `431`
-  / native gRPC `RESOURCE_EXHAUSTED` semantics (no `X-Gateway-Error` on `431`,
-  non-retryable, health-neutral) for native HTTP/3 request header or trailer
-  sections exceeding the backend's `SETTINGS_MAX_FIELD_SECTION_SIZE`. Not in
-  the Edge `v1.1.1` pin (`vocabularies/gateway-errors.json` records it in
-  `main_branch_delta`).
+- **OpenAPI `ErrorClass` adds two values** (Edge
+  [#8082](https://github.com/ferrum-edge/ferrum-edge/pull/8082),
+  [#8170](https://github.com/ferrum-edge/ferrum-edge/pull/8170)).
+  `request_header_too_large` and `backend_protocol_mismatch`;
+  `vocabularies/gateway-errors.json` gives their status, token and meaning.
 - **Upstream target weight** (Edge
-  [#8070](https://github.com/ferrum-edge/ferrum-edge/pull/8070)). Updates
-  [the owner's `UpstreamTarget.weight` description](https://github.com/ferrum-edge/ferrum-edge/blob/2f159647b54662e555878b90f2afec29352714dc/openapi.yaml):
-  on Edge `main`, relative weight controls the target's share of picks for
-  `weighted_round_robin` and its share of new keys (hash-ring points) for
-  `consistent_hashing`. This change is not in the Edge `v1.1.1` pin; the
-  generated `resource-schemas/UpstreamCreate.schema.json` still reflects
-  `v1.1.1` and will be regenerated with the next release pin.
+  [#8070](https://github.com/ferrum-edge/ferrum-edge/pull/8070)). The
+  description of `UpstreamTarget.weight` says that a weight controls the target's
+  share of picks for `weighted_round_robin` and its share of new keys (hash-ring
+  points) for `consistent_hashing`.
+- **API spec server URLs** (Edge
+  [#8141](https://github.com/ferrum-edge/ferrum-edge/pull/8141)). A server URL or
+  Swagger `basePath` in a submitted API spec is at most 2,048 bytes, before and
+  after its variables are filled in. A longer one is refused with `400`.
+- **`/health` with a failed listener** (Edge
+  [#8168](https://github.com/ferrum-edge/ferrum-edge/pull/8168)). A listener that
+  readiness does not depend on reports `status: "degraded"` with `200` and
+  `ready: true` when it fails. In mesh mode that is every listener except an
+  east-west gateway's own; in DP mode, one that was opened only for
+  VirtualService TCP or TLS routes.
 - **AI request policy `fail_on_uninspectable_body` descriptions** (Edge
-  [#8073](https://github.com/ferrum-edge/ferrum-edge/pull/8073)). Updates the
-  `fail_on_uninspectable_body` descriptions on `AiSemanticFirewallConfig` and
-  `AiRequestGuardConfig` in `openapi.yaml` to describe the shared JSON-body
-  sniff for missing or non-JSON `Content-Type` bodies and `ai_request_guard`'s
-  native gRPC frame validation (`application/grpc+json` buffered per
-  uncompressed DATA frame; other native gRPC labels prefix-peeked and
-  incrementally frame-validated while streaming). Not in the Edge `v1.1.1` pin;
-  the generated `plugin-config-schemas/ai_request_guard.schema.json`,
-  `plugin-config-schemas/ai_semantic_firewall.schema.json` and
-  `resource-schemas/PluginConfigCreate.schema.json` still reflect `v1.1.1`
-  until the next release pin.
+  [#8073](https://github.com/ferrum-edge/ferrum-edge/pull/8073),
+  [#8159](https://github.com/ferrum-edge/ferrum-edge/pull/8159)).
+  `AiSemanticFirewallConfig` and `AiRequestGuardConfig` describe which bodies are
+  held to the setting when the `Content-Type` is missing or not JSON, or the
+  charset is not UTF-8.
 - **Description-only corrections** (Edge
   [#7870](https://github.com/ferrum-edge/ferrum-edge/pull/7870),
   [#7897](https://github.com/ferrum-edge/ferrum-edge/pull/7897),
@@ -673,7 +677,9 @@ CIDRs, addresses, counts, backend names, credentials or DNS probes are returned.
 is its complement. The pinned owner docs/code define exact IPv4/IPv6 ranges,
 globally reachable IETF exceptions and recognized IPv4 embeddings. This
 release adds no second classifier. Changes to classifier meaning require
-versioned contract coordination.
+versioned contract coordination. Edge `v1.2.0` counts the single host
+`168.63.129.16` as `private-reserved`
+([exception](versioning.md#vocabulary-versions)).
 
 Evaluation is fixed first-match precedence: `allow-cidrs`, `deny-cidrs`,
 `dangerous-ranges`, `ip-mode`. Recognized embedded IPv4 candidates are checked;
