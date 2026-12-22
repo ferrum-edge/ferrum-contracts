@@ -2,16 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/mesh_outbound_registry.schema.json",
   "title": "mesh_outbound_registry plugin config",
-  "description": "The `config` object of an enabled `mesh_outbound_registry` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component MeshOutboundRegistryConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mesh_outbound_registry` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865), component MeshOutboundRegistryConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mesh_outbound_registry",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
-      "sha256": "@@EDGE_OPENAPI_SHA256@@",
+      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
       "pointer": "#/components/schemas/MeshOutboundRegistryConfig"
     },
     "config_required_when_enabled": true

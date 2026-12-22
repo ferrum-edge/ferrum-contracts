@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "src/plugins/mod.rs",
       "symbols": [
         "BUILTIN_PLUGIN_REGISTRATIONS",
@@ -24,7 +24,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "src/plugins/builtin_parity.rs",
       "symbols": [
         "BUILTIN_PLUGIN_PARITY_META",
@@ -44,7 +44,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
       "symbols": [
         "components.schemas.PluginConfigBase"
@@ -58,9 +58,9 @@
   "config_schema_document": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "v1.2.0",
-    "commit": "@@EDGE_COMMIT@@",
+    "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
     "path": "openapi.yaml",
-    "sha256": "@@EDGE_OPENAPI_SHA256@@",
+    "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
     "openapi": "3.1.0",
     "note": "Each config_schema.pointer is a JSON Pointer into this exact file. The schemas are OpenAPI 3.1 (JSON Schema 2020-12 dialect) and may $ref other components in the same document. They apply to `config` only when the plugin config is enabled. ci/plugin_config_schemas.py also publishes each pointer's schema, with every component it references, as a standalone JSON Schema 2020-12 document in plugin-config-schemas/<plugin>.schema.json, generated from this exact file; CI checks the generated files against it."
   },
@@ -2000,7 +2000,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No contract-visible changes beyond v1.2.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@."
+    "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+    "summary": "No contract-visible changes beyond v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865) at Edge main 409d89d65fa3df52f014e669d43735337dbd9865."
   }
 }

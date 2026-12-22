@@ -28,16 +28,16 @@ present for readers of historical pre-`v0.9.13` payloads.
 
 ## Edge source
 
-Edge `v1.2.0` points to `@@EDGE_COMMIT@@`, the merge commit of Edge PR
-#@@EDGE_RELEASE_PR@@ on Edge `main`. It is a minor release, dated
-@@EDGE_RELEASE_DATE@@. Edge's assets, checksums, signed container indices,
+Edge `v1.2.0` points to `409d89d65fa3df52f014e669d43735337dbd9865`, the merge commit of Edge PR
+#8203 on Edge `main`. It is a minor release, dated
+2026-12-22. Edge's assets, checksums, signed container indices,
 provenance, SBOMs and application qualification belong to the
 [Edge `v1.2.0` release](https://github.com/ferrum-edge/ferrum-edge/releases/tag/v1.2.0).
 Every owner source used here is read directly from the Edge repository at that
 commit and compared with `v1.1.1`
 (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`).
 
-The tagged `openapi.yaml` has SHA-256 `@@EDGE_OPENAPI_SHA256@@` and
+The tagged `openapi.yaml` has SHA-256 `95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b` and
 `info.version: 1.2.0`. No diagnostic, conditional-backup, egress or deployment
 component changes its wire shape: `DiagnosticRefLookup` changes only
 descriptions and examples.
@@ -45,7 +45,7 @@ descriptions and examples.
 ## Vocabulary and schema refresh
 
 All eight vocabularies set `edge_release: "v1.2.0"` and repin every Edge source
-entry to `ref: "v1.2.0"` and `commit: "@@EDGE_COMMIT@@"`. Values observed in
+entry to `ref: "v1.2.0"` and `commit: "409d89d65fa3df52f014e669d43735337dbd9865"`. Values observed in
 other products retain those products' recorded provenance.
 
 - **Gateway errors** (`vocabularies/gateway-errors.json`): 21 `ErrorClass`
@@ -157,7 +157,7 @@ Admin API and deployment changes are in
 
 The Edge source paths listed in
 [`contracts-edge-1.0.0`](contracts-edge-1.0.0.md#source-paths-and-fixtures) are
-read at `@@EDGE_COMMIT@@`. `src/admin/provisioning.rs`,
+read at `409d89d65fa3df52f014e669d43735337dbd9865`. `src/admin/provisioning.rs`,
 `src/admin/preconditions.rs`, `src/admin/backend_egress_policy.rs`,
 `src/grpc/backend_egress_attestation.rs`, `src/config/deployment_mutation.rs` and
 `docs/deployment_mutations.md` are byte-identical to `v1.1.1`.

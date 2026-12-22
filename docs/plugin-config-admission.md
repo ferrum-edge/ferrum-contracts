@@ -9,18 +9,18 @@ schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
 `contracts-edge-1.2.0` pins Edge `v1.2.0` `openapi.yaml`
-(`@@EDGE_OPENAPI_SHA256@@`), which
+(`95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b`), which
 ships every change below. The `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#upgrading-to-120).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/409d89d65fa3df52f014e669d43735337dbd9865/docs/upgrade_guide.md#upgrading-to-120).
 
 ## Edge v1.2.0 admission and config changes
 
-Source: Edge `v1.2.0` (`@@EDGE_COMMIT@@`), compared with `v1.1.1`
+Source: Edge `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`), compared with `v1.1.1`
 (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`). Edge's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#upgrading-to-120)
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/409d89d65fa3df52f014e669d43735337dbd9865/docs/upgrade_guide.md#upgrading-to-120)
 describes each change for operators.
 
 ### Breaking schema changes

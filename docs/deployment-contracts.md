@@ -198,7 +198,7 @@ the `v1.1.1` tag; earlier majors and fixtures remain intact.
 
 ## Edge v1.2.0: standalone MongoDB acknowledgement
 
-Edge `v1.2.0` at `@@EDGE_COMMIT@@` keeps the `DeploymentSnapshot`,
+Edge `v1.2.0` at `409d89d65fa3df52f014e669d43735337dbd9865` keeps the `DeploymentSnapshot`,
 `StoredContentDigest` and `DeploymentMutationAcknowledgement` components, and
 `src/config/deployment_mutation.rs` and `docs/deployment_mutations.md` are
 byte-identical to `v1.1.1`. Edge
@@ -214,7 +214,7 @@ provenance to the `v1.2.0` tag; earlier majors and fixtures remain intact.
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.2.0` commit `@@EDGE_COMMIT@@` for current schema
+`v1.2.0` commit `409d89d65fa3df52f014e669d43735337dbd9865` for current schema
 provenance):
 
 | Source | Contract facts |

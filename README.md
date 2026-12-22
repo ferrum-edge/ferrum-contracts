@@ -44,7 +44,7 @@ complete; the issue is closed and remains as project history.
 Every file records where it came from: owner repository, path, and commit.
 Current release record: [`contracts-edge-1.2.0`](docs/releases/contracts-edge-1.2.0.md),
 aligned with Ferrum Edge `v1.2.0` (Edge commit
-`@@EDGE_COMMIT@@`). From `contracts-edge-1.0.0`
+`409d89d65fa3df52f014e669d43735337dbd9865`). From `contracts-edge-1.0.0`
 onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
 applies. Contracts cuts signed `contracts-edge-X.Y.Z` tags only for numbered

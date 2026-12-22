@@ -141,7 +141,7 @@ traffic. Both fixtures represent `all`-mode references with no gateway token.
 ## Edge v1.2.0 refresh fixtures
 
 The two new valid fixtures below transcribe emission branches of
-`ferrum-edge/ferrum-edge` tag `v1.2.0`, full commit `@@EDGE_COMMIT@@`.
+`ferrum-edge/ferrum-edge` tag `v1.2.0`, full commit `409d89d65fa3df52f014e669d43735337dbd9865`.
 
 | Fixture | Source and transcription |
 |---|---|

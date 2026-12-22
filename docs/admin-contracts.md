@@ -23,7 +23,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.0.1`](releases/contracts-edge-1.0.1.md) | `v1.0.1`, `a2974b9f1594de32fec3722612f899946486a8ab` | Wire shapes and admin rules unchanged from `v1.0.0`; repinned to Edge `v1.0.1` (`openapi.yaml` bumps `info.version` and five example version strings `1.0.0` -> `1.0.1`; ConfigSync build identity bumps to `1.0.1+configsync.r10`) |
 | [`1.1.0`](releases/contracts-edge-1.1.0.md) | `v1.1.0`, `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` | Wire shapes and admin rules unchanged from `v1.0.1` (`src/admin/` is byte-identical); [consumer credential descriptions](#edge-v110-consumer-credential-descriptions) corrected in `openapi.yaml` and `docs/admin_api.md`; ConfigSync build identity bumps to `1.1.0+configsync.r10` |
 | [`1.1.1`](releases/contracts-edge-1.1.1.md) | `v1.1.1`, `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` | Wire shapes and admin rules unchanged from `v1.1.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`; ConfigSync build identity bumps to `1.1.1+configsync.r10` |
-| [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `@@EDGE_COMMIT@@` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
+| [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `409d89d65fa3df52f014e669d43735337dbd9865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -392,7 +392,7 @@ descriptions.
 
 ### Edge v1.2.0 admin rules
 
-Source: Edge `v1.2.0` (`@@EDGE_COMMIT@@`). The versioned schemas in this
+Source: Edge `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`). The versioned schemas in this
 repository (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
 `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2 and
 `diagnostic-ref` v1) keep their wire shapes. These are owner runtime rules and

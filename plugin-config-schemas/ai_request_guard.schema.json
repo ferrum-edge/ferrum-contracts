@@ -2,16 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.2.0/ai_request_guard.schema.json",
   "title": "ai_request_guard plugin config",
-  "description": "The `config` object of an enabled `ai_request_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (@@EDGE_COMMIT@@), component AiRequestGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_request_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865), component AiRequestGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_request_guard",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.2.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
       "path": "openapi.yaml",
-      "sha256": "@@EDGE_OPENAPI_SHA256@@",
+      "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
       "pointer": "#/components/schemas/AiRequestGuardConfig"
     },
     "config_required_when_enabled": true
@@ -120,7 +120,7 @@
           "format": "uint64",
           "minimum": 0,
           "maximum": 18446744073709551615,
-          "description": "Maximum allowed output-token request value across OpenAI and provider-native token fields (including both Gemini ProtoJSON spellings, `generationConfig.maxOutputTokens` and `generation_config.max_output_tokens`). Request caps spelled as integral floats, exponents, or quoted integers are evaluated (and clamped) by value; a present cap that is not a non-negative integer (negative, fractional, boolean, unparseable string, ...) is rejected with HTTP 400 in both reject and clamp modes. Unsigned 64-bit integer; `0` is accepted and refuses any request that asks for a positive number of tokens. When `default_max_tokens` is also set it must not exceed this value — a construction-time relationship JSON Schema cannot express (see the component description)."
+          "description": "Maximum allowed output-token request value across OpenAI and provider-native token fields (including both Gemini ProtoJSON spellings, `generationConfig.maxOutputTokens` and `generation_config.max_output_tokens`). Request caps spelled as integral floats, exponents, or quoted integers are evaluated (and clamped) by value; a present cap that is not a non-negative integer (negative, fractional, boolean, unparseable string, ...) is rejected with HTTP 400 in both reject and clamp modes. A value the backend reads as \"no limit\" (zero or negative Ollama `options.num_predict`, negative llama.cpp `n_predict`, and a zero or negative OpenAI cap in a request known to go to Ollama) is above every limit. Unsigned 64-bit integer; `0` is accepted and refuses any request that asks for a positive number of tokens. When `default_max_tokens` is also set it must not exceed this value — a construction-time relationship JSON Schema cannot express (see the component description)."
         },
         "enforce_max_tokens": {
           "type": "string",
@@ -136,7 +136,7 @@
           "format": "uint64",
           "minimum": 0,
           "maximum": 18446744073709551615,
-          "description": "Unsigned 64-bit integer (`0` accepted), and must be <= max_tokens_limit when that limit is also configured — a construction-time relationship JSON Schema cannot express (see the component description). Inject a default output-token limit if no supported token field is present (a JSON null cap counts as absent and is replaced); top-level-shaped bodies keep a family-correct top-level fallback (max_output_tokens for Responses, else max_tokens) so a spoofed provider marker or stray cross-provider alias cannot uncap them, while unambiguously provider-native bodies receive only their native cap (including TGI parameters.max_new_tokens). With supported_schema bedrock_converse every body receives inferenceConfig.maxTokens (created when absent) and no top-level cap"
+          "description": "Unsigned 64-bit integer (`0` accepted), and must be <= max_tokens_limit when that limit is also configured — a construction-time relationship JSON Schema cannot express (see the component description). Inject a default output-token limit if no supported token field is present (a JSON null cap counts as absent and is replaced); top-level-shaped bodies keep a family-correct top-level fallback (max_output_tokens for Responses, else max_tokens, and both for a body with markers of both) so a spoofed provider marker or stray cross-provider alias cannot uncap them, while unambiguously provider-native bodies receive only their native cap (including TGI parameters.max_new_tokens). A body that matches several provider shapes receives the native cap of each. An Ollama request (an options object, or a path that ends in /api/chat or /api/generate) receives options.num_predict beside the top-level cap. A value the backend reads as \"no limit\" (zero or negative options.num_predict, negative n_predict, a zero or negative top-level cap in an Ollama request) is replaced like an absent cap. With supported_schema bedrock_converse every body receives inferenceConfig.maxTokens (created when absent) and no top-level cap; with ollama every body receives options.num_predict and the top-level cap"
         },
         "max_choices": {
           "type": "integer",
@@ -152,10 +152,11 @@
             "responses",
             "provider_native",
             "bedrock_converse",
+            "ollama",
             "auto"
           ],
           "default": "auto",
-          "description": "Request schema family accepted when strict_schema is true. bedrock_converse also binds default_max_tokens injection to Amazon Bedrock Converse (inferenceConfig.maxTokens, created when the optional inferenceConfig is absent)"
+          "description": "Request schema family accepted when strict_schema is true. bedrock_converse also binds default_max_tokens injection to Amazon Bedrock Converse (inferenceConfig.maxTokens, created when the optional inferenceConfig is absent). ollama admits the chat and completion bodies of Ollama's native and OpenAI-compatible APIs, binds the injection to options.num_predict and the top-level cap, and reads a zero or negative cap in either field as \"no limit\""
         },
         "strict_schema": {
           "type": "boolean",
@@ -200,7 +201,7 @@
           "format": "uint64",
           "minimum": 0,
           "maximum": 18446744073709551615,
-          "description": "Maximum total prompt characters (Unicode scalar values; `0` is accepted and refuses any request carrying counted text) across prompt/input/system fields, message text, text multimodal parts, Bedrock Converse messages[].content[].toolResult content and guardContent text, tools (including Bedrock Converse toolConfig.tools[]), tool arguments (including Bedrock Converse messages[].content[].toolUse.input) and Gemini contents[].parts[].functionResponse.response tool results, document/RAG fields (including Anthropic text document source.data and every eligible member value of a Cohere documents[] map, minus its id and _excludes-named members), Google Vertex legacy predict instances[].prompt, and Azure \"On Your Data\" data_sources[]/dataSources[].parameters.role_information/roleInformation"
+          "description": "Maximum total prompt characters (Unicode scalar values; `0` is accepted and refuses any request carrying counted text) across prompt/input/system fields, the text beside a completion prompt (suffix, template, chat_template, input_prefix, input_suffix, input_extra[]), answer schemas (response_format, text.format, format, output_config.format, generationConfig.responseSchema and their other spellings), template arguments (chat_template_kwargs), message text, text multimodal parts, Bedrock Converse messages[].content[].toolResult content and guardContent text, tools (including Bedrock Converse toolConfig.tools[]), tool arguments (including Bedrock Converse messages[].content[].toolUse.input) and Gemini contents[].parts[].functionResponse.response tool results, document/RAG fields (including Anthropic text document source.data and every eligible member value of a Cohere documents[] map, minus its id and _excludes-named members), Google Vertex legacy predict instances[].prompt, and Azure \"On Your Data\" data_sources[]/dataSources[].parameters.role_information/roleInformation"
         },
         "temperature_range": {
           "type": "array",
@@ -210,12 +211,12 @@
           },
           "minItems": 2,
           "maxItems": 2,
-          "description": "Allowed [min, max] range for top-level temperature plus Gemini generationConfig.temperature / generation_config.temperature and Bedrock inferenceConfig.temperature; conflicting aliases are rejected. Both bounds must be finite and temperature_range[0] must be <= temperature_range[1] — a construction-time relationship JSON Schema cannot express (see the component description)"
+          "description": "Allowed [min, max] range for top-level temperature plus Gemini generationConfig.temperature / generation_config.temperature, Bedrock inferenceConfig.temperature, Titan textGenerationConfig.temperature, TGI and Vertex parameters.temperature, and Ollama options.temperature; conflicting aliases are rejected. Both bounds must be finite and temperature_range[0] must be <= temperature_range[1] — a construction-time relationship JSON Schema cannot express (see the component description)"
         },
         "block_system_prompts": {
           "type": "boolean",
           "default": false,
-          "description": "Reject system/developer prompt fields and roles, including Responses instructions, provider-native top-level system fields, and Azure \"On Your Data\" data_sources[]/dataSources[].parameters.role_information/roleInformation (a de-facto system instruction the backend applies)"
+          "description": "Reject system/developer prompt fields and roles, including Responses instructions, provider-native top-level system fields, and Azure \"On Your Data\" data_sources[]/dataSources[].parameters.role_information/roleInformation (a de-facto system instruction the backend applies), and a prompt template that replaces the model's own (Ollama template, vLLM chat_template)"
         },
         "system_prompt_aliases": {
           "type": "array",
@@ -236,7 +237,7 @@
         "fail_on_uninspectable_body": {
           "type": "boolean",
           "default": true,
-          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, or a document over the duplicate-scan budgets), declared in a charset other than UTF-8, or still compressed after request transforms (no compression/decompress_request decoded it). A compressed body under a label that does not declare JSON is decoded by the shared request representation gate and evaluated as plaintext, and refused with 400 when the gate cannot decode it. In scope are declared-JSON bodies, bodies under a missing or non-JSON Content-Type that may be a JSON document to some decoder (strict JSON, a BOM, UTF-16/UTF-32, NUL bytes or Unicode whitespace ahead of a JSON-shaped character, a leading comment, a root array or scalar; the same sniff ai_prompt_shield and ai_semantic_firewall use), and native gRPC requests (for application/grpc+json the request is buffered, every message must be an uncompressed gRPC DATA frame and is evaluated as a JSON request, with malformed_grpc_frames / compressed_grpc_message otherwise; for other native gRPC labels a bounded prefix decides whether the body is gRPC-framed — non-framed bodies are buffered and inspected as JSON or refused as malformed_grpc_frames, while valid gRPC streams pass through with incremental frame validation and fail closed only on strict JSON documents in the bounded first frame or malformed/truncated frames). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
+          "description": "Reject in-scope POST requests whose body cannot be inspected because the buffered body is missing, empty, non-UTF-8, malformed JSON, ambiguous JSON (duplicate object member names, including escaped spellings, a document over the duplicate-scan budgets, or an AI request with a member name in another letter case or with template arguments that replace its messages, tools or chat template), declared in a charset other than UTF-8, or still compressed after request transforms (no compression/decompress_request decoded it). A compressed body under a label that does not declare JSON is decoded by the shared request representation gate and evaluated as plaintext, and refused with 400 when the gate cannot decode it. In scope are declared-JSON bodies, bodies under a missing or non-JSON Content-Type that may be a JSON document to some decoder (strict JSON, a BOM, UTF-16/UTF-32, NUL bytes or Unicode whitespace ahead of a JSON-shaped character, a leading comment, a root array or scalar; the same sniff ai_prompt_shield and ai_semantic_firewall use), and native gRPC requests (for application/grpc+json the request is buffered, every message must be an uncompressed gRPC DATA frame and is evaluated as a JSON request, with malformed_grpc_frames / compressed_grpc_message otherwise; for other native gRPC labels a bounded prefix decides whether the body is gRPC-framed — non-framed bodies are buffered and inspected as JSON or refused as malformed_grpc_frames, while valid gRPC streams pass through with incremental frame validation and fail closed only on strict JSON documents in the bounded first frame or malformed/truncated frames). Set false only for compatibility when the backend must handle such uninspectable bodies itself."
         }
       }
     }

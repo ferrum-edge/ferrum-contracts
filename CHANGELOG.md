@@ -8,9 +8,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [contracts-edge-1.2.0]
 
-`contracts-edge-1.2.0` (@@RELEASE_DATE@@) aligns with Ferrum Edge `v1.2.0`
-(`@@EDGE_COMMIT@@`, tagged `openapi.yaml` SHA-256
-`@@EDGE_OPENAPI_SHA256@@`), a minor release. No schema major is added or changed.
+`contracts-edge-1.2.0` (2026-12-22) aligns with Ferrum Edge `v1.2.0`
+(`409d89d65fa3df52f014e669d43735337dbd9865`, tagged `openapi.yaml` SHA-256
+`95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b`), a minor release. No schema major is added or changed.
 Two changes in Edge's configuration schemas are breaking and are listed under
 "Changed". Full release details:
 [release record](docs/releases/contracts-edge-1.2.0.md).
