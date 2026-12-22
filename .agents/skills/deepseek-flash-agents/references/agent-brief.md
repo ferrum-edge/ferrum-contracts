@@ -31,6 +31,8 @@ explicitly assigns that operation.
 
 ## Reconstruct the task
 
+- Do not assume that project instructions were loaded for you: the launcher keeps the worktree's
+  own CLI configuration out of this session. Open the files named in the next item yourself.
 - Read `AGENTS.md` and the documentation it names for the surface being changed
   (`docs/ownership.md`, `docs/versioning.md`, `fixtures/README.md`,
   `qualification/README.md`, `docs/release-process.md`), plus any documentation named by
