@@ -10,7 +10,8 @@ schema majors. Namespace-scoped material-reference rules are in
 
 `contracts-edge-1.2.1` pins Edge `v1.2.1` `openapi.yaml`
 (`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`), which
-ships every change below. The `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+ships every change below except those under
+[Unreleased on Edge main](#unreleased-on-edge-main-after-v121). The `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
@@ -42,7 +43,16 @@ not in published `v1.2.1`. The generated `plugin-config-schemas/` and
   lookup reads the gateway's own memory first and Redis only when it has no
   fresh entry. Deleting or replacing a key in Redis therefore does not change
   what the gateway that stored the entry serves until that entry expires or is
-  evicted. No key or bound changes.
+  evicted. With `redis_local_copy_max_bytes` above `0` the same holds for
+  gateways that keep a copy. No config key or bound changes.
+- **Cache keys of `ai_semantic_cache` and `response_caching`** (Edge
+  [#8233](https://github.com/ferrum-edge/ferrum-edge/pull/8233)). The keys
+  now include how the proxy reaches its backend, for example `dns_override`,
+  `upstream_subset`, the backend TLS settings and, for `ai_semantic_cache`,
+  `backend_path`. An edit of these no longer serves an answer stored before it.
+  After the upgrade, `ai_semantic_cache` entries in Redis are not used again, so
+  expect more provider calls until the cache is warm. No config key or bound
+  changes.
 
 ## Edge v1.2.1 admission and config changes
 

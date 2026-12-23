@@ -530,16 +530,32 @@ OpenAPI descriptions.
 Checked at Edge `main`
 [`c25037abd28a15335bb25b3fcdca0596a31c4155`](https://github.com/ferrum-edge/ferrum-edge/commit/c25037abd28a15335bb25b3fcdca0596a31c4155);
 not in published `v1.2.1`. The versioned schemas in this repository keep their
-wire shapes. This is an owner runtime rule with OpenAPI descriptions; the next
-release PR re-reads it from the published Edge tag.
+wire shapes. These are owner runtime rules and OpenAPI descriptions; the next
+release PR re-reads them from the published Edge tag.
 
 - **`apply` on a control plane** (Edge
   [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217)). Admin
   writes on a control plane still never wait for the change to be live, and
   their status codes and bodies are unchanged. By default the control plane now
   polls and broadcasts soon after the commit, except on a standalone MongoDB.
-  With `apply=async` the change waits for the next `FERRUM_DB_POLL_INTERVAL`
-  tick, so `apply=async` is no longer without effect there.
+  A write with `apply=async` does not start that poll. The change then goes out
+  at the next `FERRUM_DB_POLL_INTERVAL` tick, or earlier with another write's
+  poll, so `apply=async` holds nothing back. Each request can now reach the data
+  planes on its own: a proxy created in one request and secured by a plugin
+  config in the next is normally served without that plugin for a couple of
+  seconds. Send resources that belong together in one `POST /batch` or API spec.
+- **`udp_rate_limiting` in batch and restore** (Edge
+  [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). The
+  second attachment check of `POST /batch` and restore now also runs when
+  `udp_rate_limiting` is the only plugin that needs it, as it did for
+  `tcp_connection_throttle`. If the namespace already holds an invalid
+  attachment, for example from a direct database edit, such a batch is refused
+  with `409` until that is repaired.
+- **Stored rows that cannot be decoded** (Edge
+  [#8222](https://github.com/ferrum-edge/ferrum-edge/pull/8222)). Such a
+  row no longer blocks creating or updating an HTTP proxy or a plugin config
+  that needs neither the stream attachment check nor the mTLS DNS identity
+  check. Every write that these checks refused is still refused.
 
 ## Owner sources and artifact scope
 
