@@ -525,6 +525,22 @@ OpenAPI descriptions.
   `POST /mesh/egress-scope/test` requires an `operator` or `admin` token; a
   mesh DP binds its admin listeners only after its first slice.
 
+### Unreleased on Edge main after v1.2.1
+
+Checked at Edge `main`
+[`c25037abd28a15335bb25b3fcdca0596a31c4155`](https://github.com/ferrum-edge/ferrum-edge/commit/c25037abd28a15335bb25b3fcdca0596a31c4155);
+not in published `v1.2.1`. The versioned schemas in this repository keep their
+wire shapes. This is an owner runtime rule with OpenAPI descriptions; the next
+release PR re-reads it from the published Edge tag.
+
+- **`apply` on a control plane** (Edge
+  [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217)). Admin
+  writes on a control plane still never wait for the change to be live, and
+  their status codes and bodies are unchanged. By default the control plane now
+  polls and broadcasts soon after the commit, except on a standalone MongoDB.
+  With `apply=async` the change waits for the next `FERRUM_DB_POLL_INTERVAL`
+  tick, so `apply=async` is no longer without effect there.
+
 ## Owner sources and artifact scope
 
 The owner is `ferrum-edge/ferrum-edge`. Read the following paths at the full

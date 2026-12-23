@@ -2000,7 +2000,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
-    "summary": "No contract-visible changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main 39f4422d16d24aac8e246648900b9c58b72f1d1d."
+    "commit": "c25037abd28a15335bb25b3fcdca0596a31c4155",
+    "summary": "No built-in plugin registration, removed plugin, failure policy, PluginConfigBase conditional or parity metadata changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main c25037abd28a15335bb25b3fcdca0596a31c4155 (src/plugins/mod.rs and src/plugins/builtin_parity.rs are unchanged). Edge main openapi.yaml SHA-256 is 897f8291d59670eeb71f16af5e44367a4382c74b3fa8ee7861aaeeb69b05c128. Unreleased plugin config schema changes on Edge main, both compatible additions of an optional key: PR #8223 adds cache_verified_tokens (boolean, default true) to JwksAuthConfig, and PR #8218 adds redis_local_copy_max_bytes (integer, 0 to 1073741824, default 0) to AiSemanticCacheConfig. Edge v1.2.1 refuses both as unknown keys. Description-only: PR #8210 describes on AiSemanticCacheConfig sync_mode and its semantic lookup switch that an exact lookup in redis mode reads local memory before Redis."
   }
 }

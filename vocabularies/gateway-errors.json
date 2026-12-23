@@ -375,7 +375,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
-    "summary": "No contract-visible changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main 39f4422d16d24aac8e246648900b9c58b72f1d1d."
+    "commit": "c25037abd28a15335bb25b3fcdca0596a31c4155",
+    "summary": "No ErrorClass, X-Gateway-Error token, reserved HTTP metric label or token-mapped rejection-phase changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main c25037abd28a15335bb25b3fcdca0596a31c4155 (src/retry.rs and docs/error_classification.md are unchanged)."
   }
 }
