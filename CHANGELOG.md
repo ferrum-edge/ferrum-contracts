@@ -6,6 +6,25 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Changed
+
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` syncs to Edge `main`
+  `c25037abd28a15335bb25b3fcdca0596a31c4155` (`openapi.yaml` SHA-256
+  `897f8291d59670eeb71f16af5e44367a4382c74b3fa8ee7861aaeeb69b05c128`). Unreleased
+  there: the optional plugin keys `jwks_auth` `cache_verified_tokens` (Edge
+  #8223) and `ai_semantic_cache` `redis_local_copy_max_bytes` (Edge #8218).
+  `edge_release`, `provenance`, `config_schema_document` and the generated
+  schemas stay on Edge `v1.2.1`.
+- `docs/plugin-config-admission.md`, `docs/admin-contracts.md` and
+  `docs/deployment-contracts.md` record the same unreleased Edge `main` rules:
+  the two keys, the local-first exact lookup of `ai_semantic_cache` in `redis`
+  mode (Edge #8210), the new parts of the `ai_semantic_cache` and
+  `response_caching` keys (Edge #8233), a control plane that broadcasts its own
+  admin writes soon after the commit (Edge #8217), the `409` for a batch
+  next to an invalid `udp_rate_limiting` attachment (Edge #8230), and
+  undecodable stored rows that no longer block unrelated writes (Edge #8222).
+
 ## [contracts-edge-1.2.1]
 
 `contracts-edge-1.2.1` (2026-12-23) aligns with Ferrum Edge `v1.2.1`
