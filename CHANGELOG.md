@@ -10,7 +10,7 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
   `gateway-errors.json` syncs to Edge `main`
-  `c25037abd28a15335bb25b3fcdca0596a31c4155` (`openapi.yaml` SHA-256
+  `3389dc803badbc40127a1558b52b6c22be6b7ae9` (`openapi.yaml` SHA-256
   `897f8291d59670eeb71f16af5e44367a4382c74b3fa8ee7861aaeeb69b05c128`). Unreleased
   there: the optional plugin keys `jwks_auth` `cache_verified_tokens` (Edge
   #8223) and `ai_semantic_cache` `redis_local_copy_max_bytes` (Edge #8218).
@@ -24,6 +24,12 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   admin writes soon after the commit (Edge #8217), the `409` for a batch
   next to an invalid `udp_rate_limiting` attachment (Edge #8230), and
   undecodable stored rows that no longer block unrelated writes (Edge #8222).
+- `main_branch_delta` in `gateway-errors.json` records two unreleased changes
+  from Edge #8244 (hyper 1.13.1). A backend HTTP/2 reset or `GOAWAY` with
+  `NO_ERROR` that cuts a response body short is `protocol_error` and counts
+  against the target. A new HTTP/1.1 connection that the backend closes before
+  anything was sent is `connection_pool_error` on the reqwest path too. No class,
+  token, metric label or token mapping changes.
 
 ## [contracts-edge-1.2.1]
 

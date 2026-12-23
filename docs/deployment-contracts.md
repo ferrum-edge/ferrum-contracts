@@ -220,7 +220,7 @@ the `v1.2.1` tag; earlier majors and fixtures remain intact.
 
 ## Unreleased on Edge main after v1.2.1
 
-Checked at Edge `main` `c25037abd28a15335bb25b3fcdca0596a31c4155`; not in
+Checked at Edge `main` `3389dc803badbc40127a1558b52b6c22be6b7ae9`; not in
 published `v1.2.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
 `DeploymentMutationAcknowledgement` components are unchanged. A control plane
 broadcasts a committed write sooner (Edge
