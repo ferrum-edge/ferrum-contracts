@@ -20,7 +20,7 @@ OpenAPI and the owner's
 ## Unreleased on Edge main after v1.2.1
 
 Checked at Edge `main`
-[`c25037abd28a15335bb25b3fcdca0596a31c4155`](https://github.com/ferrum-edge/ferrum-edge/commit/c25037abd28a15335bb25b3fcdca0596a31c4155);
+[`3389dc803badbc40127a1558b52b6c22be6b7ae9`](https://github.com/ferrum-edge/ferrum-edge/commit/3389dc803badbc40127a1558b52b6c22be6b7ae9);
 not in published `v1.2.1`. The generated `plugin-config-schemas/` and
 `resource-schemas/` stay on `v1.2.1` and change with the next release pin. Edge
 `v1.2.1` refuses both new keys as unknown, so do not send them to it.

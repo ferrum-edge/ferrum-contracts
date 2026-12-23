@@ -528,7 +528,7 @@ OpenAPI descriptions.
 ### Unreleased on Edge main after v1.2.1
 
 Checked at Edge `main`
-[`c25037abd28a15335bb25b3fcdca0596a31c4155`](https://github.com/ferrum-edge/ferrum-edge/commit/c25037abd28a15335bb25b3fcdca0596a31c4155);
+[`3389dc803badbc40127a1558b52b6c22be6b7ae9`](https://github.com/ferrum-edge/ferrum-edge/commit/3389dc803badbc40127a1558b52b6c22be6b7ae9);
 not in published `v1.2.1`. The versioned schemas in this repository keep their
 wire shapes. These are owner runtime rules and OpenAPI descriptions; the next
 release PR re-reads them from the published Edge tag.
