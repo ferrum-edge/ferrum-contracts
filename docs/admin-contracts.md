@@ -553,9 +553,11 @@ release PR re-reads them from the published Edge tag.
   with `409` until that is repaired.
 - **Stored rows that cannot be decoded** (Edge
   [#8222](https://github.com/ferrum-edge/ferrum-edge/pull/8222)). Such a
-  row no longer blocks creating or updating an HTTP proxy or a plugin config
-  that needs neither the stream attachment check nor the mTLS DNS identity
-  check. Every write that these checks refused is still refused.
+  row no longer blocks creating or updating an HTTP proxy or a plugin config,
+  unless the namespace holds or the write adds an enabled
+  `tcp_connection_throttle`, `udp_rate_limiting` or `mtls_auth` with
+  `cert_field: san_dns`, or the write involves `mtls_auth` or `spiffe_identity`.
+  No policy check is dropped.
 
 ## Owner sources and artifact scope
 

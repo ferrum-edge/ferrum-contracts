@@ -21,8 +21,8 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   the two keys, the local-first exact lookup of `ai_semantic_cache` in `redis`
   mode (Edge #8210), the new parts of the `ai_semantic_cache` and
   `response_caching` keys (Edge #8233), a control plane that broadcasts its own
-  admin writes soon after the commit (Edge #8217), the `409` for a batch or
-  restore next to an invalid `udp_rate_limiting` attachment (Edge #8230), and
+  admin writes soon after the commit (Edge #8217), the `409` for a batch
+  next to an invalid `udp_rate_limiting` attachment (Edge #8230), and
   undecodable stored rows that no longer block unrelated writes (Edge #8222).
 
 ## [contracts-edge-1.2.1]
