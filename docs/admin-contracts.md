@@ -24,6 +24,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.1.0`](releases/contracts-edge-1.1.0.md) | `v1.1.0`, `2835498fa6b0f270ea3e1110553fed55e2fc3c0c` | Wire shapes and admin rules unchanged from `v1.0.1` (`src/admin/` is byte-identical); [consumer credential descriptions](#edge-v110-consumer-credential-descriptions) corrected in `openapi.yaml` and `docs/admin_api.md`; ConfigSync build identity bumps to `1.1.0+configsync.r10` |
 | [`1.1.1`](releases/contracts-edge-1.1.1.md) | `v1.1.1`, `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` | Wire shapes and admin rules unchanged from `v1.1.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`; ConfigSync build identity bumps to `1.1.1+configsync.r10` |
 | [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `409d89d65fa3df52f014e669d43735337dbd9865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
+| [`1.2.1`](releases/contracts-edge-1.2.1.md) | `v1.2.1`, `39f4422d16d24aac8e246648900b9c58b72f1d1d` | Wire shapes and admin rules unchanged from `v1.2.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`; ConfigSync build identity bumps to `1.2.1+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -335,8 +336,8 @@ keep unchanged wire shapes):
   The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0`,
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
-  unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0` has
-  [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0` and
+  `v1.2.1` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -463,7 +464,8 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build.
+  build. Edge `v1.2.1` keeps revision 12 with the build identity
+  `1.2.1+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and

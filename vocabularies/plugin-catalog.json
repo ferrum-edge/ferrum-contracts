@@ -2,13 +2,13 @@
   "$schema": "https://github.com/ferrum-edge/ferrum-contracts/schemas/vocabulary-plugin-catalog/v1.schema.json",
   "vocabulary": "plugin-catalog",
   "version": 1,
-  "edge_release": "v1.2.0",
-  "description": "Index of every built-in Ferrum Edge plugin at v1.2.0: name, registration failure policy, documented priority, phases and protocol surface, and a pointer to the plugin's config schema in Edge's published openapi.yaml. Build-time custom plugins are not listed.",
+  "edge_release": "v1.2.1",
+  "description": "Index of every built-in Ferrum Edge plugin at v1.2.1: name, registration failure policy, documented priority, phases and protocol surface, and a pointer to the plugin's config schema in Edge's published openapi.yaml. Build-time custom plugins are not listed.",
   "provenance": [
     {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.2.0",
-      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+      "ref": "v1.2.1",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "src/plugins/mod.rs",
       "symbols": [
         "BUILTIN_PLUGIN_REGISTRATIONS",
@@ -23,8 +23,8 @@
     },
     {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.2.0",
-      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+      "ref": "v1.2.1",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "src/plugins/builtin_parity.rs",
       "symbols": [
         "BUILTIN_PLUGIN_PARITY_META",
@@ -43,8 +43,8 @@
     },
     {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.2.0",
-      "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+      "ref": "v1.2.1",
+      "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
       "path": "openapi.yaml",
       "symbols": [
         "components.schemas.PluginConfigBase"
@@ -57,10 +57,10 @@
   ],
   "config_schema_document": {
     "repo": "ferrum-edge/ferrum-edge",
-    "ref": "v1.2.0",
-    "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
+    "ref": "v1.2.1",
+    "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
     "path": "openapi.yaml",
-    "sha256": "95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b",
+    "sha256": "e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b",
     "openapi": "3.1.0",
     "note": "Each config_schema.pointer is a JSON Pointer into this exact file. The schemas are OpenAPI 3.1 (JSON Schema 2020-12 dialect) and may $ref other components in the same document. They apply to `config` only when the plugin config is enabled. ci/plugin_config_schemas.py also publishes each pointer's schema, with every component it references, as a standalone JSON Schema 2020-12 document in plugin-config-schemas/<plugin>.schema.json, generated from this exact file; CI checks the generated files against it."
   },
@@ -2000,7 +2000,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "409d89d65fa3df52f014e669d43735337dbd9865",
-    "summary": "No contract-visible changes beyond v1.2.0 (409d89d65fa3df52f014e669d43735337dbd9865) at Edge main 409d89d65fa3df52f014e669d43735337dbd9865."
+    "commit": "39f4422d16d24aac8e246648900b9c58b72f1d1d",
+    "summary": "No contract-visible changes beyond v1.2.1 (39f4422d16d24aac8e246648900b9c58b72f1d1d) at Edge main 39f4422d16d24aac8e246648900b9c58b72f1d1d."
   }
 }

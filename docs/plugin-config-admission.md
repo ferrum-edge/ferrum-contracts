@@ -8,13 +8,45 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.2.0` pins Edge `v1.2.0` `openapi.yaml`
-(`95d5f304aa8a7293b45e73d4be30a03f49ebc57a452f6afc5949f0bb4287a52b`), which
-ships every change below. The `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.2.1` pins Edge `v1.2.1` `openapi.yaml`
+(`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`), which
+ships every change below. The `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/409d89d65fa3df52f014e669d43735337dbd9865/docs/upgrade_guide.md#upgrading-to-120).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/39f4422d16d24aac8e246648900b9c58b72f1d1d/docs/upgrade_guide.md#upgrading-to-121).
+
+## Edge v1.2.1 admission and config changes
+
+Source: Edge `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`), compared with `v1.2.0`
+(`409d89d65fa3df52f014e669d43735337dbd9865`). There is no plugin configuration,
+resource schema or admission change. `openapi.yaml` bumps only `info.version`
+and five example version strings (`1.2.0` to `1.2.1`), and all 82
+`plugin-config-schemas/` files and five `resource-schemas/` files update only
+`$id`, top-level provenance `description` and `x-generated.source` metadata.
+Runtime fixes in `v1.2.1`:
+
+- **HTTP/2 and gRPC requests on a closing connection** (Edge
+  [#8205](https://github.com/ferrum-edge/ferrum-edge/pull/8205)). A request that
+  is handed to a backend HTTP/2 connection while that connection closes fails at
+  once with the existing class `connection_pool_error`. It waited for
+  `backend_read_timeout_ms` before, or without a limit when that is `0`. The
+  request did not reach the backend, so `retry_on_connect_failure` applies when
+  its body can be sent again.
+- **Data plane `Subscribe` wait** (Edge #8205). A data plane waits at most 30
+  seconds for a control plane to answer `Subscribe`; it waited 150 seconds
+  before.
+- **Mesh configuration clients** (Edge
+  [#8206](https://github.com/ferrum-edge/ferrum-edge/pull/8206)). The connection
+  as a whole, TLS handshake included, is limited to 20 seconds, or to
+  `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS` plus 10 seconds when that is longer.
+- **SPIRE agent client** (Edge #8206). The agent has 60 seconds to send its
+  first message, and an HTTP/2 keepalive ends a stream that stopped answering. A
+  failure increments `ferrum_mesh_cert_rotation_failures_total` and sets
+  `ferrum_mesh_ca_health` to `0`.
+- **Sample `docker-compose.yml`** (Edge
+  [#8204](https://github.com/ferrum-edge/ferrum-edge/pull/8204)). The `cp-dp`
+  profile publishes the control plane's gRPC port on host loopback only.
 
 ## Edge v1.2.0 admission and config changes
 
