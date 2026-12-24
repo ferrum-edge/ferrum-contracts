@@ -31,6 +31,16 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   anything was sent is `connection_pool_error` on the reqwest path too. No class,
   token, metric label or token mapping changes.
 
+### Fixed
+
+- `docs/plugin-config-admission.md`: in Edge `v1.2.1`, only the `xds` and
+  `stock_xds` mesh configuration clients extend the 20-second connection limit
+  with `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS`. The native `MeshSubscribe`
+  client does not.
+- `docs/admin-contracts.md`: more writes than stated are still blocked by a
+  stored row that cannot be decoded (Edge #8222), such as one that creates or
+  changes a `global` plugin config.
+
 ## [contracts-edge-1.2.1]
 
 `contracts-edge-1.2.1` (2026-12-23) aligns with Ferrum Edge `v1.2.1`
