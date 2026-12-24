@@ -8,22 +8,24 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.2.1` pins Edge `v1.2.1` `openapi.yaml`
-(`e33a3611b0042510d89f1966f6d5a66d300fc0924bf8852ff5d9829e529ce52b`), which
-ships every change below except those under
-[Unreleased on Edge main](#unreleased-on-edge-main-after-v121). The `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.3.0` pins Edge `v1.3.0` `openapi.yaml`
+(`@@EDGE_OPENAPI_SHA256@@`), which
+ships every change below. The `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/39f4422d16d24aac8e246648900b9c58b72f1d1d/docs/upgrade_guide.md#upgrading-to-121).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#upgrading-to-130).
 
-## Unreleased on Edge main after v1.2.1
+## Edge v1.3.0 admission and config changes
 
-Checked at Edge `main`
-[`3389dc803badbc40127a1558b52b6c22be6b7ae9`](https://github.com/ferrum-edge/ferrum-edge/commit/3389dc803badbc40127a1558b52b6c22be6b7ae9);
-not in published `v1.2.1`. The generated `plugin-config-schemas/` and
-`resource-schemas/` stay on `v1.2.1` and change with the next release pin. Edge
-`v1.2.1` refuses both new keys as unknown, so do not send them to it.
+Source: Edge `v1.3.0` (`@@EDGE_COMMIT@@`), compared with `v1.2.1`
+(`39f4422d16d24aac8e246648900b9c58b72f1d1d`). Two generated plugin schemas,
+`jwks_auth` and `ai_semantic_cache`, and `PluginConfigCreate`, which includes
+them, change their rules. Each gains one optional key. Edge `v1.2.1` refuses both
+keys as unknown, so send them only to `v1.3.0` or later. No key, value or bound
+that `v1.2.1` accepted is refused by the `v1.3.0` schemas.
+
+### New plugin keys
 
 - **`jwks_auth` `cache_verified_tokens`** (Edge
   [#8223](https://github.com/ferrum-edge/ferrum-edge/pull/8223)). Optional
@@ -32,12 +34,17 @@ not in published `v1.2.1`. The generated `plugin-config-schemas/` and
   request-specific check still run on each request. The verified claims stay in
   process memory for at most 15 minutes after the last signature check. `false`
   verifies every request in full and keeps no claims, and so does
-  `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0` for every instance.
+  `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0` for every instance. That new
+  variable is the memory limit of the process: 64 MiB by default, `0`, or 32 KiB
+  to 1 GiB. Edge refuses another value at startup.
 - **`ai_semantic_cache` `redis_local_copy_max_bytes`** (Edge
   [#8218](https://github.com/ferrum-edge/ferrum-edge/pull/8218)). Optional
   integer from `0` to `1073741824`, default `0` (off): a memory limit for
   in-memory copies of entries read from Redis, on top of `max_total_size_bytes`.
   It is validated in both sync modes and ignored in `local` mode.
+
+### Changed cache behavior
+
 - **`ai_semantic_cache` in `redis` mode** (Edge
   [#8210](https://github.com/ferrum-edge/ferrum-edge/pull/8210)). An exact
   lookup reads the gateway's own memory first and Redis only when it has no
@@ -53,6 +60,52 @@ not in published `v1.2.1`. The generated `plugin-config-schemas/` and
   After the upgrade, `ai_semantic_cache` entries in Redis are not used again, so
   expect more provider calls until the cache is warm. No config key or bound
   changes.
+
+### Requests that v1.3.0 refuses
+
+Edge's [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/support_policy.md#tighter-validation)
+allows a minor release to refuse more in some cases. `v1.2.1` accepted these:
+
+- **A bare LF in an HTTP/1.1 chunked trailer section** (Edge
+  [#8244](https://github.com/ferrum-edge/ferrum-edge/pull/8244)). A chunked
+  body with such a line end is refused; it was read before. This affects peers
+  that write chunked trailers themselves and end a line with LF alone. End each
+  line with CRLF.
+- **A batch or restore next to an invalid `udp_rate_limiting` attachment** (Edge
+  [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). It answers `409`; see
+  [admin-contracts.md](admin-contracts.md#edge-v130-admin-rules).
+- **An HTTP/3 CORS preflight whose body follows an empty DATA frame** (Edge
+  [#8236](https://github.com/ferrum-edge/ferrum-edge/issues/8236)). It counts as a
+  preflight with a body, so a route with `grpc_method_router` answers `403`
+  instead of the `cors` answer. Send a preflight without a body, as browsers do.
+- **A DTLS 1.2 backend that picks a key exchange group the gateway did not
+  offer** (Edge [#8243](https://github.com/ferrum-edge/ferrum-edge/pull/8243)). The
+  handshake fails. Configure the backend to use an offered group.
+
+### Other runtime changes
+
+- **Error classes** (Edge #8244). Two existing `ErrorClass` values cover more
+  cases. `protocol_error`: a backend HTTP/2 reset or `GOAWAY` with `NO_ERROR`
+  that cuts a response body short. The response now fails and counts against the
+  target; it passed as complete before. `connection_pool_error`: a new HTTP/1.1
+  connection that the backend closes before the gateway has sent anything on it,
+  on the reqwest path too, so `retry_on_connect_failure` applies whatever the
+  method. See `vocabularies/gateway-errors.json`.
+- **HTTP/1.1 request heads** (Edge #8244). The size of the whole head, request
+  line included, is checked more strictly against `FERRUM_MAX_HEADER_SIZE_BYTES`
+  (at least 8 KiB). A head above it was already refused with `431` or `400` and
+  is now more often the `431` without a body, for gRPC-Web too.
+- **`Content-Length` next to `Transfer-Encoding`** (Edge #8244). When an HTTP/1.1
+  backend sends both, the response is read as chunked and `Content-Length` is not
+  passed on.
+- **Empty HTTP/3 DATA frames** (Edge #8236). They no longer end a body or a
+  tunnel, so uploads and responses that continue after one now work.
+- **Upstream changes that keep their `updated_at`** (Edge
+  [#8224](https://github.com/ferrum-edge/ferrum-edge/issues/8224)) take effect through incremental polling and control-plane deltas
+  too.
+- **A TCP or UDP proxy edited into an HTTP proxy** (Edge
+  [#8234](https://github.com/ferrum-edge/ferrum-edge/issues/8234)) closes its old
+  port.
 
 ## Edge v1.2.1 admission and config changes
 

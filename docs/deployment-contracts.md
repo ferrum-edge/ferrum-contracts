@@ -218,21 +218,22 @@ deployment source (`src/admin/`, `src/config/`, `docs/deployment_mutations.md`,
 runtime rule byte-identical to `v1.2.0`. Both schemas repin their provenance to
 the `v1.2.1` tag; earlier majors and fixtures remain intact.
 
-## Unreleased on Edge main after v1.2.1
+## Edge v1.3.0: unchanged deployment envelopes
 
-Checked at Edge `main` `3389dc803badbc40127a1558b52b6c22be6b7ae9`; not in
-published `v1.2.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
-`DeploymentMutationAcknowledgement` components are unchanged. A control plane
-broadcasts a committed write sooner (Edge
+Edge `v1.3.0` at `@@EDGE_COMMIT@@` keeps the
+`DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
+components, `docs/deployment_mutations.md` and the deployment status codes and
+bodies of `v1.2.1`. A control plane broadcasts a committed write sooner (Edge
 [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217); see
-[admin-contracts.md](admin-contracts.md#unreleased-on-edge-main-after-v121)).
-That is no acknowledgement of data-plane application.
+[admin-contracts.md](admin-contracts.md#edge-v130-admin-rules)). That is no
+acknowledgement of data-plane application. Both schemas repin their provenance to
+the `v1.3.0` tag; earlier majors and fixtures remain intact.
 
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.2.1` commit `39f4422d16d24aac8e246648900b9c58b72f1d1d` for current schema
+`v1.3.0` commit `@@EDGE_COMMIT@@` for current schema
 provenance):
 
 | Source | Contract facts |
