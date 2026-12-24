@@ -37,6 +37,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   `stock_xds` mesh configuration clients extend the 20-second connection limit
   with `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS`. The native `MeshSubscribe`
   client does not.
+- `docs/admin-contracts.md`: more writes than stated are still blocked by a
+  stored row that cannot be decoded (Edge #8222), such as one that creates or
+  changes a `global` plugin config.
 
 ## [contracts-edge-1.2.1]
 
