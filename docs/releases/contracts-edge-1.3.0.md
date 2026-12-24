@@ -65,7 +65,8 @@ products retain those products' recorded provenance.
   - `connection_pool_error`: on the reqwest path, a new HTTP/1.1 connection that
     the backend closes while the request still waits to be sent on it. It was
     `connection_closed` or `connection_reset`. `retry_on_connect_failure` now
-    applies whatever the method. A failed first write stays `connection_reset`.
+    applies whatever the method. A failed first write stays `connection_reset` or
+    `connection_closed`.
   - The `docs/size_limits.md` note now says that the JSON `431` of gRPC-Web is the
     answer of the gateway's own header limits. An HTTP/1.1 request head above
     `FERRUM_MAX_HEADER_SIZE_BYTES` (at least 8 KiB) is refused earlier, usually

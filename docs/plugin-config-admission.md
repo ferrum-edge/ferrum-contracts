@@ -111,7 +111,8 @@ found with `ferrum-edge validate`; the others depend on traffic.
   `connection_pool_error`: a new HTTP/1.1 connection that the backend closes while
   the request still waits to be sent on it, on the reqwest path too, so
   `retry_on_connect_failure` applies whatever the method. A failed first write
-  stays `connection_reset`. See `vocabularies/gateway-errors.json`.
+  stays `connection_reset` or `connection_closed`. See
+  `vocabularies/gateway-errors.json`.
 - **HTTP/1.1 request heads** (Edge #8244). The size of the whole head, request
   line included, is checked more strictly against `FERRUM_MAX_HEADER_SIZE_BYTES`
   (at least 8 KiB). A head above it was already refused with `431` or `400` and
