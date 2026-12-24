@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "src/plugins/mod.rs",
       "symbols": [
         "BUILTIN_PLUGIN_REGISTRATIONS",
@@ -24,7 +24,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "src/plugins/builtin_parity.rs",
       "symbols": [
         "BUILTIN_PLUGIN_PARITY_META",
@@ -44,7 +44,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "openapi.yaml",
       "symbols": [
         "components.schemas.PluginConfigBase"
@@ -58,9 +58,9 @@
   "config_schema_document": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "v1.3.0",
-    "commit": "@@EDGE_COMMIT@@",
+    "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
     "path": "openapi.yaml",
-    "sha256": "@@EDGE_OPENAPI_SHA256@@",
+    "sha256": "626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39",
     "openapi": "3.1.0",
     "note": "Each config_schema.pointer is a JSON Pointer into this exact file. The schemas are OpenAPI 3.1 (JSON Schema 2020-12 dialect) and may $ref other components in the same document. They apply to `config` only when the plugin config is enabled. ci/plugin_config_schemas.py also publishes each pointer's schema, with every component it references, as a standalone JSON Schema 2020-12 document in plugin-config-schemas/<plugin>.schema.json, generated from this exact file; CI checks the generated files against it."
   },
@@ -2000,7 +2000,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No built-in plugin registration, removed plugin, failure policy, PluginConfigBase conditional, parity metadata or plugin config schema changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@ (src/plugins/mod.rs, src/plugins/builtin_parity.rs and openapi.yaml are unchanged). Runtime changes without a config key or bound change, all from PR #8251: ai_semantic_firewall and ai_response_guard read the message of the error event of a Responses API stream, and waf reads a multipart _charset_ field by its name parameter. Admin API runtime changes from the same PR: a restore, conditional or not, and ferrum-edge validate --backup check the attachment that a proxy-scoped plugin config implies through its proxy_id and refuse an unsupported one with the other validation errors; a control plane also polls and broadcasts soon after a restore that answers an error for the namespace registry row alone, unless apply=async is given."
+    "commit": "027388e6f3c6bbac9ca0565d3b7badebff168659",
+    "summary": "No built-in plugin registration, removed plugin, failure policy, PluginConfigBase conditional, parity metadata or plugin config schema changes beyond v1.3.0 (31b54427a73511f4702121b35bbc8f4b194f2718) at Edge main 027388e6f3c6bbac9ca0565d3b7badebff168659 (src/plugins/mod.rs, src/plugins/builtin_parity.rs and openapi.yaml are unchanged). Runtime changes without a config key or bound change, all from PR #8251: ai_semantic_firewall and ai_response_guard read the message of the error event of a Responses API stream, and waf reads a multipart _charset_ field by its name parameter. Admin API runtime changes from the same PR: a restore, conditional or not, and ferrum-edge validate --backup check the attachment that a proxy-scoped plugin config implies through its proxy_id and refuse an unsupported one with the other validation errors; a control plane also polls and broadcasts soon after a restore that answers an error for the namespace registry row alone, unless apply=async is given."
   }
 }

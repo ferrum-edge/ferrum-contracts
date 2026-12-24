@@ -220,7 +220,7 @@ the `v1.2.1` tag; earlier majors and fixtures remain intact.
 
 ## Edge v1.3.0: unchanged deployment envelopes
 
-Edge `v1.3.0` at `@@EDGE_COMMIT@@` keeps the
+Edge `v1.3.0` at `31b54427a73511f4702121b35bbc8f4b194f2718` keeps the
 `DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
 components, `docs/deployment_mutations.md` and the deployment status codes and
 bodies of `v1.2.1`. A control plane broadcasts a committed write that it received sooner (Edge
@@ -233,7 +233,7 @@ the `v1.3.0` tag; earlier majors and fixtures remain intact.
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.3.0` commit `@@EDGE_COMMIT@@` for current schema
+`v1.3.0` commit `31b54427a73511f4702121b35bbc8f4b194f2718` for current schema
 provenance):
 
 | Source | Contract facts |

@@ -9,16 +9,16 @@ schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
 `contracts-edge-1.3.0` pins Edge `v1.3.0` `openapi.yaml`
-(`@@EDGE_OPENAPI_SHA256@@`), which
+(`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`), which
 ships every change below. The `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#upgrading-to-130).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/upgrade_guide.md#upgrading-to-130).
 
 ## Edge v1.3.0 admission and config changes
 
-Source: Edge `v1.3.0` (`@@EDGE_COMMIT@@`), compared with `v1.2.1`
+Source: Edge `v1.3.0` (`31b54427a73511f4702121b35bbc8f4b194f2718`), compared with `v1.2.1`
 (`39f4422d16d24aac8e246648900b9c58b72f1d1d`). Two generated plugin schemas,
 `jwks_auth` and `ai_semantic_cache`, and `PluginConfigCreate`, which includes
 them, change their rules. Each gains one optional key. Edge `v1.2.1` refuses both
@@ -65,10 +65,10 @@ config it does so only when the config is enabled. No key, value or bound that
 
 ### Messages that v1.3.0 refuses
 
-Edge's [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/support_policy.md#tighter-validation)
+Edge's [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/support_policy.md#tighter-validation)
 allows a minor release to refuse more in some cases. `v1.2.1` accepted these, and
 Edge marks them **Breaking.** in its
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#at-a-glance-130).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/upgrade_guide.md#at-a-glance-130).
 No plugin config key or value is among them. Only the stored attachment can be
 found with `ferrum-edge validate`; the others depend on traffic.
 

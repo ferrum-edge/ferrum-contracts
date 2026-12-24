@@ -2,16 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.3.0/mtls_auth.schema.json",
   "title": "mtls_auth plugin config",
-  "description": "The `config` object of an enabled `mtls_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.3.0 (@@EDGE_COMMIT@@), component MtlsAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mtls_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.3.0 (31b54427a73511f4702121b35bbc8f4b194f2718), component MtlsAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mtls_auth",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "openapi.yaml",
-      "sha256": "@@EDGE_OPENAPI_SHA256@@",
+      "sha256": "626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39",
       "pointer": "#/components/schemas/MtlsAuthConfig"
     },
     "config_required_when_enabled": false

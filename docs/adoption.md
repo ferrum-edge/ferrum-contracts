@@ -18,7 +18,7 @@ complete; that issue closed on 2026-10-06.
 
 | Repository | Commit read (consumers: `main`, verified 2026-12-24; Edge: `v1.3.0` release commit) | Pinned tag on that commit |
 |---|---|---|
-| ferrum-edge | `@@EDGE_COMMIT@@` | producer: `v1.3.0` source; maps to [`contracts-edge-1.3.0`](releases/contracts-edge-1.3.0.md); historical `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`) maps to [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md) at `3566db430163a24b4ec45b6f536f1d6592cdac85`; historical `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`) maps to [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) at `119cafd9bb306fb0bad461cd97b5189134538935`; historical `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`) maps to [`contracts-edge-1.1.1`](releases/contracts-edge-1.1.1.md) at `10dd907b8051372b69cac1e699ba6bada4ac8688`; historical `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) maps to [`contracts-edge-1.1.0`](releases/contracts-edge-1.1.0.md) at `d773575ae688a5c66f5a0b36949c52700d8a871c`; historical `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`) maps to [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) at `fe3d0661d5262fb920fe44c481b73f1bd1c5df7d`; historical `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`, no binary/container release due to macOS runner timeouts) maps to [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) at `cb6e2953c989e6be9e83ff40692b95ad5b4a48d5`; historical `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) maps to `contracts-edge-0.9.21` at `92d8da5be93ea1ece9f47729b1f7aa10ae8a7c3f`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
+| ferrum-edge | `31b54427a73511f4702121b35bbc8f4b194f2718` | producer: `v1.3.0` source; maps to [`contracts-edge-1.3.0`](releases/contracts-edge-1.3.0.md); historical `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`) maps to [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md) at `3566db430163a24b4ec45b6f536f1d6592cdac85`; historical `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`) maps to [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) at `119cafd9bb306fb0bad461cd97b5189134538935`; historical `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`) maps to [`contracts-edge-1.1.1`](releases/contracts-edge-1.1.1.md) at `10dd907b8051372b69cac1e699ba6bada4ac8688`; historical `v1.1.0` (`2835498fa6b0f270ea3e1110553fed55e2fc3c0c`) maps to [`contracts-edge-1.1.0`](releases/contracts-edge-1.1.0.md) at `d773575ae688a5c66f5a0b36949c52700d8a871c`; historical `v1.0.1` (`a2974b9f1594de32fec3722612f899946486a8ab`) maps to [`contracts-edge-1.0.1`](releases/contracts-edge-1.0.1.md) at `fe3d0661d5262fb920fe44c481b73f1bd1c5df7d`; historical `v1.0.0` (`300d8d064e2ebf2e1d729978f696b0d132884576`, no binary/container release due to macOS runner timeouts) maps to [`contracts-edge-1.0.0`](releases/contracts-edge-1.0.0.md) at `cb6e2953c989e6be9e83ff40692b95ad5b4a48d5`; historical `v0.9.21` (`f9915358c8032214f4034a17c28cdf72d14006c3`) maps to `contracts-edge-0.9.21` at `92d8da5be93ea1ece9f47729b1f7aa10ae8a7c3f`; `v0.9.20` (`e4a606a00352674daaef08636e3e359e6c48ba18`) maps to `contracts-edge-0.9.20` at `39da322083044c2e92617209e62983c92387f0ad`; `v0.9.19` (`510ce7121c3d9754110d330a30a3bd9b7a7b278e`) maps to `contracts-edge-0.9.19` at `d96b0292a0f87647f7552f25e0e5ce1b4ae30f8b`; `v0.9.18` was tagged but never published (no matching Contracts release); `v0.9.17` maps to `contracts-edge-0.9.17`; `v0.9.15` maps to `contracts-edge-0.9.15` at `6fb64c5dc2e014204c17609fc717d976f3b4589e`; `v0.9.14` (`9bd4d5f9caa4ebe8f0ea13e76d8a6e2172eaca7d`) maps to `contracts-edge-0.9.14` at `ddbdd845733b7046c4393ac951011dafb774db33`; `v0.9.13` (`9b83115de7ec23ab51ec4feae6bed65e596db425`) maps to `contracts-edge-0.9.13`; `v0.9.12` (`0d917701b63ef38210c49df830f48cf0457cbc7d`) maps to published `contracts-edge-0.9.12` at `31f0a21d707795be293d15837c2f77c3d84219d8`; historical `v0.9.11` mapping is `contracts-edge-0.9.11` |
 | ferrum-anvil | `8d5fa3cc7d31386e755d571d87f75dfb46ae0523` | [`PIN`](https://github.com/ferrum-edge/ferrum-anvil/blob/8d5fa3cc7d31386e755d571d87f75dfb46ae0523/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.0` (49 rows) |
 | ferrum-alloy | `a0c8252559eee1dfe520f98a2e6b8c0a6323d06d` | [`PIN`](https://github.com/ferrum-edge/ferrum-alloy/blob/a0c8252559eee1dfe520f98a2e6b8c0a6323d06d/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.1` (35 rows), `edge_version=v1.2.1` |
 | ferrum-nexus | `e612c74029753b238f2f54307a1b2f297e484617` | [`PIN`](https://github.com/ferrum-edge/ferrum-nexus/blob/e612c74029753b238f2f54307a1b2f297e484617/contracts/ferrum-contracts/PIN): `contracts-edge-1.2.0` (157 rows), the service-manifest set included |
@@ -45,13 +45,13 @@ move from that tag. What changes:
 
 - the pinned tag and commit, every vocabulary's `edge_release` and every Edge
   provenance `ref`/`commit` that tracks the current release (`v1.3.0`,
-  `@@EDGE_COMMIT@@`; the frozen `diagnostic-ref` v1 and the
+  `31b54427a73511f4702121b35bbc8f4b194f2718`; the frozen `diagnostic-ref` v1 and the
   legacy majors keep theirs), and so the digest of every vendored vocabulary;
 - the `meaning` of `protocol_error` and `connection_pool_error` in
   `gateway-errors.json`;
 - the plugin catalog's `description` and `config_schema_document`
   (`openapi.yaml` SHA-256
-  `@@EDGE_OPENAPI_SHA256@@`);
+  `626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`);
 - the optional keys `cache_verified_tokens` in
   `plugin-config-schemas/jwks_auth.schema.json` and `redis_local_copy_max_bytes`
   in `plugin-config-schemas/ai_semantic_cache.schema.json`, both also in
@@ -60,7 +60,7 @@ move from that tag. What changes:
   `openapi.yaml` picks the keys up there;
 - `edge_availability` in the four Edge-owned admin and egress schemas, and
   `main_branch_delta`, now anchored to Edge `main`
-  `@@EDGE_MAIN_COMMIT@@`.
+  `027388e6f3c6bbac9ca0565d3b7badebff168659`.
 
 A product that writes plugin configs sends the two new keys only to Edge `v1.3.0`
 or later, because `v1.2.1` refuses them as unknown, on a disabled plugin config
@@ -97,7 +97,7 @@ hosted signature/SLSA/SBOM/ABI facts are recorded in the
 not in these contracts docs.
 
 The current release mapping is [`contracts-edge-1.3.0`](releases/contracts-edge-1.3.0.md),
-for Ferrum Edge `v1.3.0` at `@@EDGE_COMMIT@@`.
+for Ferrum Edge `v1.3.0` at `31b54427a73511f4702121b35bbc8f4b194f2718`.
 Historical [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md) (at
 `3566db430163a24b4ec45b6f536f1d6592cdac85`) maps to Edge `v1.2.1` at
 `39f4422d16d24aac8e246648900b9c58b72f1d1d`.
@@ -147,8 +147,8 @@ historical r2 remains at `591c73a3f965fdab440c3a76b2707accdf491ba5`.
 `contracts-edge-1.3.0` repins all eight Edge vocabularies, the five
 Edge-provenanced schemas, all 82 `plugin-config-schemas/` files and all five
 `resource-schemas/` files to Edge `v1.3.0`
-(`@@EDGE_COMMIT@@`, `openapi.yaml` SHA-256
-`@@EDGE_OPENAPI_SHA256@@`). It
+(`31b54427a73511f4702121b35bbc8f4b194f2718`, `openapi.yaml` SHA-256
+`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`). It
 changes no schema major, vocabulary value or fixture. It adds two optional plugin
 keys and updates the meaning texts of two error classes. Edge's changes,
 including the messages it newly refuses, are in

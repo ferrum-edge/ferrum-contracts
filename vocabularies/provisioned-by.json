@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "docs/admin_api.md",
       "sections": [
         "Resource labels and application attribution"
@@ -17,7 +17,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "src/admin/provisioning.rs",
       "symbols": [
         "PROVISIONED_BY_LABEL",
@@ -29,7 +29,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "openapi.yaml",
       "symbols": [
         "components.parameters.ProvisionedBy"

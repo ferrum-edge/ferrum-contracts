@@ -8,9 +8,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [contracts-edge-1.3.0]
 
-`contracts-edge-1.3.0` (@@RELEASE_DATE@@) aligns with Ferrum Edge `v1.3.0`
-(`@@EDGE_COMMIT@@`, tagged `openapi.yaml` SHA-256
-`@@EDGE_OPENAPI_SHA256@@`), a minor
+`contracts-edge-1.3.0` (2026-12-24) aligns with Ferrum Edge `v1.3.0`
+(`31b54427a73511f4702121b35bbc8f4b194f2718`, tagged `openapi.yaml` SHA-256
+`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`), a minor
 release. No schema major, vocabulary value or fixture changes. Full release
 details: [release record](docs/releases/contracts-edge-1.3.0.md).
 
@@ -42,7 +42,7 @@ details: [release record](docs/releases/contracts-edge-1.3.0.md).
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
   `gateway-errors.json` moves to Edge `main`
-  `@@EDGE_MAIN_COMMIT@@`. The changes that `v1.3.0`
+  `027388e6f3c6bbac9ca0565d3b7badebff168659`. The changes that `v1.3.0`
   ships are now part of the vocabularies.
 - **Owner configuration compatibility check (`v1.2.1` to `v1.3.0`)**: no breaking
   changes, two compatible changes (the two optional keys above) and two changed

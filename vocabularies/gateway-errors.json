@@ -8,7 +8,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "src/retry.rs",
       "symbols": [
         "ErrorClass",
@@ -33,7 +33,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "docs/error_classification.md",
       "sections": [
         "Canonical taxonomy (ErrorClass)",
@@ -50,7 +50,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "docs/size_limits.md",
       "sections": [
         "gRPC and gRPC-Web framing of pre-routing refusals",
@@ -61,7 +61,7 @@
     {
       "repo": "ferrum-edge/ferrum-edge",
       "ref": "v1.3.0",
-      "commit": "@@EDGE_COMMIT@@",
+      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
       "path": "src/proxy/mod.rs",
       "symbols": [
         "http_backend_failure_status_and_body"
@@ -376,7 +376,7 @@
   "main_branch_delta": {
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
-    "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No ErrorClass, X-Gateway-Error token, reserved HTTP metric label, class-to-token mapping or rejection-phase changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@ (src/retry.rs, docs/error_classification.md and docs/size_limits.md are unchanged; src/proxy/mod.rs changes only how the mesh peer of a request is recorded)."
+    "commit": "027388e6f3c6bbac9ca0565d3b7badebff168659",
+    "summary": "No ErrorClass, X-Gateway-Error token, reserved HTTP metric label, class-to-token mapping or rejection-phase changes beyond v1.3.0 (31b54427a73511f4702121b35bbc8f4b194f2718) at Edge main 027388e6f3c6bbac9ca0565d3b7badebff168659 (src/retry.rs, docs/error_classification.md and docs/size_limits.md are unchanged; src/proxy/mod.rs changes only how the mesh peer of a request is recorded)."
   }
 }

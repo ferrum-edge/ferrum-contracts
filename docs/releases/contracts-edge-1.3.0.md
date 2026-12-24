@@ -28,9 +28,9 @@ present for readers of historical pre-`v0.9.13` payloads.
 
 ## Edge source
 
-Edge `v1.3.0` points to `@@EDGE_COMMIT@@`, the merge
-commit of Edge PR #@@EDGE_RELEASE_PR@@ on Edge `main`. It is a minor release, dated
-@@EDGE_RELEASE_DATE@@. Edge's assets, checksums, signed container indices,
+Edge `v1.3.0` points to `31b54427a73511f4702121b35bbc8f4b194f2718`, the merge
+commit of Edge PR #8249 on Edge `main`. It is a minor release, dated
+2026-12-24. Edge's assets, checksums, signed container indices,
 provenance, SBOMs and application qualification belong to the
 [Edge `v1.3.0` release](https://github.com/ferrum-edge/ferrum-edge/releases/tag/v1.3.0).
 Every owner source used here is read directly from the Edge repository at that
@@ -38,7 +38,7 @@ commit and compared with `v1.2.1`
 (`39f4422d16d24aac8e246648900b9c58b72f1d1d`).
 
 The tagged `openapi.yaml` has SHA-256
-`@@EDGE_OPENAPI_SHA256@@` and
+`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39` and
 `info.version: 1.3.0`. No diagnostic, conditional-backup, egress or deployment
 component changes its wire shape.
 
@@ -46,7 +46,7 @@ component changes its wire shape.
 
 All eight vocabularies set `edge_release: "v1.3.0"` and repin every Edge source
 entry to `ref: "v1.3.0"` and
-`commit: "@@EDGE_COMMIT@@"`. Values observed in other
+`commit: "31b54427a73511f4702121b35bbc8f4b194f2718"`. Values observed in other
 products retain those products' recorded provenance.
 
 - **Gateway errors** (`vocabularies/gateway-errors.json`): the 21 `ErrorClass`
@@ -83,7 +83,7 @@ products retain those products' recorded provenance.
   `plugin-config-sensitivity.json`, `reserved-header-names.json` and
   `mcp-openapi-bridge.json` are unchanged in content.
 - **Edge `main`**: `main_branch_delta` in the three files that carry it names Edge
-  `main` `@@EDGE_MAIN_COMMIT@@` and what changed there
+  `main` `027388e6f3c6bbac9ca0565d3b7badebff168659` and what changed there
   after the `v1.3.0` commit. It describes no release.
 - **Canonical schemas with Edge provenance**:
   - `diagnostic-ref` v1 stays frozen with SHA-256
@@ -132,10 +132,10 @@ compared per [release-process.md](../release-process.md#after-an-edge-release).
 ## Messages that Edge `v1.3.0` refuses
 
 Edge's
-[support policy](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/support_policy.md#tighter-validation)
+[support policy](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/support_policy.md#tighter-validation)
 allows a minor release to refuse more in some cases. `v1.2.1` accepted these, and
 Edge marks them **Breaking.** in its
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#at-a-glance-130).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/upgrade_guide.md#at-a-glance-130).
 None of them is a schema rule. Who is affected and what to use instead is in
 [plugin-config-admission.md](../plugin-config-admission.md#messages-that-v130-refuses).
 
@@ -181,7 +181,7 @@ and [admin-contracts.md](../admin-contracts.md#edge-v130-admin-rules).
 
 The Edge source paths listed in
 [`contracts-edge-1.0.0`](contracts-edge-1.0.0.md#source-paths-and-fixtures) are
-read at `@@EDGE_COMMIT@@`. `src/admin/provisioning.rs`,
+read at `31b54427a73511f4702121b35bbc8f4b194f2718`. `src/admin/provisioning.rs`,
 `src/admin/preconditions.rs`, `src/admin/backend_egress_policy.rs`,
 `src/grpc/backend_egress_attestation.rs`, `src/config/deployment_mutation.rs`,
 `src/diagnostic_ref.rs` and `docs/deployment_mutations.md` are byte-identical to
