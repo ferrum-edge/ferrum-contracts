@@ -146,7 +146,7 @@ Edge-provenanced schemas, all 82 `plugin-config-schemas/` files and all five
 `@@EDGE_OPENAPI_SHA256@@`). It
 changes no schema major, vocabulary value or fixture. It adds two optional plugin
 keys and updates the meaning texts of two error classes. Edge's changes,
-including the requests it newly refuses, are in
+including the messages it newly refuses, are in
 [plugin-config-admission.md](plugin-config-admission.md#edge-v130-admission-and-config-changes)
 and [admin-contracts.md](admin-contracts.md#edge-v130-admin-rules). Consumers
 adopting Edge `v1.3.0` pin `contracts-edge-1.3.0` and update the assertions

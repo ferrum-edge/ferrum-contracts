@@ -61,26 +61,41 @@ that `v1.2.1` accepted is refused by the `v1.3.0` schemas.
   expect more provider calls until the cache is warm. No config key or bound
   changes.
 
-### Requests that v1.3.0 refuses
+### Messages that v1.3.0 refuses
 
 Edge's [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/support_policy.md#tighter-validation)
-allows a minor release to refuse more in some cases. `v1.2.1` accepted these:
+allows a minor release to refuse more in some cases. `v1.2.1` accepted these, and
+Edge marks them **Breaking.** in its
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#at-a-glance-130).
+No plugin config key or value is among them. Only the stored attachment can be
+found with `ferrum-edge validate`; the others depend on traffic.
 
 - **A bare LF in an HTTP/1.1 chunked trailer section** (Edge
   [#8244](https://github.com/ferrum-edge/ferrum-edge/pull/8244)). A chunked
-  body with such a line end is refused; it was read before. This affects peers
-  that write chunked trailers themselves and end a line with LF alone. End each
-  line with CRLF.
-- **A batch or restore next to an invalid `udp_rate_limiting` attachment** (Edge
-  [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). It answers `409`; see
-  [admin-contracts.md](admin-contracts.md#edge-v130-admin-rules).
-- **An HTTP/3 CORS preflight whose body follows an empty DATA frame** (Edge
+  body with such a line end is refused; it was read before. This affects clients
+  and backends that write chunked trailers themselves and end a line with LF
+  alone. End each line with CRLF.
+- **HTTP/1.1 heads above 408 KiB** (Edge #8244): a response head from a backend, or
+  a request head to the Admin API. Before, such a head could pass, depending on how
+  it arrived. The limit has no setting. Send the data in the body, or use fewer and
+  smaller headers.
+- **`POST /batch` next to an invalid `udp_rate_limiting` attachment** (Edge
+  [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). It answers
+  `409`; see [admin-contracts.md](admin-contracts.md#edge-v130-admin-rules).
+- **An HTTP/3 CORS preflight with a body behind an empty DATA frame** (Edge
   [#8236](https://github.com/ferrum-edge/ferrum-edge/issues/8236)). It counts as a
   preflight with a body, so a route with `grpc_method_router` answers `403`
-  instead of the `cors` answer. Send a preflight without a body, as browsers do.
+  instead of the `cors` answer. Send the preflight without a body, as browsers do.
 - **A DTLS 1.2 backend that picks a key exchange group the gateway did not
   offer** (Edge [#8243](https://github.com/ferrum-edge/ferrum-edge/pull/8243)). The
-  handshake fails. Configure the backend to use an offered group.
+  handshake does not complete. Fix the backend, or add its group to
+  `FERRUM_TLS_KEY_EXCHANGE_GROUPS` (default `X25519,secp256r1`), which applies to
+  TLS as well.
+- **Malformed DTLS handshake messages** (Edge #8243): extra bytes at the end of a
+  message, or an empty or malformed list in an extension that the gateway reads,
+  such as `supported_groups`, `ec_point_formats` or `use_srtp`. Such a message is
+  dropped, so the handshake does not complete; both were ignored before. Update the
+  DTLS library of the client or backend.
 
 ### Other runtime changes
 
@@ -100,6 +115,8 @@ allows a minor release to refuse more in some cases. `v1.2.1` accepted these:
   passed on.
 - **Empty HTTP/3 DATA frames** (Edge #8236). They no longer end a body or a
   tunnel, so uploads and responses that continue after one now work.
+- **DTLS 1.3 sessions to a backend** (Edge #8243). They no longer end 40 seconds
+  after the start.
 - **Upstream changes that keep their `updated_at`** (Edge
   [#8224](https://github.com/ferrum-edge/ferrum-edge/issues/8224)) take effect through incremental polling and control-plane deltas
   too.

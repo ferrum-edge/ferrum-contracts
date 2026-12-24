@@ -49,7 +49,7 @@ details: [release record](docs/releases/contracts-edge-1.3.0.md).
   five `resource-schemas/` files are regenerated from Edge `v1.3.0`
   `openapi.yaml`.
 - `docs/plugin-config-admission.md` and `docs/admin-contracts.md` list the
-  requests that Edge `v1.3.0` refuses and `v1.2.1` accepted (Edge #8230, #8236,
+  messages that Edge `v1.3.0` refuses and `v1.2.1` accepted (Edge #8230, #8236,
   #8243, #8244), the changed cache behavior (Edge #8210, #8233), the earlier
   broadcast of a control plane's own admin writes (Edge #8217) and undecodable
   stored rows that no longer block unrelated writes (Edge #8222).

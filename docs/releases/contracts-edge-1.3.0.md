@@ -2,7 +2,7 @@
 
 `contracts-edge-1.3.0` holds the contracts for Ferrum Edge `v1.3.0`. It adds two
 optional plugin keys, updates the meaning of two error classes, and lists the
-requests that Edge newly refuses. No schema major is added or changed, and no
+messages that Edge newly refuses. No schema major is added or changed, and no
 vocabulary value is added, renamed or removed. The tag is the merge commit of its
 release PR. The
 [GitHub release](https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-1.3.0)
@@ -125,21 +125,27 @@ compared per [release-process.md](../release-process.md#after-an-edge-release).
   plugin schemas and four resource schemas change only `$id`, their top-level
   `description` provenance text and `x-generated.source`.
 
-## Requests that Edge `v1.3.0` refuses
+## Messages that Edge `v1.3.0` refuses
 
 Edge's
 [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/support_policy.md#tighter-validation)
-allows a minor release to refuse more in some cases. `v1.2.1` accepted these.
+allows a minor release to refuse more in some cases. `v1.2.1` accepted these, and
+Edge marks them **Breaking.** in its
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/@@EDGE_COMMIT@@/docs/upgrade_guide.md#at-a-glance-130).
 None of them is a schema rule. Who is affected and what to use instead is in
-[plugin-config-admission.md](../plugin-config-admission.md#requests-that-v130-refuses).
+[plugin-config-admission.md](../plugin-config-admission.md#messages-that-v130-refuses).
 
 - A chunked HTTP/1.1 body whose trailer section contains a bare LF (Edge #8244).
-- `POST /batch` or restore with `udp_rate_limiting` in a namespace that already
-  holds an invalid attachment of that plugin: `409` (Edge #8230).
-- An HTTP/3 CORS preflight whose body follows an empty DATA frame, on a route with
+- An HTTP/1.1 response head above 408 KiB from a backend, and a request head above
+  408 KiB to the Admin API (Edge #8244).
+- `POST /batch` with a `udp_rate_limiting` plugin config in a namespace that
+  already holds an invalid attachment of that plugin: `409` (Edge #8230).
+- An HTTP/3 CORS preflight with a body behind an empty DATA frame, on a route with
   `grpc_method_router`: `403` (Edge #8236).
 - A DTLS 1.2 backend that picks a key exchange group the gateway did not offer
   (Edge #8243).
+- Malformed DTLS handshake messages: extra bytes at the end, or an empty or
+  malformed list in an extension that the gateway reads (Edge #8243).
 
 ## Edge `v1.3.0` runtime changes for contract consumers
 
