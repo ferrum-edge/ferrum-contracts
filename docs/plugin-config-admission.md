@@ -76,8 +76,9 @@ Runtime fixes in `v1.2.1`:
   before.
 - **Mesh configuration clients** (Edge
   [#8206](https://github.com/ferrum-edge/ferrum-edge/pull/8206)). The connection
-  as a whole, TLS handshake included, is limited to 20 seconds, or to
-  `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS` plus 10 seconds when that is longer.
+  as a whole, TLS handshake included, is limited to 20 seconds. The `xds` and
+  `stock_xds` clients use `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS` plus 10
+  seconds when that is longer; the native `MeshSubscribe` client does not.
 - **SPIRE agent client** (Edge #8206). The agent has 60 seconds to send its
   first message, and an HTTP/2 keepalive ends a stream that stopped answering. A
   failure increments `ferrum_mesh_cert_rotation_failures_total` and sets
