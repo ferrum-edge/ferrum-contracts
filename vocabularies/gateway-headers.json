@@ -1251,6 +1251,6 @@
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
     "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No contract-visible changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@."
+    "summary": "No gateway-owned header name, prefix, role, direction or availability changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@ (src/proxy/headers.rs is unchanged)."
   }
 }

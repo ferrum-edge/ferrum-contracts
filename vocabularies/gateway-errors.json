@@ -377,6 +377,6 @@
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
     "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No contract-visible changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@."
+    "summary": "No ErrorClass, X-Gateway-Error token, reserved HTTP metric label, class-to-token mapping or rejection-phase changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@ (src/retry.rs, docs/error_classification.md and docs/size_limits.md are unchanged; src/proxy/mod.rs changes only how the mesh peer of a request is recorded)."
   }
 }

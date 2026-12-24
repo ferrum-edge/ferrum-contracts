@@ -2001,6 +2001,6 @@
     "repo": "ferrum-edge/ferrum-edge",
     "ref": "main",
     "commit": "@@EDGE_MAIN_COMMIT@@",
-    "summary": "No contract-visible changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@."
+    "summary": "No built-in plugin registration, removed plugin, failure policy, PluginConfigBase conditional, parity metadata or plugin config schema changes beyond v1.3.0 (@@EDGE_COMMIT@@) at Edge main @@EDGE_MAIN_COMMIT@@ (src/plugins/mod.rs, src/plugins/builtin_parity.rs and openapi.yaml are unchanged). Runtime changes without a config key or bound change, all from PR #8251: ai_semantic_firewall and ai_response_guard read the message of the error event of a Responses API stream, and waf reads a multipart _charset_ field by its name parameter. Admin API runtime changes from the same PR: a restore, conditional or not, and ferrum-edge validate --backup check the attachment that a proxy-scoped plugin config implies through its proxy_id and refuse an unsupported one with the other validation errors; a control plane also polls and broadcasts soon after a restore that answers an error for the namespace registry row alone, unless apply=async is given."
   }
 }

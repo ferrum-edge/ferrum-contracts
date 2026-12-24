@@ -82,8 +82,9 @@ products retain those products' recorded provenance.
   `provisioned-by.json`, `backend-egress-policy.json`,
   `plugin-config-sensitivity.json`, `reserved-header-names.json` and
   `mcp-openapi-bridge.json` are unchanged in content.
-- **Edge `main`**: `main_branch_delta` in the three files that carry it is reset to
-  Edge `main` `@@EDGE_MAIN_COMMIT@@`.
+- **Edge `main`**: `main_branch_delta` in the three files that carry it names Edge
+  `main` `@@EDGE_MAIN_COMMIT@@` and what changed there
+  after the `v1.3.0` commit. It describes no release.
 - **Canonical schemas with Edge provenance**:
   - `diagnostic-ref` v1 stays frozen with SHA-256
     `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`.

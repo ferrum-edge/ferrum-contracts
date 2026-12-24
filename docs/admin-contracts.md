@@ -561,8 +561,9 @@ and OpenAPI descriptions.
   config on a TCP or HTTP proxy, for example after a direct database edit.
   `ferrum-edge validate --backup` finds it. Attach the plugin to UDP or DTLS
   proxies only, or remove it. A restore replaces the namespace, so stored
-  attachments do not affect it; one in the payload answers `400`, as before. A
-  restore with `If-Match` on MongoDB runs only the first check.
+  attachments do not affect it. One that a proxy in the payload lists in its
+  `plugins` answers `400`, as before. A restore with `If-Match` on MongoDB runs
+  only the first check.
 - **Stored rows that cannot be decoded** (Edge
   [#8222](https://github.com/ferrum-edge/ferrum-edge/pull/8222)). Such a
   row no longer blocks creating or updating an unrelated HTTP proxy or a plugin

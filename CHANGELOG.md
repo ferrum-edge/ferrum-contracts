@@ -41,8 +41,9 @@ details: [release record](docs/releases/contracts-edge-1.3.0.md).
   `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
   `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
-  `gateway-errors.json` is reset to Edge `main`
-  `@@EDGE_MAIN_COMMIT@@`.
+  `gateway-errors.json` moves to Edge `main`
+  `@@EDGE_MAIN_COMMIT@@`. The changes that `v1.3.0`
+  ships are now part of the vocabularies.
 - **Owner configuration compatibility check (`v1.2.1` to `v1.3.0`)**: no breaking
   changes, two compatible changes (the two optional keys above) and two changed
   descriptions (`ai_semantic_cache` `sync_mode` and
