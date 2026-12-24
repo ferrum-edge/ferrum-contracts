@@ -20,16 +20,17 @@ details: [release record](docs/releases/contracts-edge-1.3.0.md).
 - Optional plugin keys from the Edge `v1.3.0` `openapi.yaml`: `jwks_auth`
   `cache_verified_tokens` (Edge #8223) and `ai_semantic_cache`
   `redis_local_copy_max_bytes` (Edge #8218). Edge `v1.2.1` refuses both as
-  unknown keys.
+  unknown keys, on a disabled plugin config only once it is enabled.
 
 ### Changed
 
 - `vocabularies/gateway-errors.json`: two existing classes cover more cases
   (Edge #8244). `protocol_error` includes a backend HTTP/2 reset or `GOAWAY` with
-  `NO_ERROR` that cuts a response body short; it counts against the target.
-  `connection_pool_error` includes a new HTTP/1.1 connection that the backend
-  closes before anything was sent, on the reqwest path too. No class, token,
-  metric label or token mapping changes. The `docs/size_limits.md` note says when
+  `NO_ERROR` that cuts a response body short; it counts against the target. A
+  buffered native gRPC response is `connection_reset`. `connection_pool_error`
+  includes a new HTTP/1.1 connection that the backend closes while the request
+  still waits to be sent, on the reqwest path too. No class, token, metric label
+  or token mapping changes. The `docs/size_limits.md` note says when
   gRPC-Web gets the `431` without a body instead of the JSON `431`.
 - All eight vocabularies, the four current Edge-owned admin/egress schemas
   (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
@@ -51,13 +52,39 @@ details: [release record](docs/releases/contracts-edge-1.3.0.md).
 - `docs/plugin-config-admission.md` and `docs/admin-contracts.md` list the
   messages that Edge `v1.3.0` refuses and `v1.2.1` accepted (Edge #8230, #8236,
   #8243, #8244), the changed cache behavior (Edge #8210, #8233), the earlier
-  broadcast of a control plane's own admin writes (Edge #8217) and undecodable
+  broadcast of admin writes by the control plane that received them (Edge #8217),
+  the `409` for a batch when only its second check finds an invalid
+  `udp_rate_limiting` attachment (Edge #8230) and undecodable
   stored rows that no longer block unrelated writes (Edge #8222).
 - `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
   `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.3.0`, Edge
   `v1.3.0`, the `1.3.0+configsync.r12` build identity, the consumer `PIN`
   snapshot verified on 2026-12-24 (298 rows) and the assertions each consumer updates
   at its re-pin.
+
+### Fixed
+
+- `docs/plugin-config-admission.md`: in Edge `v1.2.1`, only the `xds` and
+  `stock_xds` mesh configuration clients extend the 20-second connection limit
+  with `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS`. The native `MeshSubscribe`
+  client does not.
+- `docs/admin-contracts.md` states which stored rows the checks of a write read,
+  so which undecodable ones still block it (Edge #8222).
+- The release record of `contracts-edge-1.2.0` says that `jwks_auth` refuses
+  OpenID Connect ID tokens by default. It refuses those that carry a marker, such
+  as an `at_hash` claim or `token_use: id`. For a provider whose ID tokens carry
+  none, set `required_token_types` or `required_claims`.
+- The release record of `contracts-edge-1.2.1` says that a gRPC request handed to
+  a closing backend connection fails with `connection_pool_error`. When the
+  request body is streamed, the class is `connection_reset`.
+- `docs/admin-contracts.md`: Edge `v1.2.0` refuses a server URL above 2,048 bytes
+  only in an API spec with `x-ferrum-validate` or `x-ferrum-mcp`.
+- `docs/plugin-config-admission.md`, Edge `v1.2.0` and `v1.2.1` rules: the
+  conditions for a refused `spool.dir`, `redis_key_prefix` and header spelling,
+  the 256-byte minimum below which a log record is dropped, and the 30-second
+  startup limit of a mesh process.
+- `docs/adoption.md` links the consumer changes for `contracts-edge-1.2.0` and
+  names Foundry's Edge source check again.
 
 ## [contracts-edge-1.2.1]
 

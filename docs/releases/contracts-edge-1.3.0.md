@@ -56,14 +56,16 @@ products retain those products' recorded provenance.
   - `protocol_error`: a backend HTTP/2 `RST_STREAM` or `GOAWAY` with reason
     `NO_ERROR` that ends a response while its body is being read. `v1.2.1` took it
     as the end of the body. The failure now counts against the target. A buffered
-    response answers `502`. A streaming response ends with an error, and an
-    HTTP/2 client's stream is reset with `INTERNAL_ERROR`. `NO_ERROR` before the
+    HTTP response answers `502`. A streaming response ends with an error, and an
+    HTTP/2 client's stream is reset with `INTERNAL_ERROR`. A native gRPC response
+    that the gateway buffers is `connection_reset` instead and answers
+    `UNAVAILABLE` under HTTP `200`. `NO_ERROR` before the
     response headers stays excluded, and a reset after the end of the response
     leaves it complete.
   - `connection_pool_error`: on the reqwest path, a new HTTP/1.1 connection that
-    the backend closes before the gateway has sent anything on it. It was
+    the backend closes while the request still waits to be sent on it. It was
     `connection_closed` or `connection_reset`. `retry_on_connect_failure` now
-    applies whatever the method.
+    applies whatever the method. A failed first write stays `connection_reset`.
   - The `docs/size_limits.md` note now says that the JSON `431` of gRPC-Web is the
     answer of the gateway's own header limits. An HTTP/1.1 request head above
     `FERRUM_MAX_HEADER_SIZE_BYTES` (at least 8 KiB) is refused earlier, usually
@@ -114,7 +116,8 @@ compared per [release-process.md](../release-process.md#after-an-edge-release).
 
 - **Breaking changes**: none.
 - **Compatible changes**: two new optional keys. Edge `v1.2.1` refuses both as
-  unknown keys, so send them only to `v1.3.0` or later.
+  unknown keys, on a disabled plugin config only once it is enabled, so send them
+  only to `v1.3.0` or later.
   - `jwks_auth` `cache_verified_tokens`: boolean, default `true` (Edge #8223).
   - `ai_semantic_cache` `redis_local_copy_max_bytes`: integer from `0` to
     `1073741824`, default `0` (Edge #8218).
@@ -139,7 +142,8 @@ None of them is a schema rule. Who is affected and what to use instead is in
 - An HTTP/1.1 response head above 408 KiB from a backend, and a request head above
   408 KiB to the Admin API (Edge #8244).
 - `POST /batch` with a `udp_rate_limiting` plugin config in a namespace that
-  already holds an invalid attachment of that plugin: `409` (Edge #8230).
+  already holds an invalid attachment of that plugin: `409` when only the second
+  check of the batch finds it (Edge #8230). The first check already answered `400`.
 - An HTTP/3 CORS preflight with a body behind an empty DATA frame, on a route with
   `grpc_method_router`: `403` (Edge #8236).
 - A DTLS 1.2 backend that picks a key exchange group the gateway did not offer
@@ -153,15 +157,19 @@ These are owner runtime changes, not schema or vocabulary changes; details are i
 [plugin-config-admission.md](../plugin-config-admission.md#edge-v130-admission-and-config-changes)
 and [admin-contracts.md](../admin-contracts.md#edge-v130-admin-rules).
 
-- `jwks_auth` keeps the verified claims of repeated tokens in process memory for
-  at most 15 minutes after the last signature check. `cache_verified_tokens:
-  false` or `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0` turns this off
-  (Edge #8223).
+- `jwks_auth` keeps the verified claims of repeated tokens in process memory. It
+  uses them for at most 15 minutes after the last signature check, and a sweep
+  once a minute then frees them. `cache_verified_tokens: false` keeps no new
+  claims for that plugin config. `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0`
+  turns the cache off for every instance (Edge #8223).
 - `ai_semantic_cache` in `redis` mode answers from local memory first (Edge #8210).
   Its entries that `v1.2.1` stored in Redis are not used again (Edge #8233).
-- A control plane broadcasts its own admin writes soon after the commit unless
-  `apply=async` is given, except on a standalone MongoDB. Send resources that
-  belong together in one `POST /batch` or API spec (Edge #8217).
+- A control plane broadcasts an admin write that it received, for a namespace it
+  serves, soon after the commit unless `apply=async` is given, except on a
+  standalone MongoDB. Other control planes see the write at their own poll. A
+  failed restore that was rolled back starts the early poll too, also with
+  `apply=async`. Send resources that belong together in one `POST /batch` or API
+  spec (Edge #8217).
 - The ConfigSync protocol revision stays 12 and the build identity becomes
   `1.3.0+configsync.r12`, so `1.2.x` and `1.3.0` control and data planes refuse to
   sync and are upgraded together. `MeshSubscribe` refuses a peer on another

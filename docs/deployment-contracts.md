@@ -223,7 +223,7 @@ the `v1.2.1` tag; earlier majors and fixtures remain intact.
 Edge `v1.3.0` at `@@EDGE_COMMIT@@` keeps the
 `DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
 components, `docs/deployment_mutations.md` and the deployment status codes and
-bodies of `v1.2.1`. A control plane broadcasts a committed write sooner (Edge
+bodies of `v1.2.1`. A control plane broadcasts a committed write that it received sooner (Edge
 [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217); see
 [admin-contracts.md](admin-contracts.md#edge-v130-admin-rules)). That is no
 acknowledgement of data-plane application. Both schemas repin their provenance to
