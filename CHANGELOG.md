@@ -6,32 +6,62 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.3.0]
+
+`contracts-edge-1.3.0` (2026-12-24) aligns with Ferrum Edge `v1.3.0`
+(`31b54427a73511f4702121b35bbc8f4b194f2718`, tagged `openapi.yaml` SHA-256
+`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`), a minor
+release. No schema major, vocabulary value or fixture changes. Full release
+details: [release record](docs/releases/contracts-edge-1.3.0.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.3.0.md`.
+- Optional plugin keys from the Edge `v1.3.0` `openapi.yaml`: `jwks_auth`
+  `cache_verified_tokens` (Edge #8223) and `ai_semantic_cache`
+  `redis_local_copy_max_bytes` (Edge #8218). Edge `v1.2.1` refuses both as
+  unknown keys, on a disabled plugin config only once it is enabled.
+
 ### Changed
 
+- `vocabularies/gateway-errors.json`: two existing classes cover more cases
+  (Edge #8244). `protocol_error` includes a backend HTTP/2 reset or `GOAWAY` with
+  `NO_ERROR` that cuts a response body short; it counts against the target. A
+  buffered native gRPC response is `connection_reset`. `connection_pool_error`
+  includes a new HTTP/1.1 connection that the backend closes while the request
+  still waits to be sent, on the reqwest path too. No class, token, metric label
+  or token mapping changes. The `docs/size_limits.md` note says when
+  gRPC-Web gets the `431` without a body instead of the JSON `431`.
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.3.0`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
 - `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
-  `gateway-errors.json` syncs to Edge `main`
-  `3389dc803badbc40127a1558b52b6c22be6b7ae9` (`openapi.yaml` SHA-256
-  `897f8291d59670eeb71f16af5e44367a4382c74b3fa8ee7861aaeeb69b05c128`). Unreleased
-  there: the optional plugin keys `jwks_auth` `cache_verified_tokens` (Edge
-  #8223) and `ai_semantic_cache` `redis_local_copy_max_bytes` (Edge #8218).
-  `edge_release`, `provenance`, `config_schema_document` and the generated
-  schemas stay on Edge `v1.2.1`.
-- `docs/plugin-config-admission.md`, `docs/admin-contracts.md` and
-  `docs/deployment-contracts.md` record the same unreleased Edge `main` rules:
-  the two keys, the local-first exact lookup of `ai_semantic_cache` in `redis`
-  mode (Edge #8210), the new parts of the `ai_semantic_cache` and
-  `response_caching` keys (Edge #8233), a control plane that broadcasts its own
-  admin writes soon after the commit (Edge #8217), the `409` for a batch
-  when only its second check finds an invalid `udp_rate_limiting` attachment
-  (Edge #8230), and
-  undecodable stored rows that no longer block unrelated writes (Edge #8222).
-- `main_branch_delta` in `gateway-errors.json` records two unreleased changes
-  from Edge #8244 (hyper 1.13.1). A backend HTTP/2 reset or `GOAWAY` with
-  `NO_ERROR` that cuts a response body short is `protocol_error` and counts
-  against the target; a buffered native gRPC response is `connection_reset`. A new
-  HTTP/1.1 connection that the backend closes while the request still waits to be
-  sent is `connection_pool_error` on the reqwest path too. No class, token, metric
-  label or token mapping changes.
+  `gateway-errors.json` moves to Edge `main`
+  `027388e6f3c6bbac9ca0565d3b7badebff168659`. The changes that `v1.3.0`
+  ships are now part of the vocabularies.
+- **Owner configuration compatibility check (`v1.2.1` to `v1.3.0`)**: no breaking
+  changes, two compatible changes (the two optional keys above) and two changed
+  descriptions (`ai_semantic_cache` `sync_mode` and
+  `semantic_similarity_enabled`). All 82 `plugin-config-schemas/` files and all
+  five `resource-schemas/` files are regenerated from Edge `v1.3.0`
+  `openapi.yaml`.
+- `docs/plugin-config-admission.md` and `docs/admin-contracts.md` list the
+  messages that Edge `v1.3.0` refuses and `v1.2.1` accepted (Edge #8230, #8236,
+  #8243, #8244), the changed cache behavior (Edge #8210, #8233), the earlier
+  broadcast of admin writes by the control plane that received them (Edge #8217),
+  the `409` for a batch when only its second check finds an invalid
+  `udp_rate_limiting` attachment (Edge #8230) and undecodable
+  stored rows that no longer block unrelated writes (Edge #8222).
+- `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
+  `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.3.0`, Edge
+  `v1.3.0`, the `1.3.0+configsync.r12` build identity, the consumer `PIN`
+  snapshot verified on 2026-12-24 (298 rows) and the assertions each consumer updates
+  at its re-pin.
 
 ### Fixed
 

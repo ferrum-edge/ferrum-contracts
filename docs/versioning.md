@@ -152,6 +152,15 @@ emits no new label or version that a new major could describe, `public` only
 becomes narrower, and `public_only_guaranteed` keeps its rule. See
 [admin-contracts.md](admin-contracts.md#edge-v120-admin-rules).
 
+Edge `v1.3.0` applies `protocol_error` and `connection_pool_error` to more cases
+and keeps their spelling, token, `request_reached_wire` value and log kind. No
+versioned schema copies `ErrorClass` values: `diagnostic-ref` v1 carries the class
+as an open string. The generated owner schemas that list the values
+(`proxy_alerts` and `PluginConfigCreate`) are outside the stability promise and
+keep the same list. So `gateway-errors.json` only updates the two `meaning` texts
+within `vocabulary-gateway-errors` v1, as it did for the HTTP/2 reset assignments
+of Edge `v0.9.14`.
+
 Conditional metadata v1 checks quoted strong token syntax and all four maps.
 It cannot distinguish cryptographic row/namespace bindings or authorize restore;
 the owner's HTTP precondition and transaction semantics remain authoritative.
@@ -228,6 +237,7 @@ vocabulary or a schema's `x-contract`.
 | `v1.1.1` | [`contracts-edge-1.1.1`](releases/contracts-edge-1.1.1.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.1.1` (`ff9cd8e0fc4a1456505d378d922773e9b3fbdb13`) with zero Edge schema, vocabulary value or description-text changes (`openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`), sync `main_branch_delta` anchors to Edge `main` `ab8e260f3028450d6dbb025235ab663b8df7e603`, refresh Anvil (`anvil-v1.1.0`) and GitForgeOps (`v1.1.0`) owner provenance, and add GitForgeOps `MeshConfig.spec.virtual_service_http_routes` within v1, tagged on the merge commit of its release PR |
 | `v1.2.0` | [`contracts-edge-1.2.0`](releases/contracts-edge-1.2.0.md) | Two error classes, three `proxy_alerts` sensitivity rules, one `a2a_gateway` phase and `config` required for ten more plugins, within the current majors, with all generated schemas from Edge `v1.2.0` (`409d89d65fa3df52f014e669d43735337dbd9865`); two breaking changes in Edge's configuration schemas are listed in the record; tagged on the merge commit of its release PR |
 | `v1.2.1` | [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`) with zero contract schema, vocabulary value or description-text changes (`openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`), tagged on the merge commit of its release PR |
+| `v1.3.0` | [`contracts-edge-1.3.0`](releases/contracts-edge-1.3.0.md) | Optional `jwks_auth` `cache_verified_tokens` and `ai_semantic_cache` `redis_local_copy_max_bytes` in the generated schemas, and more cases for the existing classes `protocol_error` and `connection_pool_error`, within the current majors, from Edge `v1.3.0` (`31b54427a73511f4702121b35bbc8f4b194f2718`); the messages that Edge newly refuses are listed in the record; tagged on the merge commit of its release PR |
 
 The Alloy-owned `[agents]` section of `service-manifest` first appeared in
 `contracts-edge-0.9.9-r2`, which is otherwise identical to
@@ -253,8 +263,8 @@ An Edge release candidate is a prepared commit on Edge `main` that is validated
 before Edge tags it. While it is validated:
 
 - Consumers stay on the newest published pair: the newest published Edge tag
-  and its `contracts-edge-*` tag (for example Edge `v1.2.1` and
-  `contracts-edge-1.2.1`). The candidate gets no contracts tag, and no
+  and its `contracts-edge-*` tag (for example Edge `v1.3.0` and
+  `contracts-edge-1.3.0`). The candidate gets no contracts tag, and no
   contracts file presents it as released.
 - This repository's `main` records the candidate in the `main_branch_delta`
   of `vocabularies/plugin-catalog.json`, `vocabularies/gateway-headers.json`

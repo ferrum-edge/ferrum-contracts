@@ -25,6 +25,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.1.1`](releases/contracts-edge-1.1.1.md) | `v1.1.1`, `ff9cd8e0fc4a1456505d378d922773e9b3fbdb13` | Wire shapes and admin rules unchanged from `v1.1.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.1.0` -> `1.1.1`; ConfigSync build identity bumps to `1.1.1+configsync.r10` |
 | [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `409d89d65fa3df52f014e669d43735337dbd9865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
 | [`1.2.1`](releases/contracts-edge-1.2.1.md) | `v1.2.1`, `39f4422d16d24aac8e246648900b9c58b72f1d1d` | Wire shapes and admin rules unchanged from `v1.2.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`; ConfigSync build identity bumps to `1.2.1+configsync.r12` |
+| [`1.3.0`](releases/contracts-edge-1.3.0.md) | `v1.3.0`, `31b54427a73511f4702121b35bbc8f4b194f2718` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v130-admin-rules): a control plane broadcasts the admin writes it received soon after the commit, `POST /batch` can answer `409` next to a stored invalid `udp_rate_limiting` attachment, undecodable rows block fewer writes; ConfigSync build identity `1.3.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -336,8 +337,8 @@ keep unchanged wire shapes):
   The build identity becomes `1.0.0+configsync.r10` in Edge `v1.0.0`,
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
-  unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0` and
-  `v1.2.1` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0`,
+  `v1.2.1` and `v1.3.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -464,8 +465,8 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build. Edge `v1.2.1` keeps revision 12 with the build identity
-  `1.2.1+configsync.r12`.
+  build. Edge `v1.2.1` and `v1.3.0` keep revision 12 with the build
+  identities `1.2.1+configsync.r12` and `1.3.0+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -527,13 +528,12 @@ OpenAPI descriptions.
   `POST /mesh/egress-scope/test` requires an `operator` or `admin` token; a
   mesh DP binds its admin listeners only after its first slice.
 
-### Unreleased on Edge main after v1.2.1
+### Edge v1.3.0 admin rules
 
-Checked at Edge `main`
-[`3389dc803badbc40127a1558b52b6c22be6b7ae9`](https://github.com/ferrum-edge/ferrum-edge/commit/3389dc803badbc40127a1558b52b6c22be6b7ae9);
-not in published `v1.2.1`. The versioned schemas in this repository keep their
-wire shapes. These are owner runtime rules and OpenAPI descriptions; the next
-release PR re-reads them from the published Edge tag.
+Source: Edge `v1.3.0` (`31b54427a73511f4702121b35bbc8f4b194f2718`), compared
+with `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`). The versioned
+schemas in this repository keep their wire shapes. These are owner runtime rules
+and OpenAPI descriptions.
 
 - **`apply` on a control plane** (Edge
   [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217)). Admin
@@ -549,15 +549,21 @@ release PR re-reads them from the published Edge tag.
   planes on its own: a proxy created in one request and secured by a plugin
   config in the next is normally served without that plugin for a couple of
   seconds. Send resources that belong together in one `POST /batch` or API spec.
-- **`udp_rate_limiting` in batch and restore** (Edge
+- **`udp_rate_limiting` in `POST /batch`** (Edge
   [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). The
   second attachment check of `POST /batch` and restore now also runs when
   `udp_rate_limiting` is the only plugin that needs it, as it did for
   `tcp_connection_throttle`. The first check covers what the write can affect,
   which is the whole namespace for a `global` plugin config, and still answers
-  `400`. An invalid attachment that only the second check sees, for example from
-  a direct database edit, now refuses such a batch with `409` until it is
-  repaired. A restore with `If-Match` on MongoDB runs only the first check.
+  `400`. An invalid attachment that is already stored and that only the second
+  check sees now refuses such a batch with `409` until it is repaired; `v1.2.1`
+  accepted the batch. Invalid means an enabled `proxy` or `proxy_group` scoped
+  config on a TCP or HTTP proxy, for example after a direct database edit.
+  `ferrum-edge validate --backup` finds it. Attach the plugin to UDP or DTLS
+  proxies only, or remove it. A restore replaces the namespace, so stored
+  attachments do not affect it. One that a proxy in the payload lists in its
+  `plugins` answers `400`, as before. A restore with `If-Match` on MongoDB runs
+  only the first check.
 - **Stored rows that cannot be decoded** (Edge
   [#8222](https://github.com/ferrum-edge/ferrum-edge/pull/8222)). Such a
   row no longer blocks creating or updating an unrelated HTTP proxy or a plugin
