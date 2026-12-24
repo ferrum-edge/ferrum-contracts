@@ -498,8 +498,10 @@ OpenAPI descriptions.
   points) for `consistent_hashing`.
 - **API spec server URLs** (Edge
   [#8141](https://github.com/ferrum-edge/ferrum-edge/pull/8141)). A server URL or
-  Swagger `basePath` in a submitted API spec is at most 2,048 bytes, before and
-  after its variables are filled in. A longer one is refused with `400`.
+  Swagger `basePath` is at most 2,048 bytes, before and after its variables are
+  filled in, in an API spec that enables `x-ferrum-validate` or `x-ferrum-mcp`. A
+  longer one is refused with `400`. A spec without these extensions is stored
+  with the URL in its metadata cut to that length.
 - **`/health` with a failed listener** (Edge
   [#8168](https://github.com/ferrum-edge/ferrum-edge/pull/8168)). A listener that
   readiness does not depend on reports `status: "degraded"` with `200` and
@@ -536,9 +538,12 @@ release PR re-reads them from the published Edge tag.
 - **`apply` on a control plane** (Edge
   [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217)). Admin
   writes on a control plane still never wait for the change to be live, and
-  their status codes and bodies are unchanged. By default the control plane now
-  polls and broadcasts soon after the commit, except on a standalone MongoDB.
-  A write with `apply=async` does not start that poll. The change then goes out
+  their status codes and bodies are unchanged. By default the control plane that
+  received the write now polls and broadcasts soon after the commit, if it serves
+  that namespace and its store is not a standalone MongoDB. Other control planes
+  see the write at their own poll. A successful write with `apply=async` does not
+  start the early poll; a failed `POST /restore` that was rolled back does, also
+  with `apply=async`. Without an early poll the change goes out
   at the next `FERRUM_DB_POLL_INTERVAL` tick, or earlier with another write's
   poll, so `apply=async` holds nothing back. Each request can now reach the data
   planes on its own: a proxy created in one request and secured by a plugin
@@ -548,22 +553,30 @@ release PR re-reads them from the published Edge tag.
   [#8230](https://github.com/ferrum-edge/ferrum-edge/pull/8230)). The
   second attachment check of `POST /batch` and restore now also runs when
   `udp_rate_limiting` is the only plugin that needs it, as it did for
-  `tcp_connection_throttle`. If the namespace already holds an invalid
-  attachment, for example from a direct database edit, such a batch is refused
-  with `409` until that is repaired.
+  `tcp_connection_throttle`. The first check covers what the write can affect,
+  which is the whole namespace for a `global` plugin config, and still answers
+  `400`. An invalid attachment that only the second check sees, for example from
+  a direct database edit, now refuses such a batch with `409` until it is
+  repaired. A restore with `If-Match` on MongoDB runs only the first check.
 - **Stored rows that cannot be decoded** (Edge
   [#8222](https://github.com/ferrum-edge/ferrum-edge/pull/8222)). Such a
   row no longer blocks creating or updating an unrelated HTTP proxy or a plugin
-  config that is not `global`. It still blocks the write when:
-  - the write creates or changes a `global` plugin config;
-  - the namespace holds or the write adds an enabled `tcp_connection_throttle`,
-    `udp_rate_limiting` or `mtls_auth` with `cert_field: san_dns`;
-  - the write involves `mtls_auth` or `spiffe_identity`, or the namespace has an
-    enabled `global` `mtls_auth`, which applies to every proxy; or
-  - the row is one the remaining checks read, such as a plugin config that is
-    attached to the written proxy, is `global`, or is a
-    `tcp_connection_throttle`, `udp_rate_limiting` or `mtls_auth`, enabled or
-    not.
+  config that is not `global`. It still blocks a write whose checks read it. The
+  main cases:
+  - Every such write reads the proxies and plugin configs attached to the written
+    one, every `global` plugin config, and every `tcp_connection_throttle`,
+    `udp_rate_limiting`, `mtls_auth`, `prometheus_metrics` and `api_chargeback`
+    config, enabled or not.
+  - A write that creates or changes a `global` plugin config reads every proxy and
+    plugin config. So does every write while the namespace holds an enabled
+    `tcp_connection_throttle`, `udp_rate_limiting` or `mtls_auth` with
+    `cert_field: san_dns`. For that, SQL stores look at the state after the write
+    and MongoDB also at the state before it. When such an `mtls_auth` applies to a
+    proxy, consumers are read too.
+  - A write of a stream proxy, of an `mtls_auth` config, of a `spiffe_identity`
+    config that is not `global`, of a proxy to which an enabled one of these
+    applies, or of an enabled `transaction_log_schema` or a config with a
+    `schema_ref` reads every resource of the namespace.
 
   No policy check is dropped.
 

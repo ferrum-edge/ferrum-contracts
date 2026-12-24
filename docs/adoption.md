@@ -32,6 +32,10 @@ publisher integration.
 
 ### Consumer test changes at the next re-pin
 
+A consumer that still pins `contracts-edge-1.1.x` first needs the
+[changes for `contracts-edge-1.2.0`](https://github.com/ferrum-edge/ferrum-contracts/blob/contracts-edge-1.2.0/docs/adoption.md#consumer-test-changes-at-the-next-re-pin),
+which add vocabulary values.
+
 Moving from `contracts-edge-1.2.0` to `contracts-edge-1.2.1` changes no schema
 major, vocabulary value, fixture or schema rule. It changes only:
 
@@ -57,7 +61,7 @@ pin or Edge provenance:
 | Consumer | Test | Change at re-pin |
 |---|---|---|
 | ferrum-alloy | `crates/ferrum-alloy-edge/tests/pairing.rs`, `crates/ferrum-alloy-diagnostics/tests/edge_record.rs`, `crates/ferrum-alloy-edge/src/contract.rs`, `contracts/diagnostics/diagnostic-report.v1.schema.json`, `crates/ferrum-alloy-cli/tests/cli.rs` and `crates/ferrum-alloy-edge/tests/export.rs` | Update the asserted `pin.tag` and `pin.commit`, the local schema's `contracts_tag` and `contracts_commit`, and the Edge release literals when `edge_version` moves to `v1.2.1`. |
-| ferrum-foundry | `scripts/ferrum-contracts.test.mjs` and `scripts/supported-pairing.test.mjs` | Add `contracts-edge-1.2.1` -> `v1.2.1` to the tag map and update `pin.tag`, `pin.commit` and the digests of the three pinned vocabularies. `main_branch_delta.commit` is an Edge `main` commit and equals the release commit only when `main` has not moved. |
+| ferrum-foundry | `scripts/ferrum-contracts.test.mjs`, `scripts/supported-pairing.test.mjs` and `scripts/edge-source-parity.test.mjs` | Follow [Changing the pairing](https://github.com/ferrum-edge/ferrum-foundry/blob/main/docs/compatibility.md#changing-the-pairing), which also moves the source commits of tables that did not change. Add `contracts-edge-1.2.1` -> `v1.2.1` to the tag map and update `pin.tag`, `pin.commit` and the digests of the three pinned vocabularies. `main_branch_delta.commit` is an Edge `main` commit and equals the release commit only when `main` has not moved. |
 | ferrum-nexus | `shared/src/ferrum-contracts.test.ts` and `server/src/test/service-manifest.test.ts` | Update the asserted `PIN` `tag` and `commit`, `CONTRACT_COMMIT` in `server/src/service-manifest/service.ts` and the matching `contract_commit` assertion. |
 | ferrum-anvil | `crates/anvil-diagnostics/tests/contracts_adoption.rs` | Update the pinned tag and commit, `edge_version`, the asserted `edge_release` and the Edge provenance. Error-class and token parity runs against the catalogs that `PINNED_RELEASES` names, so a `ferrum-edge-1.2.1` catalog is registered first. |
 | ferrum-edge-git-forge-ops | `tests/unit/contracts_tests.rs`, `tests/unit/quickstart_tests.rs` and `tests/fixtures/edge-openapi/resource-fields.json` | Update the asserted `tag`, `commit` and `edge_version`. Moving the Edge baseline also regenerates `resource-fields.json` and updates `release/baseline.json`, `.github/ferrum-edge-checksums.txt`, the Dockerfile gateway stage and `docs/quickstart.md`. |
