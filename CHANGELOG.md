@@ -22,14 +22,16 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   mode (Edge #8210), the new parts of the `ai_semantic_cache` and
   `response_caching` keys (Edge #8233), a control plane that broadcasts its own
   admin writes soon after the commit (Edge #8217), the `409` for a batch
-  next to an invalid `udp_rate_limiting` attachment (Edge #8230), and
+  when only its second check finds an invalid `udp_rate_limiting` attachment
+  (Edge #8230), and
   undecodable stored rows that no longer block unrelated writes (Edge #8222).
 - `main_branch_delta` in `gateway-errors.json` records two unreleased changes
   from Edge #8244 (hyper 1.13.1). A backend HTTP/2 reset or `GOAWAY` with
   `NO_ERROR` that cuts a response body short is `protocol_error` and counts
-  against the target. A new HTTP/1.1 connection that the backend closes before
-  anything was sent is `connection_pool_error` on the reqwest path too. No class,
-  token, metric label or token mapping changes.
+  against the target; a buffered native gRPC response is `connection_reset`. A new
+  HTTP/1.1 connection that the backend closes while the request still waits to be
+  sent is `connection_pool_error` on the reqwest path too. No class, token, metric
+  label or token mapping changes.
 
 ### Fixed
 
@@ -37,9 +39,23 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   `stock_xds` mesh configuration clients extend the 20-second connection limit
   with `FERRUM_MESH_XDS_CONNECT_TIMEOUT_SECONDS`. The native `MeshSubscribe`
   client does not.
-- `docs/admin-contracts.md`: more writes than stated are still blocked by a
-  stored row that cannot be decoded (Edge #8222), such as one that creates or
-  changes a `global` plugin config.
+- `docs/admin-contracts.md` states which stored rows the checks of a write read,
+  so which undecodable ones still block it (Edge #8222).
+- The release record of `contracts-edge-1.2.0` says that `jwks_auth` refuses
+  OpenID Connect ID tokens by default. It refuses those that carry a marker, such
+  as an `at_hash` claim or `token_use: id`. For a provider whose ID tokens carry
+  none, set `required_token_types` or `required_claims`.
+- The release record of `contracts-edge-1.2.1` says that a gRPC request handed to
+  a closing backend connection fails with `connection_pool_error`. When the
+  request body is streamed, the class is `connection_reset`.
+- `docs/admin-contracts.md`: Edge `v1.2.0` refuses a server URL above 2,048 bytes
+  only in an API spec with `x-ferrum-validate` or `x-ferrum-mcp`.
+- `docs/plugin-config-admission.md`, Edge `v1.2.0` and `v1.2.1` rules: the
+  conditions for a refused `spool.dir`, `redis_key_prefix` and header spelling,
+  the 256-byte minimum below which a log record is dropped, and the 30-second
+  startup limit of a mesh process.
+- `docs/adoption.md` links the consumer changes for `contracts-edge-1.2.0` and
+  names Foundry's Edge source check again.
 
 ## [contracts-edge-1.2.1]
 

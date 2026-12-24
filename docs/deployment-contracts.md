@@ -223,7 +223,7 @@ the `v1.2.1` tag; earlier majors and fixtures remain intact.
 Checked at Edge `main` `3389dc803badbc40127a1558b52b6c22be6b7ae9`; not in
 published `v1.2.1`. The `DeploymentSnapshot`, `StoredContentDigest` and
 `DeploymentMutationAcknowledgement` components are unchanged. A control plane
-broadcasts a committed write sooner (Edge
+broadcasts a committed write that it received sooner (Edge
 [#8217](https://github.com/ferrum-edge/ferrum-edge/pull/8217); see
 [admin-contracts.md](admin-contracts.md#unreleased-on-edge-main-after-v121)).
 That is no acknowledgement of data-plane application.

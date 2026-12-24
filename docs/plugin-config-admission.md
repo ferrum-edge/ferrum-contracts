@@ -23,16 +23,19 @@ Checked at Edge `main`
 [`3389dc803badbc40127a1558b52b6c22be6b7ae9`](https://github.com/ferrum-edge/ferrum-edge/commit/3389dc803badbc40127a1558b52b6c22be6b7ae9);
 not in published `v1.2.1`. The generated `plugin-config-schemas/` and
 `resource-schemas/` stay on `v1.2.1` and change with the next release pin. Edge
-`v1.2.1` refuses both new keys as unknown, so do not send them to it.
+`v1.2.1` refuses both new keys as unknown, so do not send them to it. For a
+disabled plugin config it does so only when the config is enabled.
 
 - **`jwks_auth` `cache_verified_tokens`** (Edge
   [#8223](https://github.com/ferrum-edge/ferrum-edge/pull/8223)). Optional
   boolean, default `true`: requests can skip the signature check of a token this
   plugin has already verified twice. Key trust, `exp`, `nbf` and every
-  request-specific check still run on each request. The verified claims stay in
-  process memory for at most 15 minutes after the last signature check. `false`
-  verifies every request in full and keeps no claims, and so does
-  `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0` for every instance.
+  request-specific check still run on each request. Verified claims are used for
+  at most 15 minutes after the last signature check, and a sweep once a minute
+  then frees them. `false` verifies every request in full and keeps no new
+  claims; those already kept are freed the same way.
+  `FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0` turns the cache off for every
+  instance.
 - **`ai_semantic_cache` `redis_local_copy_max_bytes`** (Edge
   [#8218](https://github.com/ferrum-edge/ferrum-edge/pull/8218)). Optional
   integer from `0` to `1073741824`, default `0` (off): a memory limit for
@@ -70,7 +73,8 @@ Runtime fixes in `v1.2.1`:
   once with the existing class `connection_pool_error`. It waited for
   `backend_read_timeout_ms` before, or without a limit when that is `0`. The
   request did not reach the backend, so `retry_on_connect_failure` applies when
-  its body can be sent again.
+  its body can be sent again. A native gRPC call whose request body is streamed
+  cannot be sent again and has the class `connection_reset`.
 - **Data plane `Subscribe` wait** (Edge #8205). A data plane waits at most 30
   seconds for a control plane to answer `Subscribe`; it waited 150 seconds
   before.
@@ -82,7 +86,8 @@ Runtime fixes in `v1.2.1`:
 - **SPIRE agent client** (Edge #8206). The agent has 60 seconds to send its
   first message, and an HTTP/2 keepalive ends a stream that stopped answering. A
   failure increments `ferrum_mesh_cert_rotation_failures_total` and sets
-  `ferrum_mesh_ca_health` to `0`.
+  `ferrum_mesh_ca_health` to `0`. At startup a mesh process still exits when it
+  has no identity after 30 seconds, before that limit is reached.
 - **Sample `docker-compose.yml`** (Edge
   [#8204](https://github.com/ferrum-edge/ferrum-edge/pull/8204)). The `cp-dp`
   profile publishes the control plane's gRPC port on host loopback only.
@@ -151,11 +156,12 @@ describes each change for operators.
   `-` (Edge #8065, #8113), and a `policy.resources` deny key with more than eight
   levels of nested percent-encoding (Edge #8139).
 - `api_chargeback_sink` `spool.dir` that starts with a `.` component or contains
-  a `..` component (Edge #7885). A query or fragment in `clickhouse.url` logs a
-  deprecation warning; use `clickhouse.insert_query_params`.
-- An explicit `redis_key_prefix` from a namespace-bounded `operator` token,
-  unless it is the addressed namespace or starts with `<namespace>:`
-  (Edge #7976).
+  a `..` component, unless `spool.enabled` is `false` (Edge #7885). A query or
+  fragment in `clickhouse.url` logs a deprecation warning; use
+  `clickhouse.insert_query_params`.
+- A new or changed explicit `redis_key_prefix` from a namespace-bounded
+  `operator` token, unless it is the addressed namespace or starts with
+  `<namespace>:` (Edge #7976).
 - `prometheus_metrics` and mesh telemetry `tag_overrides` that name `reporter`,
   which is a label of the mesh metrics now (Edge #8080).
 - `MeshOutlierDetection` consecutive thresholds above `16777215` (Edge #7609),
@@ -183,9 +189,9 @@ reach (Edge #8201).
   (Edge #8191).
 - **Header names.** Request rules of `request_transformer` and the credential
   removal of the authentication plugins cover every `_` and `-` spelling of a
-  name (Edge #8144, #8113). `serverless_function` answers with code
-  `ambiguous_header_spelling` when a client sends another spelling of a
-  forwarded header (Edge #8144).
+  name (Edge #8144, #8113). In `pre_proxy` mode, `serverless_function` answers
+  with code `ambiguous_header_spelling` when the request carries a spelling of a
+  forwarded header that `forward_headers` does not list (Edge #8144).
 - **AI output limits.** `ai_request_guard` and `ai_rate_limiter` read more
   output-cap fields, Ollama `options.num_predict` included (Edge #8178, #8184).
 - **AI tool policies.** `ai_tool_governor` checks every name in a tool definition.
@@ -201,7 +207,9 @@ reach (Edge #8201).
   hosts outside link-local, `168.63.129.16` among them (Edge #8143). An exact
   entry in `FERRUM_BACKEND_ALLOW_CIDRS` permits one.
 - **Logs and billing.** A log record above the size limit is shortened and lists
-  the cut fields in `truncated_fields` instead of being dropped (Edge #8152). A
+  the cut fields in `truncated_fields` instead of being dropped, unless fewer
+  than 256 bytes are left for it (Edge #8152). For `kafka_logging` the partition
+  key counts against `max_entry_bytes`. A
   non-gRPC answer to a gRPC request is billed at its HTTP status and carries
   `metadata.non_grpc_response` (Edge #8132). `api_chargeback_sink` sends
   `received_at` as a string of decimal Unix seconds (Edge #7730).
