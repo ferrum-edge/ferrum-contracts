@@ -323,6 +323,78 @@ class GeneratorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not resolve"):
             gen.build(catalog_for(openapi), openapi)
 
+    def with_component(self, name: str, body: str) -> bytes:
+        """OPENAPI with the component `name` replaced by the flow mapping `body`."""
+        old = {"BConfig": "      type: string\n      enum: [x, y]\n", "ConsumerCreate": "      type: object\n"}[name]
+        source = OPENAPI.replace(f"    {name}:\n{old}", f"    {name}: {body}\n")
+        self.assertNotEqual(source, OPENAPI)
+        return source.encode()
+
+    FAMILIES = {
+        "BConfig": "plugin-config-schemas/b_plugin.schema.json",
+        "ConsumerCreate": "resource-schemas/ConsumerCreate.schema.json",
+    }
+
+    def test_a_dynamic_reference_becomes_the_equivalent_reference(self) -> None:
+        cases = {
+            '{$dynamicRef: "#/components/schemas/Inner", maxProperties: 1}': (
+                {"$ref": "#/$defs/Inner", "maxProperties": 1}, ["Inner"],
+            ),
+            '{properties: {a: {$dynamicAnchor: node, items: {$dynamicRef: "#node"}}}}': (
+                {"properties": {"a": {"$dynamicAnchor": "node", "items": {"$ref": "#/$defs/%s/properties/a"}}}}, [],
+            ),
+            '{$anchor: here, not: {$dynamicRef: "#here"}}': ({"$anchor": "here", "not": {"$ref": "#/$defs/%s"}}, []),
+        }
+        for name, path in self.FAMILIES.items():
+            for body, (expected, others) in cases.items():
+                with self.subTest(name=name, body=body):
+                    openapi = self.with_component(name, body)
+                    defs = json.loads(gen.build(catalog_for(openapi), openapi)[path])["$defs"]
+                    self.assertEqual(json.dumps(defs[name]), json.dumps(expected).replace("%s", name))
+                    self.assertEqual(sorted(defs), sorted([name, *others]))
+
+    def test_an_unsupported_dynamic_reference_is_refused(self) -> None:
+        cases = {
+            '{$dynamicRef: "#/$defs/Missing"}': "neither a reference into",
+            '{$dynamicRef: "#"}': "neither a reference into",
+            '{$dynamicRef: "other.yaml#node"}': "neither a reference into",
+            '{$dynamicRef: 5}': "neither a reference into",
+            '{items: {$dynamicRef: "#/components/schemas/Missing"}}': "has no 'Missing'",
+            '{$dynamicRef: "#/components/schemas/Holder/$defs/gone"}': "does not resolve",
+            '{$dynamicRef: "#absent"}': "exactly one schema .* found 0",
+            '{$defs: {a: {$dynamicAnchor: n}, b: {$dynamicAnchor: n}}, $dynamicRef: "#n"}': "found 2",
+            '{properties: {"a/b": {$dynamicAnchor: n}}, $dynamicRef: "#n"}': "escaped pointer",
+            '{$ref: "#/components/schemas/Inner", $dynamicRef: "#/components/schemas/Inner"}': "both \\$ref and",
+            '{not: {$id: "urn:x", $dynamicRef: "#/components/schemas/Inner"}}': "embedded \\$id",
+            '{$defs: {a: {$id: "urn:x", $dynamicAnchor: n}}, $dynamicRef: "#n"}': "found 0|embedded",
+        }
+        for name in self.FAMILIES:
+            for body, message in cases.items():
+                with self.subTest(name=name, body=body):
+                    openapi = self.with_component(name, body)
+                    with self.assertRaisesRegex(ValueError, message):
+                        gen.build(catalog_for(openapi), openapi)
+
+    def test_a_reference_to_copied_data_is_refused(self) -> None:
+        for name in self.FAMILIES:
+            openapi = self.with_component(
+                name, f'{{default: {{$dynamicRef: "#/$defs/Missing"}}, not: {{$ref: "#/components/schemas/{name}/default"}}}}'
+            )
+            with self.assertRaisesRegex(ValueError, "outside every schema position"):
+                gen.build(catalog_for(openapi), openapi)
+
+    def test_literal_dynamic_references_are_preserved(self) -> None:
+        literal = {"$dynamicRef": "#/$defs/Missing", "$id": "urn:x"}
+        body = "{" + ", ".join(f"{key}: {json.dumps(value)}" for key, value in (
+            ("default", literal), ("example", literal), ("examples", [literal]), ("enum", [literal]), ("x-note", literal),
+        )) + ', properties: {$dynamicRef: {type: string}, $id: {type: string}}}'
+        for name, path in self.FAMILIES.items():
+            openapi = self.with_component(name, body)
+            config = json.loads(gen.build(catalog_for(openapi), openapi)[path])["$defs"][name]
+            self.assertEqual([config["default"], config["example"], config["x-note"]], [literal] * 3)
+            self.assertEqual([config["examples"], config["enum"]], [[literal]] * 2)
+            self.assertEqual(config["properties"], {"$dynamicRef": {"type": "string"}, "$id": {"type": "string"}})
+
     def test_literal_data_is_never_treated_as_a_reference(self) -> None:
         openapi = OPENAPI.replace(
             "    BConfig:\n      type: string\n      enum: [x, y]\n",
