@@ -229,11 +229,24 @@ bodies of `v1.2.1`. A control plane broadcasts a committed write that it receive
 acknowledgement of data-plane application. Both schemas repin their provenance to
 the `v1.3.0` tag; earlier majors and fixtures remain intact.
 
+## Edge v1.4.0: unchanged deployment envelopes
+
+Edge `v1.4.0` at `51db83be5d135b3d0351914a5555d52622a98865` keeps the
+`DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
+components. `src/admin/deployment_mutations.rs`,
+`src/config/deployment_mutation.rs`, `docs/deployment_mutations.md`,
+`docs/admin_api.md` and `docs/api_specs.md` are byte-identical to `v1.3.0`. The
+other deployment sources change without changing these envelopes: the stores add
+bulk reads, and on MySQL a value that is too long for its column now fails the
+write instead of being cut
+([admin-contracts.md](admin-contracts.md#edge-v140-admin-rules)). Both schemas repin
+their provenance to the `v1.4.0` tag; earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.3.0` commit `31b54427a73511f4702121b35bbc8f4b194f2718` for current schema
+`v1.4.0` commit `51db83be5d135b3d0351914a5555d52622a98865` for current schema
 provenance):
 
 | Source | Contract facts |

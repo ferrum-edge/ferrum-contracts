@@ -6,8 +6,58 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.4.0]
+
+`contracts-edge-1.4.0` (2026-12-25) aligns with Ferrum Edge `v1.4.0`
+(`51db83be5d135b3d0351914a5555d52622a98865`, tagged `openapi.yaml` SHA-256
+`c45256e3a74d1bd97105ac03a9005ef12f11eb46bf0ffb2946052477ff818823`), a minor
+release. No schema major, vocabulary value or fixture changes. Full release
+details: [release record](docs/releases/contracts-edge-1.4.0.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.4.0.md`.
+
 ### Changed
 
+- `vocabularies/gateway-errors.json`: existing classes cover other cases. A buffered
+  native gRPC response that the backend cuts off with `RST_STREAM` or `GOAWAY` is
+  `protocol_error`, no longer `connection_reset` (Edge #8252). A mesh sidecar's
+  request that the peer refused without processing it is `connection_pool_error`, no
+  longer `protocol_error` (Edge #8258). For HTTP/3 clients, an HTTP/3 backend response
+  that does not match its `Content-Length` is `protocol_error` when it is longer and
+  `connection_closed` when it is shorter (Edge #8252). No class, token, metric label
+  or token mapping changes.
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.4.0`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` moves to Edge `main`
+  `51db83be5d135b3d0351914a5555d52622a98865`, the release commit, and lists no
+  changes.
+- **Owner configuration compatibility check (`v1.3.0` to `v1.4.0`)**: no breaking
+  and no compatible changes, and two changed descriptions (`jwks_auth`
+  `cache_verified_tokens` and a proxy's `allowed_ws_origins`). All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.4.0` `openapi.yaml`.
+- `docs/plugin-config-admission.md` and `docs/admin-contracts.md` list what Edge
+  `v1.4.0` refuses and `v1.3.0` accepted: a restore with a proxy-scoped plugin on a
+  proxy that does not support it (Edge #8251), values too long for a MySQL column,
+  HTTP/3 backend responses with a wrong `Content-Length`, uploads that an
+  `openapi_validator` file schema does not allow (Edge #8252) and custom plugins that
+  write out every field of `BackendTlsConfig` (Edge #8297). They also list the changed
+  plugin behavior and the new ServiceWaypoint tunnel reason `response_failed` (Edge
+  #8254).
+- `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
+  `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.4.0`, Edge
+  `v1.4.0`, the `1.4.0+configsync.r12` build identity, the consumer `PIN`
+  snapshot verified on 2026-12-25 (298 rows) and the assertions each consumer updates
+  at its re-pin.
 - `resource-schemas/README.md` and `docs/consumer-pins.md` name the consumer
   jobs that compare a copied Edge rule with Edge `main`: GitForgeOps for an
   omitted `backend_scheme`, Alloy for canonical request paths, Nexus for a proxy

@@ -26,6 +26,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.2.0`](releases/contracts-edge-1.2.0.md) | `v1.2.0`, `409d89d65fa3df52f014e669d43735337dbd9865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v120-admin-rules): `failure_class`, cached backup during a database outage, `confirm_non_atomic`, backend path refusal, `redis_key_prefix` bound, data-plane freshness; one more `private-reserved` host; ConfigSync build identity `1.2.0+configsync.r12` |
 | [`1.2.1`](releases/contracts-edge-1.2.1.md) | `v1.2.1`, `39f4422d16d24aac8e246648900b9c58b72f1d1d` | Wire shapes and admin rules unchanged from `v1.2.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`; ConfigSync build identity bumps to `1.2.1+configsync.r12` |
 | [`1.3.0`](releases/contracts-edge-1.3.0.md) | `v1.3.0`, `31b54427a73511f4702121b35bbc8f4b194f2718` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v130-admin-rules): a control plane broadcasts the admin writes it received soon after the commit, `POST /batch` can answer `409` next to a stored invalid `udp_rate_limiting` attachment, undecodable rows block fewer writes; ConfigSync build identity `1.3.0+configsync.r12` |
+| [`1.4.0`](releases/contracts-edge-1.4.0.md) | `v1.4.0`, `51db83be5d135b3d0351914a5555d52622a98865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v140-admin-rules): a restore refuses a proxy-scoped plugin on a proxy that does not support it, MySQL refuses values that are too long for their column, and a control plane broadcasts soon after more restores that answer an error; ConfigSync build identity `1.4.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -338,7 +339,7 @@ keep unchanged wire shapes):
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
   unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0`,
-  `v1.2.1` and `v1.3.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  `v1.2.1`, `v1.3.0` and `v1.4.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -465,8 +466,9 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build. Edge `v1.2.1` and `v1.3.0` keep revision 12 with the build
-  identities `1.2.1+configsync.r12` and `1.3.0+configsync.r12`.
+  build. Edge `v1.2.1`, `v1.3.0` and `v1.4.0` keep revision 12 with the build
+  identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12` and
+  `1.4.0+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -585,6 +587,54 @@ and OpenAPI descriptions.
     `schema_ref` reads every resource of the namespace.
 
   No policy check is dropped.
+
+### Edge v1.4.0 admin rules
+
+Source: Edge `v1.4.0` (`51db83be5d135b3d0351914a5555d52622a98865`), compared
+with `v1.3.0` (`31b54427a73511f4702121b35bbc8f4b194f2718`). The versioned
+schemas in this repository keep their wire shapes, and `docs/admin_api.md` and
+`docs/admin_backup_restore.md` are byte-identical. These are owner runtime rules
+and OpenAPI descriptions.
+
+- **Restore checks the attachment that a proxy-scoped plugin implies** (Edge
+  [#8251](https://github.com/ferrum-edge/ferrum-edge/pull/8251)). **Breaking.** A plugin
+  config with `scope: proxy` is attached to the proxy that its `proxy_id` names,
+  also when that proxy's `plugins` does not list it. The first check of
+  `POST /restore` now sees this attachment. A payload with, for example,
+  `tcp_connection_throttle` on a UDP proxy answers `400` and names the attachment
+  in `validation_errors`, with and without `If-Match`. In `v1.3.0` a conditional
+  restore of it was stored on MongoDB and answered `503` on the SQL stores.
+  `ferrum-edge validate --backup` reports the same. Run it on an export of every
+  namespace before the upgrade. If it names an attachment, remove the plugin config
+  or point it to a proxy that supports the plugin, and take a new backup: the old
+  one can no longer be restored unchanged.
+- **Conditional restore on MongoDB** (Edge
+  [#8252](https://github.com/ferrum-edge/ferrum-edge/pull/8252)). It checks plugin
+  attachments and mTLS DNS identities again when it writes, as the SQL stores do.
+- **MySQL sessions use strict mode** (Edge #8252). **Breaking** if a server without
+  strict mode cut your values. Edge adds `STRICT_TRANS_TABLES` to the SQL mode of
+  its own sessions, so a value that is too long for its column fails the write and
+  nothing is stored. Shorten the value. MySQL 8 has strict mode by default;
+  PostgreSQL, SQLite and MongoDB are not affected.
+- **Early broadcast after a restore that answers an error** (Edge #8251 and #8252).
+  When the configuration was committed and only the namespace registry row or the
+  release of the restore guard failed, a control plane now polls and broadcasts soon,
+  as after a successful restore, unless `apply=async` is given. Before, the data
+  planes waited for the next poll tick. Such an answer does not mean that nothing
+  changed.
+- **`POST /batch` and API specs** (Edge
+  [#8262](https://github.com/ferrum-edge/ferrum-edge/issues/8262),
+  [#8278](https://github.com/ferrum-edge/ferrum-edge/issues/8278),
+  [#8279](https://github.com/ferrum-edge/ferrum-edge/issues/8279)). Conflict and
+  reference checks use bulk reads. Errors and their order are unchanged. The
+  OpenAPI description of the batch `409` now also names an invalid
+  `tcp_connection_throttle` or `udp_rate_limiting` attachment that is already stored
+  and that graph validation did not read
+  ([the `v1.3.0` rule](#edge-v130-admin-rules)).
+- **No `PATCH` in two descriptions** (Edge
+  [#8301](https://github.com/ferrum-edge/ferrum-edge/issues/8301)). The OpenAPI texts of
+  `X-Ferrum-Namespace-Unserved` and a proxy's `allowed_ws_origins` no longer name
+  `PATCH`, because the Admin API serves no `PATCH` route. No operation is removed.
 
 ## Owner sources and artifact scope
 

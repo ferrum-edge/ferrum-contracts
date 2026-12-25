@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.3.0/PluginConfigCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.4.0/PluginConfigCreate.schema.json",
   "title": "PluginConfigCreate request body",
-  "description": "Edge's PluginConfigCreate request schema (openapi.yaml components.schemas.PluginConfigCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.3.0 (31b54427a73511f4702121b35bbc8f4b194f2718) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's PluginConfigCreate request schema (openapi.yaml components.schemas.PluginConfigCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.4.0 (51db83be5d135b3d0351914a5555d52622a98865) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "PluginConfigCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.3.0",
-      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
+      "ref": "v1.4.0",
+      "commit": "51db83be5d135b3d0351914a5555d52622a98865",
       "path": "openapi.yaml",
-      "sha256": "626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39",
+      "sha256": "c45256e3a74d1bd97105ac03a9005ef12f11eb46bf0ffb2946052477ff818823",
       "pointer": "#/components/schemas/PluginConfigCreate"
     }
   },
@@ -9450,7 +9450,7 @@
         "cache_verified_tokens": {
           "type": "boolean",
           "default": true,
-          "description": "Whether later requests can skip the signature check of a token this plugin has already verified twice. Key trust, exp, nbf, and every request-specific check still run on each request. The verified claims stay in process memory until the token expires, for at most 15 minutes after the last signature check, also when the request was then refused for its scopes, roles, certificate, or DPoP proof. False verifies every request in full and keeps no claims, and so does FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0 for every instance."
+          "description": "Whether later requests can skip the signature check of a token that is used repeatedly. Key trust, exp, nbf, and every request-specific check still run on each request. The verified claims stay in process memory and are used until the token expires, for at most 15 minutes after the last signature check; they are freed up to a minute later. This also applies when the request was then refused for its scopes, roles, certificate, or DPoP proof. False verifies every request in full and keeps no claims, and so does FERRUM_JWKS_VERIFIED_TOKEN_CACHE_MAX_BYTES=0 for every instance."
         },
         "sync_mode": {
           "type": "string",

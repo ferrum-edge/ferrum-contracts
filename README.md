@@ -42,9 +42,9 @@ complete; the issue is closed and remains as project history.
 | [`docs/releases/`](docs/releases) | Release records from `contracts-edge-1.0.0` on: Edge source, changes and what stayed unchanged |
 
 Every file records where it came from: owner repository, path, and commit.
-Current release record: [`contracts-edge-1.3.0`](docs/releases/contracts-edge-1.3.0.md),
-aligned with Ferrum Edge `v1.3.0` (Edge commit
-`31b54427a73511f4702121b35bbc8f4b194f2718`). From `contracts-edge-1.0.0`
+Current release record: [`contracts-edge-1.4.0`](docs/releases/contracts-edge-1.4.0.md),
+aligned with Ferrum Edge `v1.4.0` (Edge commit
+`51db83be5d135b3d0351914a5555d52622a98865`). From `contracts-edge-1.0.0`
 onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
 applies. Contracts cuts signed `contracts-edge-X.Y.Z` tags only for numbered
