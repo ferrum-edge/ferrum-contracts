@@ -8,13 +8,104 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.3.0` pins Edge `v1.3.0` `openapi.yaml`
-(`626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39`), which
-ships every change below. The `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.4.0` pins Edge `v1.4.0` `openapi.yaml`
+(`c45256e3a74d1bd97105ac03a9005ef12f11eb46bf0ffb2946052477ff818823`), which
+ships every change below. The `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/31b54427a73511f4702121b35bbc8f4b194f2718/docs/upgrade_guide.md#upgrading-to-130).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/51db83be5d135b3d0351914a5555d52622a98865/docs/upgrade_guide.md#upgrading-to-140).
+
+## Edge v1.4.0 admission and config changes
+
+Source: Edge `v1.4.0` (`51db83be5d135b3d0351914a5555d52622a98865`), compared with `v1.3.0`
+(`31b54427a73511f4702121b35bbc8f4b194f2718`). No plugin key, value or bound changes.
+Two descriptions change: `jwks_auth` `cache_verified_tokens`, which now says that
+the cache applies to a token that is used repeatedly and that claims are freed up to
+a minute after they stop being used, and a proxy's `allowed_ws_origins`. `v1.4.0`
+adds no environment variable.
+
+### What v1.4.0 refuses
+
+Edge's [support policy](https://github.com/ferrum-edge/ferrum-edge/blob/51db83be5d135b3d0351914a5555d52622a98865/docs/support_policy.md#tighter-validation)
+allows a minor release to refuse more in some cases. `v1.3.0` accepted these, and
+Edge marks them **Breaking.** in its
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/51db83be5d135b3d0351914a5555d52622a98865/docs/upgrade_guide.md#at-a-glance-140).
+No plugin config key or value is among them. `ferrum-edge validate --backup` finds
+only the attachment; the others depend on traffic, the database server or the build.
+
+- **A restore with a proxy-scoped plugin on a proxy that does not support it** (Edge
+  [#8251](https://github.com/ferrum-edge/ferrum-edge/pull/8251)), for example
+  `tcp_connection_throttle` on a UDP proxy: `400`. See
+  [admin-contracts.md](admin-contracts.md#edge-v140-admin-rules).
+- **A value that is too long for its MySQL column** (Edge
+  [#8252](https://github.com/ferrum-edge/ferrum-edge/pull/8252)), on a server without
+  strict mode. It was cut before. See the same section.
+- **An HTTP/3 backend response that does not match its `Content-Length`** (Edge
+  #8252). The stream of an HTTP/3 client is reset. The body passed as complete
+  before. Fix the header in the backend, or leave it out.
+- **An uploaded file that the schema of `openapi_validator` does not allow** (Edge
+  #8252). A multipart part with a file name is checked by its metadata, such as
+  `size`, when the schema describes a file, also when the part has an `encoding`.
+  Before, the schema was applied to the content of the file. A part whose schema
+  names other members is read as a value, also when it has a file name. Try the
+  schema with `enforcement_mode: log_only` first.
+- **A custom plugin that writes out every field of `BackendTlsConfig`** (Edge
+  [#8297](https://github.com/ferrum-edge/ferrum-edge/issues/8297)). It does not compile,
+  because the struct has the new field `inline_key_components`. Take the remaining
+  fields from a constructor, for example `..BackendTlsConfig::default_verify()`.
+
+### Changed plugin behavior
+
+- **`ai_semantic_cache` and `response_caching`** (Edge #8252). The cache keys now
+  also include the destination and TLS fields of the proxy that a dispatch rule can
+  inherit, and `pool_enable_http2`. An edit of one of them no longer serves an answer
+  stored before it. After the upgrade, `ai_semantic_cache` entries in Redis are not
+  used again, and gateways on `v1.3.0` and `v1.4.0` do not share entries.
+- **`ai_semantic_cache` `redis_local_copy_max_bytes`** (Edge #8252). An integer in a
+  decimal spelling, such as `1024.0`, is accepted, as the schema already said.
+  `v1.3.0` refuses it, so write a plain integer as long as a `v1.3.0` gateway reads
+  the config.
+- **`ai_semantic_firewall` and `ai_response_guard`** (Edge #8251). They read the
+  `message` of the `error` event of a Responses API stream. The firewall reads it
+  through `$.output_text`; `max_completion_length` does not count it.
+- **AI plugins on streams** (Edge #8252). Text beside the completion in a stream of
+  JSON records no longer counts for `max_completion_length`. Redaction leaves the
+  accepted values (`const`, `enum`) of a tool schema and its own placeholder alone.
+  `ai_semantic_firewall` evaluates each cited source as a text of its own.
+- **`waf` rule `FE-ENCODING-001`** (Edge #8251 and #8252). It finds a multipart
+  `_charset_` field in more forms, and no longer matches a field whose name only
+  ends in `_charset_`, an encoded file name or a second `=` in a form pair.
+
+### Other runtime changes
+
+- **Error classes** (see `vocabularies/gateway-errors.json`). No class or token is
+  added. Alerts on a class can need the other one:
+  - A native gRPC response that the gateway buffers and the backend cuts off with
+    `RST_STREAM` or `GOAWAY` is `protocol_error`. It was `connection_reset` (Edge
+    #8252).
+  - A mesh sidecar's request that the peer refused with `REFUSED_STREAM`, or excluded
+    from a graceful `GOAWAY`, is `connection_pool_error` when it has no body or the
+    gateway still holds all of it. It was `protocol_error` (Edge
+    [#8258](https://github.com/ferrum-edge/ferrum-edge/pull/8258)).
+    `retry_on_connect_failure` alone then decides on a replay, whatever the method. A
+    policy that turns it off and lists `502` in `retryable_status_codes` no longer
+    replays such a request.
+  - An HTTP/3 backend response that does not match its `Content-Length` is
+    `protocol_error` when it is longer and `connection_closed` when it is shorter,
+    for HTTP/3 clients (Edge #8252).
+- **ServiceWaypoint tunnels** (Edge
+  [#8254](https://github.com/ferrum-edge/ferrum-edge/issues/8254)).
+  `ferrum_mesh_service_waypoint_l7_tunnel_terminations_total` has the new `reason`
+  `response_failed` for a tunnel whose HTTP/1.1 response failed after its head. It was
+  counted as `inner_protocol_error`. This is a metric label, not an error class.
+- **Uploads without a declared length** (Edge
+  [#8259](https://github.com/ferrum-edge/ferrum-edge/pull/8259)). An HTTP/2 upload without
+  `Content-Length` whose first target does not resolve gets the `502` of that
+  attempt. Before, the next target got the request without its body.
+- **DTLS sessions** (Edge #8252). A DTLS client gets a `close_notify` when the gateway
+  ends its session, except when the client's certificate is no longer trusted or its
+  authorization has expired.
 
 ## Edge v1.3.0 admission and config changes
 

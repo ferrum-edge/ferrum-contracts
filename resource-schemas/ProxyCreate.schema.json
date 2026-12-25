@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.3.0/ProxyCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.4.0/ProxyCreate.schema.json",
   "title": "ProxyCreate request body",
-  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.3.0 (31b54427a73511f4702121b35bbc8f4b194f2718) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.4.0 (51db83be5d135b3d0351914a5555d52622a98865) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "ProxyCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.3.0",
-      "commit": "31b54427a73511f4702121b35bbc8f4b194f2718",
+      "ref": "v1.4.0",
+      "commit": "51db83be5d135b3d0351914a5555d52622a98865",
       "path": "openapi.yaml",
-      "sha256": "626f9dfd48c9038c504927e7b9142760f246be38ad3bdceb6bc7074edb57fd39",
+      "sha256": "c45256e3a74d1bd97105ac03a9005ef12f11eb46bf0ffb2946052477ff818823",
       "pointer": "#/components/schemas/ProxyCreate"
     }
   },
@@ -628,7 +628,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Optional list of allowed WebSocket Origin values (e.g., [\"https://example.com\"]).\nWhen non-empty, WebSocket upgrade requests must include an Origin header matching\none of these values (case-insensitive comparison).\nEmpty array (default) allows all origins. Entries are literal origins of the\nform `scheme://host[:port]`; `*` is not a wildcard and is rejected at Admin API\ncreate/update (POST/PUT/PATCH proxies, batch, restore), file-mode loads, and\n`ferrum-edge validate`. Existing database/CP rows containing `*` still load,\nwith a warning naming the proxy. Protects against Cross-Site WebSocket Hijacking (CSWSH).\n\nIndependent of the `cors` plugin, which does not run on WebSocket upgrades.\nOperators with a strict CORS allowlist on the same proxy should mirror those\norigins here. See docs/routing.md#websocket-origin-admission.\n\nWebSocket over HTTP/1.1 (`Upgrade: websocket`), HTTP/2\n(RFC 8441 Extended CONNECT), and HTTP/3 (RFC 9220 Extended\nCONNECT) are all supported and use the same Origin check.\nThe H3 path is gated by `FERRUM_HTTP3_WEBSOCKET_ENABLED`\n(default `true`); see `docs/http3.md` for the H3-specific\nbridge architecture.\n"
+          "description": "Optional list of allowed WebSocket Origin values (e.g., [\"https://example.com\"]).\nWhen non-empty, WebSocket upgrade requests must include an Origin header matching\none of these values (case-insensitive comparison).\nEmpty array (default) allows all origins. Entries are literal origins of the\nform `scheme://host[:port]`; `*` is not a wildcard and is rejected at Admin API\ncreate/update (`POST /proxies`, `PUT /proxies/{id}`, batch, restore), file-mode loads, and\n`ferrum-edge validate`. Existing database/CP rows containing `*` still load,\nwith a warning naming the proxy. Protects against Cross-Site WebSocket Hijacking (CSWSH).\n\nIndependent of the `cors` plugin, which does not run on WebSocket upgrades.\nOperators with a strict CORS allowlist on the same proxy should mirror those\norigins here. See docs/routing.md#websocket-origin-admission.\n\nWebSocket over HTTP/1.1 (`Upgrade: websocket`), HTTP/2\n(RFC 8441 Extended CONNECT), and HTTP/3 (RFC 9220 Extended\nCONNECT) are all supported and use the same Origin check.\nThe H3 path is gated by `FERRUM_HTTP3_WEBSOCKET_ENABLED`\n(default `true`); see `docs/http3.md` for the H3-specific\nbridge architecture.\n"
         },
         "circuit_breaker": {
           "oneOf": [
