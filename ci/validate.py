@@ -1537,14 +1537,16 @@ def check_resource_schema_files(root: Path, vocabularies: dict[str, dict], repor
 
 
 def check_plugin_config_schema_generation(
-    root: Path, label: str, data: bytes, vocabularies: dict[str, dict], report: Report
+    root: Path, label: str, data: bytes, vocabularies: dict[str, dict], report: Report, parsed=None
 ) -> None:
-    """Every generated file equals the generator output for the pinned openapi.yaml (step 9)."""
+    """Every generated file equals the generator output for the pinned openapi.yaml (step 9).
+
+    `parsed` is check_yaml_reader's result for the same `data`, or None to parse it here."""
     catalog = vocabularies.get("plugin-catalog")
     if not catalog:
         return
     try:
-        files = plugin_config_schemas.build(catalog, data)
+        files = plugin_config_schemas.build(catalog, data, parsed)
     except ValueError as exc:  # YamlError is a ValueError
         report.fail(label, f"plugin config schema generation failed: {exc}")
         return
@@ -1628,26 +1630,30 @@ def yaml_difference(left, right, path: str = "") -> str | None:
     return None
 
 
-def check_yaml_reader(label: str, data: bytes, report: Report) -> None:
+def check_yaml_reader(label: str, data: bytes, report: Report):
     """ci/plugin_config_schemas.py's YAML reader parses the pinned openapi.yaml
-    exactly as an independent YAML 1.2 core-schema parser does (step 9)."""
+    exactly as an independent YAML 1.2 core-schema parser does (step 9).
+
+    Returns that reader's document, so generation from the same `data` need
+    not parse it again, or None when the reader refuses it."""
     text = data.decode("utf-8")
     try:
         ours = plugin_config_schemas.load_yaml(text)
     except ValueError as exc:
         report.fail(label, f"the generator's YAML reader refuses the pinned file: {exc}")
-        return
+        return None
     yaml, loader = yaml_core_12_loader()
     try:
         theirs = yaml.load(text, Loader=loader)  # noqa: S506 (SafeLoader subclass)
     except yaml.YAMLError as exc:
         report.fail(label, f"PyYAML cannot parse the pinned file: {exc}")
-        return
+        return ours
     difference = yaml_difference(ours, theirs)
     if difference:
         report.fail(label, f"the generator's YAML reader and PyYAML (YAML 1.2 core) disagree at {difference}")
     else:
         report.ok()
+    return ours
 
 
 def check_copied_values(schemas, vocabularies: dict[str, dict], report: Report) -> None:
@@ -2381,8 +2387,8 @@ def main() -> int:
         if data is not None:
             check_openapi(label, data, vocabularies, report)
             print("generated plugin config schemas")
-            check_yaml_reader(label, data, report)
-            check_plugin_config_schema_generation(root, label, data, vocabularies, report)
+            parsed = check_yaml_reader(label, data, report)
+            check_plugin_config_schema_generation(root, label, data, vocabularies, report, parsed)
 
     return finish(report)
 

@@ -603,7 +603,11 @@ def load_yaml(text: str):
 
 def openapi_components(text: str) -> dict:
     """`components.schemas` of an OpenAPI document."""
-    document = load_yaml(text)
+    return document_components(load_yaml(text))
+
+
+def document_components(document) -> dict:
+    """`components.schemas` of a parsed OpenAPI document."""
     if not isinstance(document, dict):
         raise YamlError("openapi.yaml is not a mapping")
     schemas = document.get("components", {}).get("schemas")
@@ -756,13 +760,21 @@ def _check_references(document: dict) -> None:
         schema(item)
 
 
-def build(catalog: dict, openapi: bytes) -> dict[str, bytes]:
-    """{relative output path: file bytes} for every plugin in the catalog."""
+def build(catalog: dict, openapi: bytes, parsed=None) -> dict[str, bytes]:
+    """{relative output path: file bytes} for every plugin in the catalog.
+
+    `parsed`, when given, is what `load_yaml` returned for these same
+    `openapi` bytes, so a caller that already read them does not parse twice.
+    It is only read, never changed. The digest is always checked on the bytes.
+    """
     document = catalog["config_schema_document"]
     digest = hashlib.sha256(openapi).hexdigest()
     if digest != document["sha256"]:
         raise ValueError(f"openapi.yaml sha256 {digest} != pinned {document['sha256']}")
-    components = openapi_components(openapi.decode("utf-8"))
+    if parsed is None:
+        components = openapi_components(openapi.decode("utf-8"))
+    else:
+        components = document_components(parsed)
     files: dict[str, bytes] = {}
     for plugin in sorted(catalog["plugins"], key=lambda p: p["name"]):
         config = plugin.get("config_schema")
