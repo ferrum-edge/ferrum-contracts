@@ -1742,7 +1742,9 @@ class CompatTagTests(unittest.TestCase):
         def run(argv, **kwargs):
             done = real(argv, **kwargs)
             if "cat-file" in argv:  # complete output, nonzero exit
-                raise validate.subprocess.CalledProcessError(128, argv, done.stdout, b"fatal")
+                done.returncode = 128
+                if kwargs.get("check"):
+                    done.check_returncode()
             return done
 
         with unittest.mock.patch.object(validate.subprocess, "run", side_effect=run):
