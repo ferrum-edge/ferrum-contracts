@@ -8,8 +8,9 @@ reads exactly that file and writes one self-contained JSON Schema 2020-12
 document per plugin to plugin-config-schemas/<plugin>.schema.json: the
 plugin's component plus every component it reaches through `$ref`, copied
 under `$defs` with each `#/components/schemas/<Name>` reference rewritten to
-`#/$defs/<Name>`. It also writes Edge's Admin API resource request schemas
-(RESOURCE_ROOTS) to resource-schemas/<Component>.schema.json the same way.
+`#/$defs/<Name>`. A `$dynamicRef` is refused. It also writes Edge's Admin
+API resource request schemas (RESOURCE_ROOTS) to
+resource-schemas/<Component>.schema.json the same way.
 Consumers can then validate a plugin `config` or a resource without parsing
 `openapi.yaml`.
 
@@ -39,6 +40,7 @@ import json
 import math
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 OUTPUT_DIR = "plugin-config-schemas"
@@ -603,7 +605,11 @@ def load_yaml(text: str):
 
 def openapi_components(text: str) -> dict:
     """`components.schemas` of an OpenAPI document."""
-    document = load_yaml(text)
+    return document_components(load_yaml(text))
+
+
+def document_components(document) -> dict:
+    """`components.schemas` of a parsed OpenAPI document."""
     if not isinstance(document, dict):
         raise YamlError("openapi.yaml is not a mapping")
     schemas = document.get("components", {}).get("schemas")
@@ -633,13 +639,25 @@ def _component_name(pointer: str) -> str:
 # JSON Schema 2020-12 keywords whose values are schemas, by shape. Only these
 # positions are walked for references; every other keyword (const, default,
 # enum, examples, OpenAPI `example`, `x-*` extensions) is copied verbatim, so
-# literal instance data is never mistaken for a reference.
+# literal instance data is never mistaken for a reference. In `dependencies`
+# (deprecated, but still in the meta-schema) an entry is a schema or a list of
+# property names; a list is copied.
 _SUBSCHEMA = (
     "additionalProperties", "items", "contains", "propertyNames", "not", "if", "then", "else",
     "unevaluatedItems", "unevaluatedProperties", "contentSchema",
 )
-_SUBSCHEMA_MAP = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas")
+_SUBSCHEMA_MAP = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies")
 _SUBSCHEMA_LIST = ("allOf", "anyOf", "oneOf", "prefixItems")
+
+
+def _names_properties(key: str, item) -> bool:
+    """Whether `item` is a `dependencies` entry that lists property names."""
+    return key == "dependencies" and isinstance(item, list)
+
+
+def _escape(token: str) -> str:
+    """`token` as a JSON Pointer reference token (RFC 6901, section 3)."""
+    return token.replace("~", "~0").replace("/", "~1")
 
 
 def _rewrite_ref(value, refs: set[str]) -> str:
@@ -648,7 +666,7 @@ def _rewrite_ref(value, refs: set[str]) -> str:
     return DEFS_PREFIX + name + suffix
 
 
-def _rewrite(node, refs: set[str]):
+def _rewrite(node, refs: set[str], where: str):
     """Copy the schema `node`, rewriting component references to `$defs` ones.
 
     `#/components/schemas/<Name>` becomes `#/$defs/<Name>`, a reference into a
@@ -656,7 +674,11 @@ def _rewrite(node, refs: set[str]):
     `#/$defs/<Name>/$defs/x`), and an OpenAPI `discriminator.mapping` target is
     rewritten the same way. Only schema positions are walked. Any other
     `$ref` (another document, another components section) is refused, so
-    every generated document is self-contained.
+    every generated document is self-contained. A `$dynamicRef` is refused
+    because its target can depend on the document that refers to this one, its
+    2019-09 form `$recursiveRef` because 2020-12 validators ignore it, and an
+    embedded `$id` because it changes what the references below it mean.
+    `where` is the location of `node` in `openapi.yaml`, for those errors.
     """
     if isinstance(node, bool):
         return node
@@ -666,16 +688,23 @@ def _rewrite(node, refs: set[str]):
     for key, value in node.items():
         if key == "$ref":
             out[key] = _rewrite_ref(value, refs)
+        elif key in ("$dynamicRef", "$recursiveRef"):
+            raise ValueError(f"{where}: {key} {value!r} is not supported")
+        elif key == "$id":
+            raise ValueError(f"{where}: embedded $id {value!r} is not supported: it changes what the references below it mean")
         elif key in _SUBSCHEMA:
-            out[key] = _rewrite(value, refs)
+            out[key] = _rewrite(value, refs, f"{where}/{key}")
         elif key in _SUBSCHEMA_MAP:
             if not isinstance(value, dict):
                 raise ValueError(f"{key} must map names to schemas")
-            out[key] = {name: _rewrite(item, refs) for name, item in value.items()}
+            out[key] = {
+                name: item if _names_properties(key, item) else _rewrite(item, refs, f"{where}/{key}/{_escape(name)}")
+                for name, item in value.items()
+            }
         elif key in _SUBSCHEMA_LIST:
             if not isinstance(value, list):
                 raise ValueError(f"{key} must be a list of schemas")
-            out[key] = [_rewrite(item, refs) for item in value]
+            out[key] = [_rewrite(item, refs, f"{where}/{key}/{index}") for index, item in enumerate(value)]
         elif key == "discriminator" and isinstance(value, dict) and "mapping" in value:
             mapping = value["mapping"]
             if not isinstance(mapping, dict):
@@ -697,16 +726,21 @@ def closure(components: dict, root: str) -> dict[str, dict]:
         if name not in components:
             raise ValueError(f"components.schemas has no {name!r}")
         refs: set[str] = set()
-        done[name] = _rewrite(components[name], refs)
+        done[name] = _rewrite(components[name], refs, COMPONENT_PREFIX + name)
         todo.extend(sorted(refs - set(done)))
     return done
+
+
+def _tokens(pointer: str) -> tuple[str, ...]:
+    """The keys a local JSON Pointer in a URI fragment (`#/...`) names."""
+    raw = urllib.parse.unquote(pointer[2:]).split("/")
+    return tuple(token.replace("~1", "/").replace("~0", "~") for token in raw)
 
 
 def _resolve(document: dict, pointer: str):
     """The value at a local JSON Pointer (`#/...`) in `document`, or raise."""
     node = document
-    for raw in pointer[2:].split("/"):
-        token = raw.replace("~1", "/").replace("~0", "~")
+    for token in _tokens(pointer):
         if isinstance(node, dict) and token in node:
             node = node[token]
         elif isinstance(node, list) and token.isdigit() and int(token) < len(node):
@@ -717,9 +751,14 @@ def _resolve(document: dict, pointer: str):
 
 
 def _check_references(document: dict) -> None:
-    """Every reference in a schema position resolves to a schema, every
-    discriminator target resolves, and no `#/components/...` string survives
-    anywhere the walker copies verbatim (a keyword this table does not know)."""
+    """Every reference in a schema position resolves to a schema in a schema
+    position (anything else was copied verbatim, so its own references were
+    neither rewritten nor checked), so does every discriminator target, and
+    no `#/components/...` string survives anywhere the walker copies verbatim
+    (a keyword this table does not know)."""
+    positions: set[tuple[str, ...]] = set()
+    targets: list[str] = []
+
     def literal(node) -> None:
         if isinstance(node, dict):
             for value in node.values():
@@ -730,39 +769,56 @@ def _check_references(document: dict) -> None:
         elif isinstance(node, str) and node.startswith("#/components/"):
             raise ValueError(f"unrewritten component reference {node!r}; extend the generator's keyword table")
 
-    def schema(node) -> None:
+    def schema(node, path: tuple[str, ...]) -> None:
+        positions.add(path)
         if isinstance(node, bool):
             return
         for key, value in node.items():
             if key == "$ref":
                 if not isinstance(_resolve(document, value), (dict, bool)):
                     raise ValueError(f"reference {value!r} does not name a schema")
+                targets.append(value)
             elif key in _SUBSCHEMA:
-                schema(value)
+                schema(value, (*path, key))
             elif key in _SUBSCHEMA_MAP:
-                for item in value.values():
-                    schema(item)
+                for name, item in value.items():
+                    if _names_properties(key, item):
+                        literal(item)
+                    else:
+                        schema(item, (*path, key, name))
             elif key in _SUBSCHEMA_LIST:
-                for item in value:
-                    schema(item)
+                for index, item in enumerate(value):
+                    schema(item, (*path, key, str(index)))
             elif key == "discriminator" and isinstance(value, dict) and "mapping" in value:
                 for target in value["mapping"].values():
                     if not isinstance(_resolve(document, target), dict):
                         raise ValueError(f"discriminator target {target!r} does not name a schema")
+                    targets.append(target)
             else:
                 literal(value)
 
-    for item in document["$defs"].values():
-        schema(item)
+    for name, item in document["$defs"].items():
+        schema(item, ("$defs", name))
+    for value in targets:
+        if _tokens(value) not in positions:
+            raise ValueError(f"reference {value!r} names a value outside every schema position")
 
 
-def build(catalog: dict, openapi: bytes) -> dict[str, bytes]:
-    """{relative output path: file bytes} for every plugin in the catalog."""
+def build(catalog: dict, openapi: bytes, parsed=None) -> dict[str, bytes]:
+    """{relative output path: file bytes} for every plugin in the catalog.
+
+    `parsed`, when given, is what `load_yaml` returned for these same
+    `openapi` bytes, so a caller that already read them does not parse twice.
+    It is only read, never changed. The digest is always checked on the bytes.
+    """
     document = catalog["config_schema_document"]
     digest = hashlib.sha256(openapi).hexdigest()
     if digest != document["sha256"]:
         raise ValueError(f"openapi.yaml sha256 {digest} != pinned {document['sha256']}")
-    components = openapi_components(openapi.decode("utf-8"))
+    if parsed is None:
+        components = openapi_components(openapi.decode("utf-8"))
+    else:
+        components = document_components(parsed)
     files: dict[str, bytes] = {}
     for plugin in sorted(catalog["plugins"], key=lambda p: p["name"]):
         config = plugin.get("config_schema")

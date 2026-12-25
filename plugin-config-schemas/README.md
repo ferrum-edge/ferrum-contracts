@@ -6,7 +6,8 @@ the plugin is enabled. Each document is the component that the plugin
 catalog's `config_schema.pointer` names in Edge's `openapi.yaml`, plus every
 component it references, copied under `$defs` with `#/components/schemas/...`
 references (and OpenAPI `discriminator.mapping` targets) rewritten to
-`#/$defs/...`; every reference is resolved before a file is written. Each
+`#/$defs/...`; every reference is resolved before a file is written. Generation
+fails on a `$dynamicRef`, a `$recursiveRef` or an embedded `$id`. Each
 `$id` names the Edge release it was generated from
 (`.../plugin-config-schemas/edge-<ref>/<plugin>.schema.json`), so documents
 for two Edge releases never share an identifier. `x-generated` records the source file
