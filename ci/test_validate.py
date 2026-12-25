@@ -636,6 +636,82 @@ class YamlReaderParityTests(unittest.TestCase):
             self.assertEqual(len(report.errors), 1, report.errors)
 
 
+class ParsedOpenapiReuseTests(unittest.TestCase):
+    """main() generates from the document the reader check parsed (issue #133)."""
+
+    def setUp(self) -> None:
+        from test_plugin_config_schemas import OPENAPI, catalog_for
+
+        self.gen = validate.plugin_config_schemas
+        self.openapi = OPENAPI
+        self.catalog_for = catalog_for
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def run_checks(self, text: str, catalog: dict | None = None) -> tuple[list[str], int, int]:
+        """(errors, passed checks, reader calls) of main()'s two steps."""
+        data = text.encode()
+        report = validate.Report()
+        vocabularies = {"plugin-catalog": catalog or self.catalog_for(data)}
+        with unittest.mock.patch.object(
+            self.gen, "load_yaml", side_effect=self.gen.load_yaml
+        ) as reader:
+            parsed = validate.check_yaml_reader("doc", data, report)
+            validate.check_plugin_config_schema_generation(
+                self.root, "doc", data, vocabularies, report, parsed
+            )
+        return report.errors, report.checked, reader.call_count
+
+    def test_the_document_is_read_once_and_the_files_are_the_same(self) -> None:
+        data = self.openapi.encode()
+        catalog = self.catalog_for(data)
+        standalone = self.gen.build(catalog, data)
+        parsed = self.gen.load_yaml(self.openapi)
+        self.assertEqual(self.gen.build(catalog, data, parsed), standalone)
+        self.gen.write(self.root, standalone)
+        self.assertEqual(self.run_checks(self.openapi), ([], 2, 1))
+
+    def test_generation_does_not_change_the_document(self) -> None:
+        data = self.openapi.encode()
+        parsed = self.gen.load_yaml(self.openapi)
+        self.gen.build(self.catalog_for(data), data, parsed)
+        self.assertIsNone(validate.yaml_difference(parsed, self.gen.load_yaml(self.openapi)))
+
+    def test_a_refused_document_fails_both_checks(self) -> None:
+        errors, checked, _ = self.run_checks(self.openapi + "x: &anchor 1\n")
+        self.assertEqual(checked, 0)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("YAML reader refuses the pinned file", errors[0])
+        self.assertIn("schema generation failed", errors[1])
+
+    def test_malformed_components_fail_generation(self) -> None:
+        errors, _, calls = self.run_checks("components:\n  schemas: 1\n")
+        self.assertEqual((len(errors), calls), (1, 1), errors)
+        self.assertIn("has no components.schemas mapping", errors[0])
+
+    def test_a_parsed_document_does_not_bypass_the_digest(self) -> None:
+        errors, _, _ = self.run_checks(self.openapi, self.catalog_for(b"other"))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("schema generation failed: openapi.yaml sha256", errors[0])
+
+    def test_main_passes_the_parsed_document_on(self) -> None:
+        parsed = object()
+        with (
+            unittest.mock.patch.object(validate, "check_openapi"),
+            unittest.mock.patch.object(validate, "check_yaml_reader", return_value=parsed),
+            unittest.mock.patch.object(
+                validate, "check_plugin_config_schema_generation"
+            ) as generation,
+            unittest.mock.patch.object(validate, "read_capped", return_value=b"doc"),
+            unittest.mock.patch("sys.argv", ["validate.py", "--openapi", "openapi.yaml"]),
+            unittest.mock.patch("builtins.print"),
+        ):
+            validate.main()
+        self.assertIs(generation.call_args.args[5], parsed)
+        self.assertEqual(generation.call_args.args[2], b"doc")
+
+
 class VocabularyInstanceTests(unittest.TestCase):
     """Every retained major of a vocabulary schema names its vocabulary file."""
 
@@ -1589,6 +1665,91 @@ class CompatTagTests(unittest.TestCase):
         self.assertTrue(
             any("vocabularies/x.json: valid in" in e and "required" in e for e in errors), errors
         )
+
+    def test_released_files_are_read_by_one_process(self) -> None:
+        def commands() -> list[str]:
+            real = validate.subprocess.run
+            seen = []
+
+            def run(argv, **kwargs):
+                seen.append(argv[3])
+                return real(argv, **kwargs)
+
+            with unittest.mock.patch.object(validate.subprocess, "run", side_effect=run):
+                self.assertEqual(self.run_check()[0], [])
+            return seen
+
+        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        for index in range(20):
+            _write(
+                self.root / "fixtures" / "thing" / "valid" / f"extra-{index}.json", {"name": "b"}
+            )
+        _git(self.root, "tag", "-d", self.TAG)
+        self.release(self.TAG)
+        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        self.assertEqual(self.run_check()[1], 24)
+
+    def test_a_missing_released_object_fails(self) -> None:
+        for rel in (self.SCHEMA, "fixtures/thing/valid/long-name.json", "vocabularies/x.json"):
+            with self.subTest(rel=rel):
+                oid = _git(self.root, "rev-parse", f"{self.TAG}:{rel}").strip()
+                stored = self.root / ".git" / "objects" / oid[:2] / oid[2:]
+                moved = self.root / "moved-object"
+                stored.rename(moved)
+                try:
+                    errors, checked = self.run_check()
+                finally:
+                    moved.rename(stored)
+                self.assertEqual(checked, 0)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"cannot read the tag: {rel}: expected blob {oid}", errors[0])
+                self.assertIn("missing", errors[0])
+
+    def test_a_malformed_released_file_is_not_accepted(self) -> None:
+        path = self.root / "fixtures" / "thing" / "valid" / "broken.json"
+        path.write_text('{"name": ', encoding="utf-8")
+        self.release("contracts-edge-1.0.1")
+        with self.assertRaises(json.JSONDecodeError):
+            self.run_check("contracts-edge-1.0.1")
+
+    def test_blob_answers_must_be_complete(self) -> None:
+        a, b = "a" * 40, "b" * 40
+        wanted = [("x.json", a), ("y.json", b)]
+        good = f"{a} blob 3\n1\n2\n{b} blob 0\n\n".encode()
+
+        def read(output: bytes):
+            done = validate.subprocess.CompletedProcess([], 0, stdout=output, stderr=b"")
+            with unittest.mock.patch.object(validate.subprocess, "run", return_value=done):
+                return validate.git_blobs(self.root, wanted)
+
+        self.assertEqual(read(good), {"x.json": b"1\n2", "y.json": b""})
+        for cut in range(len(good)):
+            with self.subTest(cut=cut), self.assertRaises(ValueError):
+                read(good[:cut])
+        for bad in (
+            good + b"x",
+            good.replace(b"a" * 40, b"c" * 40),
+            good.replace(b"blob 3", b"tree 3"),
+            good.replace(b"blob 3", b"blob 2"),
+            good.replace(b"blob 3", b"blob 99999999999"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                read(bad)
+
+    def test_a_failed_blob_reader_fails(self) -> None:
+        real = validate.subprocess.run
+
+        def run(argv, **kwargs):
+            done = real(argv, **kwargs)
+            if "cat-file" in argv:  # complete output, nonzero exit
+                raise validate.subprocess.CalledProcessError(128, argv, done.stdout, b"fatal")
+            return done
+
+        with unittest.mock.patch.object(validate.subprocess, "run", side_effect=run):
+            errors, checked = self.run_check()
+        self.assertEqual(checked, 0)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("cannot read the tag", errors[0])
 
     def test_a_proposed_major_at_the_tag_is_outside_the_promise(self) -> None:
         self.write_schema(2, {"type": "object"}, status="proposed")

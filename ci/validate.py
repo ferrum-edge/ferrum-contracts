@@ -1537,14 +1537,16 @@ def check_resource_schema_files(root: Path, vocabularies: dict[str, dict], repor
 
 
 def check_plugin_config_schema_generation(
-    root: Path, label: str, data: bytes, vocabularies: dict[str, dict], report: Report
+    root: Path, label: str, data: bytes, vocabularies: dict[str, dict], report: Report, parsed=None
 ) -> None:
-    """Every generated file equals the generator output for the pinned openapi.yaml (step 9)."""
+    """Every generated file equals the generator output for the pinned openapi.yaml (step 9).
+
+    `parsed` is check_yaml_reader's result for the same `data`, or None to parse it here."""
     catalog = vocabularies.get("plugin-catalog")
     if not catalog:
         return
     try:
-        files = plugin_config_schemas.build(catalog, data)
+        files = plugin_config_schemas.build(catalog, data, parsed)
     except ValueError as exc:  # YamlError is a ValueError
         report.fail(label, f"plugin config schema generation failed: {exc}")
         return
@@ -1628,26 +1630,30 @@ def yaml_difference(left, right, path: str = "") -> str | None:
     return None
 
 
-def check_yaml_reader(label: str, data: bytes, report: Report) -> None:
+def check_yaml_reader(label: str, data: bytes, report: Report):
     """ci/plugin_config_schemas.py's YAML reader parses the pinned openapi.yaml
-    exactly as an independent YAML 1.2 core-schema parser does (step 9)."""
+    exactly as an independent YAML 1.2 core-schema parser does (step 9).
+
+    Returns that reader's document, so generation from the same `data` need
+    not parse it again, or None when the reader refuses it."""
     text = data.decode("utf-8")
     try:
         ours = plugin_config_schemas.load_yaml(text)
     except ValueError as exc:
         report.fail(label, f"the generator's YAML reader refuses the pinned file: {exc}")
-        return
+        return None
     yaml, loader = yaml_core_12_loader()
     try:
         theirs = yaml.load(text, Loader=loader)  # noqa: S506 (SafeLoader subclass)
     except yaml.YAMLError as exc:
         report.fail(label, f"PyYAML cannot parse the pinned file: {exc}")
-        return
+        return ours
     difference = yaml_difference(ours, theirs)
     if difference:
         report.fail(label, f"the generator's YAML reader and PyYAML (YAML 1.2 core) disagree at {difference}")
     else:
         report.ok()
+    return ours
 
 
 def check_copied_values(schemas, vocabularies: dict[str, dict], report: Report) -> None:
@@ -2066,6 +2072,39 @@ def git(root: Path, *args: str) -> bytes:
     ).stdout
 
 
+def git_blobs(root: Path, wanted: list[tuple[str, str]]) -> dict[str, bytes]:
+    """{path: contents} for `wanted` (path, blob ID) pairs, in one git process.
+
+    Every blob must be answered in full and in order. A missing object, an
+    object that is not a blob, or a short or overlong stream raises
+    ValueError; a git failure raises CalledProcessError."""
+    output = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "--batch"],
+        input="".join(f"{oid}\n" for _, oid in wanted).encode("ascii"),
+        check=True,
+        capture_output=True,
+    ).stdout
+    blobs = {}
+    at = 0
+    for path, oid in wanted:
+        end = output.find(b"\n", at)
+        if end < 0:
+            raise ValueError(f"{path}: git cat-file ended before object {oid}")
+        header = output[at:end].decode("ascii", "replace")
+        match = re.fullmatch(r"([0-9a-f]+) blob ([0-9]+)", header)
+        if not match or match.group(1) != oid:
+            raise ValueError(f"{path}: expected blob {oid}, git cat-file answered {header!r}")
+        start = end + 1
+        at = start + int(match.group(2))
+        if output[at : at + 1] != b"\n":
+            raise ValueError(f"{path}: git cat-file truncated blob {oid}")
+        blobs[path] = output[start:at]
+        at += 1
+    if at != len(output):
+        raise ValueError("git cat-file answered more than the requested objects")
+    return blobs
+
+
 def constraints(schema, root: bool = True):
     """A schema without what the stability promise leaves free to change:
     the `title`, `description` and `$comment` annotations of every
@@ -2176,15 +2215,24 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     where = f"--compat-tag {tag}"
     try:
         # -z: paths verbatim (without it git quotes non-ASCII names).
-        listing = git(root, "ls-tree", "-r", "-z", "--name-only", f"refs/tags/{tag}")
-        files = listing.decode("utf-8").split("\0")
-    except (OSError, subprocess.CalledProcessError) as exc:
+        listing = git(root, "ls-tree", "-r", "-z", f"refs/tags/{tag}")
+        objects = {}
+        for entry in listing.decode("utf-8").split("\0"):
+            if entry:  # "<mode> <type> <object ID>\t<path>"
+                meta, _, rel = entry.partition("\t")
+                objects[rel] = meta.split(" ")[2]
+        files = list(objects)
+        contracts = (_RELEASED_SCHEMA, _RELEASED_FIXTURE, _RELEASED_VOCABULARY)
+        blobs = git_blobs(
+            root,
+            [(rel, objects[rel]) for rel in files if any(p.fullmatch(rel) for p in contracts)],
+        )
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         report.fail(where, f"cannot read the tag: {exc}")
         return
 
     def released(rel: str):
-        text = git(root, "show", f"refs/tags/{tag}:{rel}").decode("utf-8")
-        return json.loads(text)
+        return json.loads(blobs[rel].decode("utf-8"))
 
     acknowledged = load_compat_acknowledgements(root, tag, report)
     used = set()
@@ -2339,8 +2387,8 @@ def main() -> int:
         if data is not None:
             check_openapi(label, data, vocabularies, report)
             print("generated plugin config schemas")
-            check_yaml_reader(label, data, report)
-            check_plugin_config_schema_generation(root, label, data, vocabularies, report)
+            parsed = check_yaml_reader(label, data, report)
+            check_plugin_config_schema_generation(root, label, data, vocabularies, report, parsed)
 
     return finish(report)
 

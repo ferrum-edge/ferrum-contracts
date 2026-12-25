@@ -6,6 +6,28 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Changed
+
+- `resource-schemas/README.md` and `docs/consumer-pins.md` name the consumer
+  jobs that compare a copied Edge rule with Edge `main`: GitForgeOps for an
+  omitted `backend_scheme`, Alloy for canonical request paths, Nexus for a proxy
+  `backend_path`, and more Foundry and GitForgeOps checks. They also say that
+  ferrum-migration mirrors the pattern budgets. `docs/consumer-pins.md` states
+  when a run fails separately from when it files an issue; a Nexus pull request
+  run fails unless it is clean (#132).
+- `ci/validate.py --compat-tag` reads the released files through one
+  `git cat-file --batch` process instead of one `git show` per file. A missing
+  or incomplete object is reported as a problem (#130).
+- `ci/validate.py` generates the plugin config and resource schemas from the
+  `openapi.yaml` document its YAML reader check already parsed, instead of
+  parsing the file again (#133).
+
+### Fixed
+
+- `ci/plugin_config_schemas.py` refuses a `$dynamicRef`, which it copied
+  without resolving, an embedded `$id`, and a `$ref` into literal data such as
+  a `default`. No generated file changes (#131).
+
 ## [contracts-edge-1.3.0]
 
 `contracts-edge-1.3.0` (2026-12-24) aligns with Ferrum Edge `v1.3.0`

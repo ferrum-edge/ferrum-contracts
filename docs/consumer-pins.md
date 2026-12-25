@@ -204,9 +204,17 @@ The check:
    and Anvil also run the check on pull requests that change it; those runs, and dispatches from
    other branches, file no issue. Their verdict is in the run's step summary
    and log, with annotations where a check emits them (Nexus also uploads
-   logs, traces and screenshots as an artifact). Anvil and GitForgeOps fail
-   such a run on drift (GitForgeOps also when the check cannot run); the
-   others can finish green while reporting the drift there.
+   logs, traces and screenshots as an artifact). Whether a run fails is
+   separate from whether it files an issue:
+
+   | Consumer | Pull request run | Dispatch from another branch | Scheduled run, or dispatch on the default branch, with a finding |
+   |---|---|---|---|
+   | Nexus, GitForgeOps | Fails unless the outcome is clean (drift, or a check that could not run) | Green on drift | Files the issue, then the issue job fails |
+   | Anvil | Fails unless the outcome is clean | Fails unless the outcome is clean | Files the issue, then the issue job fails |
+   | Foundry, Alloy | Green on drift | Green on drift | Files the issue, then the issue job fails |
+
+   In every row a setup step that fails, such as resolving the Edge image,
+   fails the check job itself.
 
 Foundry, Nexus, GitForgeOps, Alloy and Anvil each run this check (ferrum-foundry#716,
 ferrum-nexus#733, ferrum-edge-git-forge-ops#737 and #783, ferrum-alloy#314,
@@ -216,10 +224,10 @@ What each consumer's shipped workflow checks:
 
 | Consumer | Workflow | Check against Edge `main` |
 |---|---|---|
-| ferrum-foundry | `.github/workflows/edge-main-drift.yml` | `scripts/edge-main-drift.mjs` compares the guided plugin schemas, the plugin sensitivity table and the server-owned subset `traffic_policy` fields with the Edge `main` sources; then, against gateways started from the signed Edge `latest` image, the Alloy preview and explicit HTTP resource mapping check (the preview's resources applied to the test gateway and read back), the seed and backup gateway contract, role and read-only capability parity, and the editors' save payloads |
-| ferrum-nexus | `.github/workflows/edge-main-drift.yml` | The real-stack acceptance suite (`./e2e/run.sh`: data plane, single sign-on, browser journey) that its required `acceptance` job runs against the pinned release, with `FERRUM_EDGE_IMAGE` set to the signed Edge `latest` image |
-| ferrum-edge-git-forge-ops | `.github/workflows/edge-main-drift.yml`, job `edge-main-drift` | Resource-label compatibility, Edge `main`'s `openapi.yaml` against its mirrored resource fields (`tests/fixtures/edge-openapi/resource-fields.json`) and every nested key its companion fixtures emit (`tests/unit/edge_main_openapi_tests.rs`), `gitforgeops validate` for every environment, and the lifecycle suite (`tests/lifecycle/run.sh`: apply, diff and traffic), all with the `ferrum-edge` binary taken from the signed Edge `latest` image |
-| ferrum-alloy | `.github/workflows/edge-main-drift.yml` | The steps of its "Generated Edge configuration validates" CI job, run on the signed Edge `latest` image: `ferrum-edge validate` on the plain-HTTP and minimal generated fixtures, trace-context stripping through the minimal fixture, and `POST /api-specs` importing the exported agent-tool document and generating the expected `mcp_gateway` endpoint, namespace and exact tool set |
+| ferrum-foundry | `.github/workflows/edge-main-drift.yml` | `scripts/edge-main-drift.mjs` compares the guided plugin schemas, the plugin sensitivity table, the server-owned subset `traffic_policy` fields, the trigger predicate lists it redacts by, the default plugin order, the namespace-scoped admin routes and the metrics placeholder modes with the Edge `main` sources; then, against gateways started from the signed Edge `latest` image, the Alloy preview and explicit HTTP resource mapping check (the preview's resources applied to the test gateway and read back), the diagnostic reference lookup, the seed and backup gateway contract, 1,000 proxies and 1,000 upstreams read back through its server, role and read-only capability parity, effective policy (which consumers each proxy admits) against the data plane, and the editors' save payloads |
+| ferrum-nexus | `.github/workflows/edge-main-drift.yml` | The real-stack acceptance suite (`./e2e/run.sh`: data plane, with the cases that compare the Edge rules Nexus and its mock gateway copy, single sign-on, browser journey) that its required `acceptance` job runs against the pinned release, with `FERRUM_EDGE_IMAGE` set to the signed Edge `latest` image |
+| ferrum-edge-git-forge-ops | `.github/workflows/edge-main-drift.yml`, job `edge-main-drift` | Resource-label compatibility, Edge `main`'s `openapi.yaml` against its mirrored resource fields (`tests/fixtures/edge-openapi/resource-fields.json`), every nested key its companion fixtures emit and its copies of the backup, restore and export envelopes (`tests/unit/edge_main_openapi_tests.rs`), `gitforgeops validate` for every environment, and the lifecycle suite (`tests/lifecycle/run.sh`: apply, diff and traffic, and `edge-contract-copies`, which compares its copies of Edge rules, omitted backend schemes included, with the gateway), all with the `ferrum-edge` binary taken from the signed Edge `latest` image |
+| ferrum-alloy | `.github/workflows/edge-main-drift.yml` | The steps of its "Generated Edge configuration validates" CI job, run on the signed Edge `latest` image: `ferrum-edge validate` on the plain-HTTP and minimal generated fixtures, trace-context stripping through the minimal fixture, `POST /api-specs` importing the exported agent-tool document and generating the expected `mcp_gateway` endpoint, namespace and exact tool set, and `ci/edge_parity.py`, which compares Alloy's canonical request-path and forwarded-client (`X-Forwarded-For`) fixtures with what Edge forwards, refuses and logs |
 | ferrum-anvil | `.github/workflows/edge-main-drift.yml` | Against this repository's `main`: every vendored `PIN` path still exists, the imported error and diagnostic vocabularies, the `DiagnosticFinding` schema and every current `diagnostic-finding` fixture, and the `diagnostic-ref` schema against Anvil's reader, with every current `diagnostic-ref` fixture run through both (`main_branch_delta` is read for the report). Against Edge `main`'s `src/retry.rs`: the `X-Gateway-Error` tokens against Anvil's reader and its `ferrum.token.*` diagnostic keys, and the `ErrorClass` labels against the reader (`edge_main_vocabulary_matches_anvils_reader`) |
 
 A failure is an early warning, not a blocked merge: it leaves time to ship a
