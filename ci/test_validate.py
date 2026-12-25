@@ -1590,6 +1590,91 @@ class CompatTagTests(unittest.TestCase):
             any("vocabularies/x.json: valid in" in e and "required" in e for e in errors), errors
         )
 
+    def test_released_files_are_read_by_one_process(self) -> None:
+        def commands() -> list[str]:
+            real = validate.subprocess.run
+            seen = []
+
+            def run(argv, **kwargs):
+                seen.append(argv[3])
+                return real(argv, **kwargs)
+
+            with unittest.mock.patch.object(validate.subprocess, "run", side_effect=run):
+                self.assertEqual(self.run_check()[0], [])
+            return seen
+
+        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        for index in range(20):
+            _write(
+                self.root / "fixtures" / "thing" / "valid" / f"extra-{index}.json", {"name": "b"}
+            )
+        _git(self.root, "tag", "-d", self.TAG)
+        self.release(self.TAG)
+        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        self.assertEqual(self.run_check()[1], 24)
+
+    def test_a_missing_released_object_fails(self) -> None:
+        for rel in (self.SCHEMA, "fixtures/thing/valid/long-name.json", "vocabularies/x.json"):
+            with self.subTest(rel=rel):
+                oid = _git(self.root, "rev-parse", f"{self.TAG}:{rel}").strip()
+                stored = self.root / ".git" / "objects" / oid[:2] / oid[2:]
+                moved = self.root / "moved-object"
+                stored.rename(moved)
+                try:
+                    errors, checked = self.run_check()
+                finally:
+                    moved.rename(stored)
+                self.assertEqual(checked, 0)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"cannot read the tag: {rel}: expected blob {oid}", errors[0])
+                self.assertIn("missing", errors[0])
+
+    def test_a_malformed_released_file_is_not_accepted(self) -> None:
+        path = self.root / "fixtures" / "thing" / "valid" / "broken.json"
+        path.write_text('{"name": ', encoding="utf-8")
+        self.release("contracts-edge-1.0.1")
+        with self.assertRaises(json.JSONDecodeError):
+            self.run_check("contracts-edge-1.0.1")
+
+    def test_blob_answers_must_be_complete(self) -> None:
+        a, b = "a" * 40, "b" * 40
+        wanted = [("x.json", a), ("y.json", b)]
+        good = f"{a} blob 3\n1\n2\n{b} blob 0\n\n".encode()
+
+        def read(output: bytes):
+            done = validate.subprocess.CompletedProcess([], 0, stdout=output, stderr=b"")
+            with unittest.mock.patch.object(validate.subprocess, "run", return_value=done):
+                return validate.git_blobs(self.root, wanted)
+
+        self.assertEqual(read(good), {"x.json": b"1\n2", "y.json": b""})
+        for cut in range(len(good)):
+            with self.subTest(cut=cut), self.assertRaises(ValueError):
+                read(good[:cut])
+        for bad in (
+            good + b"x",
+            good.replace(b"a" * 40, b"c" * 40),
+            good.replace(b"blob 3", b"tree 3"),
+            good.replace(b"blob 3", b"blob 2"),
+            good.replace(b"blob 3", b"blob 99999999999"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                read(bad)
+
+    def test_a_failed_blob_reader_fails(self) -> None:
+        real = validate.subprocess.run
+
+        def run(argv, **kwargs):
+            done = real(argv, **kwargs)
+            if "cat-file" in argv:  # complete output, nonzero exit
+                raise validate.subprocess.CalledProcessError(128, argv, done.stdout, b"fatal")
+            return done
+
+        with unittest.mock.patch.object(validate.subprocess, "run", side_effect=run):
+            errors, checked = self.run_check()
+        self.assertEqual(checked, 0)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("cannot read the tag", errors[0])
+
     def test_a_proposed_major_at_the_tag_is_outside_the_promise(self) -> None:
         self.write_schema(2, {"type": "object"}, status="proposed")
         self.release("contracts-edge-1.0.1")

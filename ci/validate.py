@@ -2066,6 +2066,39 @@ def git(root: Path, *args: str) -> bytes:
     ).stdout
 
 
+def git_blobs(root: Path, wanted: list[tuple[str, str]]) -> dict[str, bytes]:
+    """{path: contents} for `wanted` (path, blob ID) pairs, in one git process.
+
+    Every blob must be answered in full and in order. A missing object, an
+    object that is not a blob, or a short or overlong stream raises
+    ValueError; a git failure raises CalledProcessError."""
+    output = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "--batch"],
+        input="".join(f"{oid}\n" for _, oid in wanted).encode("ascii"),
+        check=True,
+        capture_output=True,
+    ).stdout
+    blobs = {}
+    at = 0
+    for path, oid in wanted:
+        end = output.find(b"\n", at)
+        if end < 0:
+            raise ValueError(f"{path}: git cat-file ended before object {oid}")
+        header = output[at:end].decode("ascii", "replace")
+        match = re.fullmatch(r"([0-9a-f]+) blob ([0-9]+)", header)
+        if not match or match.group(1) != oid:
+            raise ValueError(f"{path}: expected blob {oid}, git cat-file answered {header!r}")
+        start = end + 1
+        at = start + int(match.group(2))
+        if output[at : at + 1] != b"\n":
+            raise ValueError(f"{path}: git cat-file truncated blob {oid}")
+        blobs[path] = output[start:at]
+        at += 1
+    if at != len(output):
+        raise ValueError("git cat-file answered more than the requested objects")
+    return blobs
+
+
 def constraints(schema, root: bool = True):
     """A schema without what the stability promise leaves free to change:
     the `title`, `description` and `$comment` annotations of every
@@ -2176,15 +2209,24 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     where = f"--compat-tag {tag}"
     try:
         # -z: paths verbatim (without it git quotes non-ASCII names).
-        listing = git(root, "ls-tree", "-r", "-z", "--name-only", f"refs/tags/{tag}")
-        files = listing.decode("utf-8").split("\0")
-    except (OSError, subprocess.CalledProcessError) as exc:
+        listing = git(root, "ls-tree", "-r", "-z", f"refs/tags/{tag}")
+        objects = {}
+        for entry in listing.decode("utf-8").split("\0"):
+            if entry:  # "<mode> <type> <object ID>\t<path>"
+                meta, _, rel = entry.partition("\t")
+                objects[rel] = meta.split(" ")[2]
+        files = list(objects)
+        contracts = (_RELEASED_SCHEMA, _RELEASED_FIXTURE, _RELEASED_VOCABULARY)
+        blobs = git_blobs(
+            root,
+            [(rel, objects[rel]) for rel in files if any(p.fullmatch(rel) for p in contracts)],
+        )
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         report.fail(where, f"cannot read the tag: {exc}")
         return
 
     def released(rel: str):
-        text = git(root, "show", f"refs/tags/{tag}:{rel}").decode("utf-8")
-        return json.loads(text)
+        return json.loads(blobs[rel].decode("utf-8"))
 
     acknowledged = load_compat_acknowledgements(root, tag, report)
     used = set()
