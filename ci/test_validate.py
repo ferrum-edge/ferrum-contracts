@@ -636,6 +636,31 @@ class YamlReaderParityTests(unittest.TestCase):
             self.assertEqual(len(report.errors), 1, report.errors)
 
 
+class SchemaKeywordTableTests(unittest.TestCase):
+    """The generator walks or refuses every keyword that the 2020-12
+    meta-schema, its deprecated keywords included, gives a schema or a
+    reference as value."""
+
+    def test_the_tables_cover_the_meta_schema(self) -> None:
+        from jsonschema_specifications import REGISTRY
+
+        base = "https://json-schema.org/draft/2020-12/"
+        main = REGISTRY.contents(base + "schema")
+        keywords = dict(main["properties"])  # the deprecated ones
+        for part in main["allOf"]:
+            keywords.update(REGISTRY.contents(base + part["$ref"]).get("properties", {}))
+        schemas, references = set(), set()
+        for key, value in keywords.items():
+            text = json.dumps(value)
+            if '"#meta"' in text or "schemaArray" in text:
+                schemas.add(key)
+            elif "uriReferenceString" in text:
+                references.add(key)
+        gen = validate.plugin_config_schemas
+        self.assertEqual({*gen._SUBSCHEMA, *gen._SUBSCHEMA_MAP, *gen._SUBSCHEMA_LIST}, schemas)
+        self.assertEqual(references, {"$ref", "$dynamicRef", "$recursiveRef", "$id"})
+
+
 class ParsedOpenapiReuseTests(unittest.TestCase):
     """main() generates from the document the reader check parsed (issue #133)."""
 
