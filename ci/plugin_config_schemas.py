@@ -8,9 +8,9 @@ reads exactly that file and writes one self-contained JSON Schema 2020-12
 document per plugin to plugin-config-schemas/<plugin>.schema.json: the
 plugin's component plus every component it reaches through `$ref`, copied
 under `$defs` with each `#/components/schemas/<Name>` reference rewritten to
-`#/$defs/<Name>`. A `$dynamicRef` is written as the `$ref` it is equivalent
-to, or refused when it has none. It also writes Edge's Admin API resource request schemas
-(RESOURCE_ROOTS) to resource-schemas/<Component>.schema.json the same way.
+`#/$defs/<Name>`. A `$dynamicRef` is refused. It also writes Edge's Admin
+API resource request schemas (RESOURCE_ROOTS) to
+resource-schemas/<Component>.schema.json the same way.
 Consumers can then validate a plugin `config` or a resource without parsing
 `openapi.yaml`.
 
@@ -645,56 +645,6 @@ _SUBSCHEMA = (
 )
 _SUBSCHEMA_MAP = ("properties", "patternProperties", "$defs", "definitions", "dependentSchemas")
 _SUBSCHEMA_LIST = ("allOf", "anyOf", "oneOf", "prefixItems")
-_ANCHOR_RE = re.compile(r"#([A-Za-z_][-A-Za-z0-9._]*)")
-_PLAIN_TOKEN_RE = re.compile(r"[-A-Za-z0-9._$]+")
-
-
-def _anchor_paths(node, name: str, path: tuple[str, ...]):
-    """Paths of the schemas at or below `node` that declare anchor `name`.
-
-    A subschema with its own `$id` is another schema resource, so its anchors
-    are not `openapi.yaml`'s. Malformed keywords are skipped: only what a
-    generated document uses has to be well formed, and `_rewrite` checks that.
-    """
-    if not isinstance(node, dict) or "$id" in node:
-        return
-    for keyword in ("$anchor", "$dynamicAnchor"):
-        if node.get(keyword) == name:
-            yield path
-    for key, value in node.items():
-        if key in _SUBSCHEMA:
-            yield from _anchor_paths(value, name, (*path, key))
-        elif key in _SUBSCHEMA_MAP and isinstance(value, dict):
-            for item, schema in value.items():
-                yield from _anchor_paths(schema, name, (*path, key, item))
-        elif key in _SUBSCHEMA_LIST and isinstance(value, list):
-            for index, schema in enumerate(value):
-                yield from _anchor_paths(schema, name, (*path, key, str(index)))
-
-
-def _static_target(value, components: dict) -> str:
-    """The `#/components/schemas/...` reference a `$dynamicRef` always means.
-
-    A dynamic reference differs from `$ref` only when several schema resources
-    declare the same `$dynamicAnchor`. `openapi.yaml` is one resource, because
-    `_rewrite` refuses an embedded `$id`, so a pointer means what it means in
-    `$ref`, and `#name` means the one schema that declares `name`. Anything
-    else is refused.
-    """
-    text = value if isinstance(value, str) else ""
-    if _COMPONENT_REF_RE.fullmatch(text):
-        return text
-    match = _ANCHOR_RE.fullmatch(text)
-    if not match:
-        raise ValueError(f"$dynamicRef {value!r} is neither a reference into {COMPONENT_PREFIX} nor a local anchor")
-    found = [
-        path for name, schema in components.items() for path in _anchor_paths(schema, match.group(1), (name,))
-    ]
-    if len(found) != 1:
-        raise ValueError(f"$dynamicRef {value!r} needs exactly one schema in {COMPONENT_PREFIX} with that anchor, found {len(found)}")
-    if not all(_PLAIN_TOKEN_RE.fullmatch(token) for token in found[0]):
-        raise ValueError(f"$dynamicRef {value!r} names a schema at {found[0]!r}, which needs an escaped pointer")
-    return COMPONENT_PREFIX + "/".join(found[0])
 
 
 def _rewrite_ref(value, refs: set[str]) -> str:
@@ -703,18 +653,18 @@ def _rewrite_ref(value, refs: set[str]) -> str:
     return DEFS_PREFIX + name + suffix
 
 
-def _rewrite(node, refs: set[str], components: dict):
+def _rewrite(node, refs: set[str], where: str):
     """Copy the schema `node`, rewriting component references to `$defs` ones.
 
     `#/components/schemas/<Name>` becomes `#/$defs/<Name>`, a reference into a
     component keeps its suffix (`#/components/schemas/<Name>/$defs/x` becomes
     `#/$defs/<Name>/$defs/x`), and an OpenAPI `discriminator.mapping` target is
-    rewritten the same way. A `$dynamicRef` becomes the `$ref` it is
-    equivalent to (`_static_target`), because validators disagree on dynamic
-    references that are not anchors. Only schema positions are walked. Any
-    other reference (another document, another components section) and an
-    embedded `$id`, which would change what the references below it mean, are
-    refused, so every generated document is self-contained.
+    rewritten the same way. Only schema positions are walked. Any other
+    `$ref` (another document, another components section) is refused, so
+    every generated document is self-contained. A `$dynamicRef` is refused
+    because its target can depend on the document that refers to this one,
+    and an embedded `$id` because it changes what the references below it mean.
+    `where` is the location of `node` in `openapi.yaml`, for those errors.
     """
     if isinstance(node, bool):
         return node
@@ -725,21 +675,19 @@ def _rewrite(node, refs: set[str], components: dict):
         if key == "$ref":
             out[key] = _rewrite_ref(value, refs)
         elif key == "$dynamicRef":
-            if "$ref" in node:
-                raise ValueError("a schema with both $ref and $dynamicRef is not supported; put one of them in allOf")
-            out["$ref"] = _rewrite_ref(_static_target(value, components), refs)
+            raise ValueError(f"{where}: $dynamicRef {value!r} is not supported")
         elif key == "$id":
-            raise ValueError(f"embedded $id {value!r} is not supported: it changes what the references below it mean")
+            raise ValueError(f"{where}: embedded $id {value!r} is not supported: it changes what the references below it mean")
         elif key in _SUBSCHEMA:
-            out[key] = _rewrite(value, refs, components)
+            out[key] = _rewrite(value, refs, f"{where}/{key}")
         elif key in _SUBSCHEMA_MAP:
             if not isinstance(value, dict):
                 raise ValueError(f"{key} must map names to schemas")
-            out[key] = {name: _rewrite(item, refs, components) for name, item in value.items()}
+            out[key] = {name: _rewrite(item, refs, f"{where}/{key}/{name}") for name, item in value.items()}
         elif key in _SUBSCHEMA_LIST:
             if not isinstance(value, list):
                 raise ValueError(f"{key} must be a list of schemas")
-            out[key] = [_rewrite(item, refs, components) for item in value]
+            out[key] = [_rewrite(item, refs, f"{where}/{key}/{index}") for index, item in enumerate(value)]
         elif key == "discriminator" and isinstance(value, dict) and "mapping" in value:
             mapping = value["mapping"]
             if not isinstance(mapping, dict):
@@ -751,7 +699,7 @@ def _rewrite(node, refs: set[str], components: dict):
 
 
 def closure(components: dict, root: str) -> dict[str, dict]:
-    """Every component reachable from `root` by reference, rewritten, by name."""
+    """Every component reachable from `root` by `$ref`, rewritten, by name."""
     done: dict[str, dict] = {}
     todo = [root]
     while todo:
@@ -761,7 +709,7 @@ def closure(components: dict, root: str) -> dict[str, dict]:
         if name not in components:
             raise ValueError(f"components.schemas has no {name!r}")
         refs: set[str] = set()
-        done[name] = _rewrite(components[name], refs, components)
+        done[name] = _rewrite(components[name], refs, COMPONENT_PREFIX + name)
         todo.extend(sorted(refs - set(done)))
     return done
 
