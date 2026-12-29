@@ -77,8 +77,12 @@ python3 -m venv <ABS_VENV>
 <ABS_VENV>/bin/python -I ci/validate.py --fetch-openapi --compat-tag latest
 ```
 
-`--compat-tag latest` compares the tree with the newest released `contracts-edge-1.*` tag, so it
-needs the tags. Without the option the comparison is skipped and the output does not say so.
+`--compat-tag latest` compares the tree with the release that HEAD builds on: the newest annotated
+`contracts-edge-1.*` tag that holds its own release record and whose commit is an ancestor of HEAD
+but not HEAD itself. Commit your change before the run. While HEAD is still the release commit, the
+check uses the release before it. The check needs the tags and the history back to them: in a
+shallow clone, run `git fetch --unshallow origin --tags` instead. Without the option the comparison
+is skipped and the output does not say so.
 
 Also run `git diff --check`. Do not add dependencies or edit `ci/requirements.txt` unless the
 task assigns it; the update procedure is in `docs/release-process.md`.
