@@ -1,7 +1,7 @@
 # Adoption
 
 All five consumer repositories pin published contracts releases. The table
-below records the `PIN` on each consumer's `main` as verified on 2026-12-25,
+below records the `PIN` on each consumer's `main` as verified on 2026-12-28,
 at the full commit listed: every `PIN` names a signed annotated
 `contracts-edge-*` tag and that tag's commit, and every vendored file each
 lists (298 rows across five `PIN` files) hash-matches the pinned tag. A
