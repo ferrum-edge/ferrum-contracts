@@ -113,9 +113,11 @@ and report, exit; the controller owns post-push CI and review monitoring.
    rerun only infrastructure outages demonstrated by the job log.
 7. Never merge, delete the worktree, or delete the branch.
 
-Known historical Ferrum Contracts flakes include the gRPC-to-gRPC RST 502 test, native H3 gRPC
-streaming scripted-backend races, H3 WebSocket parallel QUIC startup panics, and stream-listener
-reload races. Prefer log evidence over folklore when deciding whether to rerun.
+One workflow gates this repository: `.github/workflows/validate.yml` (`Validate contracts`,
+job `Schemas, fixtures and vocabularies`), on every pull request and on pushes to `main`. It is
+the required check. This repository keeps no standing known-flake list. Treat a
+`--fetch-openapi` download failure as infrastructure only when the job log shows it, and confirm
+the failure signature before rerunning.
 
 ## Final report
 
