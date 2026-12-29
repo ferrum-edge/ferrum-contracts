@@ -33,7 +33,7 @@ completion and verify its state.
 
 ## Validation
 
-Dispatched workers follow the "Validation" section of the implementer brief: they run the validator tests and `ci/validate.py --fetch-openapi` from a hash-pinned virtual environment outside the worktree, and treat CI results for the exact pushed head SHA as the source of truth. Pending,
+Dispatched workers follow the "Validation" section of the implementer brief: they fetch the release tags, then run the validator tests and `ci/validate.py --fetch-openapi --compat-tag latest` from a hash-pinned virtual environment outside the worktree, and treat CI results for the exact pushed head SHA as the source of truth. Pending,
 skipped, unavailable, or earlier-head checks are not evidence that a change passed. The
 controller owns post-push CI monitoring unless a worker is explicitly assigned a CI repair or
 shepherd round, and never reports build/test success without matching remote evidence.

@@ -6,6 +6,19 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation only; no schema, vocabulary, fixture or generated file changes.
+  `docs/admin-contracts.md` says that conditional backups export the namespace
+  registry row and restores apply it from Edge `v1.0.0`, and names ConfigSync
+  revisions 10 and 12. `README.md` and `docs/ownership.md` say which
+  repositories vendor contracts and where a change in Edge is checked.
+  `docs/adoption.md` lists every contract that the consumers pin.
+  `docs/consumer-pins.md` shows the complete tag pattern. `resource-schemas/README.md`
+  records that Alloy compares literal backslashes with Edge `main`.
+- The agent briefs and skills run `ci/validate.py` with `--compat-tag latest`, as
+  CI does, and no longer list test flakes of another repository.
+
 ## [contracts-edge-1.5.0]
 
 `contracts-edge-1.5.0` (2026-12-28) aligns with Ferrum Edge `v1.5.0`

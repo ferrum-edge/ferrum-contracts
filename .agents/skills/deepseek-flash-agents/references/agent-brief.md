@@ -66,15 +66,21 @@ explicitly assigns that operation.
 
 Local validation is permitted in this repository, and the `Validate contracts` workflow on the
 exact pushed head remains the source of truth. Install the hash-pinned validator into a virtual
-environment outside the worktree, then run the checks CI runs:
+environment outside the worktree, fetch the release tags, then run the checks CI runs:
 
 ```bash
+git fetch origin --tags
 python3 -m venv <ABS_VENV>
 <ABS_VENV>/bin/python -m pip install --disable-pip-version-check --no-input \
   --no-deps --only-binary=:all: --require-hashes -r ci/requirements.txt
 <ABS_VENV>/bin/python -I -m unittest discover -s ci -p 'test_*.py' -v
-<ABS_VENV>/bin/python -I ci/validate.py --fetch-openapi
+<ABS_VENV>/bin/python -I ci/validate.py --fetch-openapi --compat-tag latest
 ```
+
+`--compat-tag latest` picks the newest release tag in HEAD's history and leaves out a tag on HEAD
+itself. To check uncommitted changes while HEAD is a release commit, name that release instead:
+`--compat-tag <release-tag>`. In a shallow clone, fetch with `git fetch --unshallow origin --tags`.
+Without the option the comparison is skipped and the output does not say so.
 
 Also run `git diff --check`. Do not add dependencies or edit `ci/requirements.txt` unless the
 task assigns it; the update procedure is in `docs/release-process.md`.
@@ -109,9 +115,11 @@ and report, exit; the controller owns post-push CI and review monitoring.
    rerun only infrastructure outages demonstrated by the job log.
 7. Never merge, delete the worktree, or delete the branch.
 
-Known historical Ferrum Contracts flakes include the gRPC-to-gRPC RST 502 test, native H3 gRPC
-streaming scripted-backend races, H3 WebSocket parallel QUIC startup panics, and stream-listener
-reload races. Prefer log evidence over folklore when deciding whether to rerun.
+One workflow gates this repository: `.github/workflows/validate.yml` (`Validate contracts`,
+job `Schemas, fixtures and vocabularies`), on every pull request and on pushes to `main`. It is
+the required check. This repository keeps no standing known-flake list. Treat a
+`--fetch-openapi` download failure as infrastructure only when the job log shows it, and confirm
+the failure signature before rerunning.
 
 ## Final report
 

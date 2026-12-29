@@ -5,7 +5,7 @@ Resume the existing worktree and branch named in the dispatch prompt. Follow eve
 controller-defined stopping point, final reporting, and the prohibition on merging. The
 orchestrator must provide absolute paths to both briefs; do not use this continuation brief alone.
 
-Follow the validation policy in `agent-brief.md`: run the validator tests and `ci/validate.py --fetch-openapi` from a hash-pinned virtual
+Follow the validation policy in `agent-brief.md`: fetch the release tags, then run the validator tests and `ci/validate.py --fetch-openapi --compat-tag latest` from a hash-pinned virtual
 environment outside the worktree, use
 failed remote job logs to drive fixes, and confirm with CI results for the pushed head. Report
 pending CI honestly and preserve the assigned stopping point.

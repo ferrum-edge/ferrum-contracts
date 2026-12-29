@@ -518,17 +518,25 @@ claims.
 | ferrum-alloy | Gateway error vocabulary | Local token explanations in `crates/ferrum-alloy-diagnostics/src/catalog.rs` and `rules.rs`, plus `crates/ferrum-alloy-edge/src/contract.rs`; pinned vocabulary under `contracts/ferrum-contracts/` | adopted: the pin hashes the vocabulary; pairing CI checks local tokens and recorded meanings |
 | ferrum-alloy | Gateway-owned headers | `crates/ferrum-alloy-edge/src/contract.rs`; pinned vocabulary at `contracts/ferrum-contracts/vocabularies/gateway-headers.json` | adopted: pairing CI checks the released diagnostic headers against the pin |
 | ferrum-alloy | `diagnostic_report` (owner) | Local schema `contracts/diagnostics/diagnostic-report.v1.schema.json`; pinned schema and Finding fixtures under `contracts/ferrum-contracts/` | adopted: CI checks schema parity and pinned Finding fixtures; Anvil now qualifies import of shared fixtures and an immutable real exporter report; shared v1 is **EXISTING** in published 0.9.11 |
-| ferrum-alloy | `service_manifest` (owner) | `crates/ferrum-alloy-edge/src/manifest.rs`; fixtures `contracts/fixtures/manifests/*.toml` | owner parser/exporter implemented; shared v1 is **EXISTING** in published 0.9.11; historical r2 includes `[agents]`, and Alloy does not vendor the manifest schema; Nexus and Foundry qualify JSON preview consumption |
+| ferrum-alloy | `service_manifest` (owner) | `crates/ferrum-alloy-edge/src/manifest.rs`; fixtures `contracts/fixtures/manifests/*.toml`; pinned schema and twelve shared manifest fixtures under `contracts/ferrum-contracts/` | owner parser/exporter implemented; shared v1 is **EXISTING** in published 0.9.11; historical r2 includes `[agents]`; CI runs the pinned fixtures through the owner parser (`crates/ferrum-alloy-edge/tests/pairing.rs`) and validates serialized manifests against the pinned schema (`crates/ferrum-alloy-cli/tests/contract_output.rs`); Nexus and Foundry qualify JSON preview consumption |
 | ferrum-alloy | `diagnostic_ref` | `docs/edge-contract-inventory.md`; shared schema at `schemas/diagnostic-ref/v1.schema.json` | adopted in ferrum-alloy#117: pinned at `contracts/ferrum-contracts/schemas/diagnostic-ref/v1.schema.json`; pairing CI checks `EDGE_DIAGNOSTIC_REF_PATTERN` against the schema |
 | ferrum-alloy | GitForgeOps envelope | `crates/ferrum-alloy-edge/src/export.rs` `gitforgeops_files` output | consumer qualified in GitForgeOps #461: CI generates two trees from an immutable Alloy CLI and validates them through the actual consumer loader, assembler and CLIs |
+| ferrum-alloy | MCP OpenAPI bridge admission (`x-ferrum-mcp`) | `crates/ferrum-alloy-edge/src/agents.rs`; pinned vocabulary, its schema and fixtures under `contracts/ferrum-contracts/` | adopted: `crates/ferrum-alloy-edge/tests/pairing.rs` compares the local bounds, key sets, bridged methods and reserved headers with the pinned vocabulary |
 | ferrum-edge-git-forge-ops | Plugin catalog | `src/plugin_catalog.rs`; pinned copy at `contracts/ferrum-contracts/vocabularies/plugin-catalog.json` | adopted: `PIN` hashes the vocabulary and CI compares local names, priorities, retired names and reserved names |
 | ferrum-edge-git-forge-ops | `provisioned-by` | `src/config/assembler.rs`; pinned copy at `contracts/ferrum-contracts/vocabularies/provisioned-by.json` | adopted: CI compares the local label and its usages with the pinned vocabulary |
+| ferrum-edge-git-forge-ops | Plugin config sensitivity | `src/secrets/plugin_config.rs`; pinned copy at `contracts/ferrum-contracts/vocabularies/plugin-config-sensitivity.json` | adopted: `tests/unit/contracts_tests.rs` compares the local rule paths and the Kafka safe list with the pinned vocabulary in both directions; the extra credential-name rules that GitForgeOps declares are listed in the test |
 | ferrum-edge-git-forge-ops | GitForgeOps envelope (owner) | Local `src/config/schema.rs` `Resource`; schema and valid/invalid envelope fixtures under `contracts/ferrum-contracts/` | adopted: the `PIN` hashes the shared envelope schema and fixtures; CI checks the top-level envelope against `Resource` and qualifies actual Alloy-generated trees |
 | ferrum-nexus | Plugin catalog | `shared/src/plugins.ts`; pinned copy at `contracts/ferrum-contracts/vocabularies/plugin-catalog.json` | adopted: `PIN` hashes the vocabulary and CI checks local plugin names against it |
 | ferrum-nexus | `provisioned-by` | `server/src/ferrum-admin/client.ts` and test double; pinned vocabulary at `contracts/ferrum-contracts/vocabularies/provisioned-by.json` | adopted: CI checks the header and value against the pin |
 | ferrum-nexus | `service_manifest` | `server/src/service-manifest/`, authenticated route; pinned schema, all shared manifest fixtures and invalid expectations under `contracts/ferrum-contracts/` | consumer implemented and qualified in #519: bounded, namespace-authorized, redacted JSON preview; shared v1 is **EXISTING** in published 0.9.11; the single `PIN` pins the manifest set (ferrum-nexus#731 merged `SERVICE-MANIFEST-PIN` into it) |
+| ferrum-nexus | Deployment snapshot and mutation acknowledgement | `server/src/ferrum-admin/deployment.ts`; pinned snapshot v1 and v2 and acknowledgement v1 schemas with their fixtures under `contracts/ferrum-contracts/` | adopted: `server/src/ferrum-admin/deployment.test.ts` runs every pinned v2 snapshot and acknowledgement fixture through the Nexus readers and refuses the valid v1 snapshots |
+| ferrum-nexus | Backend egress policy | `server/src/ferrum-admin/egress-policy.ts`; pinned v1 and v2 schemas, their fixtures and the vocabulary under `contracts/ferrum-contracts/` | adopted: `server/src/ferrum-admin/egress-policy.test.ts` runs every pinned v2 fixture through the Nexus reader, compares the member names of the mock gateway's policy with the pinned v2 schema and refuses schema 1; the vocabulary is hash-checked only |
+| ferrum-nexus | Gateway-owned headers | `shared/src/constants.ts` and `shared/src/plugins.ts`; pinned copy at `contracts/ferrum-contracts/vocabularies/gateway-headers.json` | adopted: `shared/src/ferrum-contracts.test.ts` requires the pin to list the two namespace headers Nexus uses and `X-Authenticated-Identity` as an exact gateway assertion; it does not check the `x-consumer-*` entries on their own |
+| ferrum-nexus | Reserved header names | `CORRELATION_ID_RESERVED_HEADERS` in `shared/src/plugins.ts`; pinned copy at `contracts/ferrum-contracts/vocabularies/reserved-header-names.json` | adopted: `shared/src/ferrum-contracts.test.ts` requires the local list to equal the pinned `correlation_id.header_name` set |
+| ferrum-nexus | Gateway error vocabulary | No local reader; pinned copy at `contracts/ferrum-contracts/vocabularies/gateway-errors.json` | pinned and hash-checked only: no Nexus test compares a local copy with it |
 | ferrum-foundry | Plugin catalog | `src/lib/pluginConfigDefaults.ts`; pinned copy at `contracts/ferrum-contracts/vocabularies/plugin-catalog.json` | adopted: `PIN` hashes the vocabulary and CI checks local metadata and defaults against it |
 | ferrum-foundry | `provisioned-by` | `server/proxy.ts`, `src/components/shared/ResourceLabels.tsx`, `scripts/mock-admin-gateway.mjs`; pinned vocabulary under `contracts/ferrum-contracts/` | adopted: CI checks header, value and label usage against the pin |
+| ferrum-foundry | Plugin config sensitivity | `src/api/pluginSensitivity.ts`; pinned vocabulary and its schema under `contracts/ferrum-contracts/` | adopted: `scripts/ferrum-contracts.test.mjs` requires `PLUGIN_SENSITIVITY` and `KAFKA_SAFE_PRODUCER_PROPERTIES` to equal the pinned vocabulary |
 | ferrum-foundry | `service_manifest` | `server/service-manifest.ts`, authenticated route and preview card; pinned schema and all shared manifest fixtures under `contracts/ferrum-contracts/` | consumer implemented and qualified in #540: bounded, namespace-authorized, redacted JSON preview; shared v1 is **EXISTING** in published 0.9.11 |
 
 Each consumer's pinned tag is in the table at the top of this page.
@@ -780,22 +788,23 @@ whether another repository reads the data across a repository boundary today
   source by `scripts/plugin-sensitivity-drift.mjs`) and GitForgeOps
   (`src/secrets/plugin_config.rs`). They are published as
   `vocabularies/plugin-config-sensitivity.json` from Edge `v0.9.21`. Each
-  consumer adds a parity test of its table against the pinned vocabulary when
-  it next re-pins.
+  consumer tests its table against the pinned vocabulary: Foundry in
+  `scripts/ferrum-contracts.test.mjs`, GitForgeOps in
+  `tests/unit/contracts_tests.rs`.
 - **Correlation ID reserved header names: now a contract.** Nexus copies
   Edge's closed `RESERVED_HEADER_NAMES` (`src/plugins/correlation_id.rs`) in
-  `shared/src/plugins.ts` and pins it against Edge source in
-  `shared/src/plugins.test.ts`. It is published as
+  `shared/src/plugins.ts`. It is published as
   `vocabularies/reserved-header-names.json` (set
-  `correlation_id.header_name`) from Edge `v0.9.21`. Nexus adds a parity test
-  against the pinned vocabulary when it next re-pins.
+  `correlation_id.header_name`) from Edge `v0.9.21`. Nexus tests its copy
+  against the pinned vocabulary in `shared/src/ferrum-contracts.test.ts`.
 - **MCP OpenAPI bridge admission: now a contract** (found by the same
   sweep). Alloy's agent-tool export (`crates/ferrum-alloy-edge/src/agents.rs`)
   copies Edge's `x-ferrum-mcp` key sets, bounds, annotation keys and reserved
   bridge request headers (`src/admin/api_specs/extractor.rs`,
   `src/plugins/mcp_openapi_bridge.rs`). They are published as
-  `vocabularies/mcp-openapi-bridge.json` from Edge `v0.9.21`. Alloy adds a
-  parity test against the pinned vocabulary when it next re-pins.
+  `vocabularies/mcp-openapi-bridge.json` from Edge `v0.9.21`. Alloy tests its
+  copies against the pinned vocabulary in
+  `crates/ferrum-alloy-edge/tests/pairing.rs`.
 - **Alloy's `gateway-diagnostic-ref` report fixture: not a contract.** It is
   an Alloy-owned diagnostic report (`contracts/fixtures/reports/gateway-diagnostic-ref.json`)
   read only by Alloy's own tests; no other repository reads it (Anvil's

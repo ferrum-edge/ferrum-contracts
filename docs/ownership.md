@@ -3,7 +3,24 @@
 This repository holds contracts that more than one Ferrum product reads or
 writes. It does not own their meaning. Each contract has one owning product,
 and that product's source code is the source of truth. The copy here is the
-reviewed, versioned form that every other product pins.
+reviewed, versioned form that the consumers pin.
+
+## Where each side is checked
+
+- **Consumers.** Anvil, Alloy, Nexus, Foundry and GitForgeOps each vendor the
+  files they use, a subset of a tagged release, and compare them with their
+  `PIN` in their own CI ([consumer-pins.md](consumer-pins.md#required-checks)).
+- **Edge.** Edge is the producer. It vendors nothing and has no `PIN`, so no
+  Edge check compares its source with this repository. Its pull request
+  template asks for the matching contracts update.
+- **This repository.** The `Validate contracts` workflow checks the plugin
+  catalog and the generated schemas against the `openapi.yaml` of the Edge
+  release that the catalog pins, not against later Edge changes. The other Edge
+  values are read again from Edge's source at each Edge release
+  ([release-process.md](release-process.md#after-an-edge-release)).
+- **Edge `main`.** Between releases, the consumers' scheduled checks compare
+  what each consumer relies on with Edge `main`
+  ([consumer-pins.md](consumer-pins.md#checking-against-edge-main)).
 
 ## Rules
 
