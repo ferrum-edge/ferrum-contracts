@@ -215,8 +215,8 @@ keep unchanged wire shapes):
   offline `ferrum-edge validate --backup`** (Edge PR
   [#7539](https://github.com/ferrum-edge/ferrum-edge/pull/7539)). A full,
   unfiltered database-backed `GET /backup` carries the namespace's registry row
-  in `namespace_registry` (`section_version: "1"`, `name`, `description`) when
-  a registry row exists; conditional backups read it from the same snapshot
+  in `namespace_registry` (`section_version: "1"`, `name` and, when one is set,
+  `description`) when a registry row exists; conditional backups read it from the same snapshot
   covered by the namespace `ETag`. On `POST /restore`, `namespace_registry` is
   validated before any deletion and applied only when its `name` matches the
   target `X-Ferrum-Namespace` (inside the replacement transaction for
@@ -731,11 +731,13 @@ vocabulary, or fixture changes.
 The namespace tag instead covers one coherent snapshot of all four resource
 families, proxy/plugin associations, API-spec documents and ownership, gateway
 trust bundles, namespace registry metadata, and the durable change watermark.
-From Edge `v1.0.0` a conditional backup exports the registry row's name and
-description in `namespace_registry`, and a conditional restore into the
-namespace of that name applies them
-([rules](#admin-authorization-and-write-rules)). Registry timestamps are not
-exported, and earlier gateways neither export nor restore the row. Delete/recreate
+From Edge `v1.0.0` a conditional backup exports the registry row in
+`namespace_registry`: its name and, when one is set, its description, but not
+its timestamps. The section is absent when the namespace has no registry row. A
+conditional restore into the namespace of that name applies the section
+([rules](#admin-authorization-and-write-rules)): one without `description`
+clears a stored description. A body without the section leaves the target's row
+as it is. Earlier gateways neither export nor restore the row. Delete/recreate
 and reverted mutations invalidate namespace tags; reads, lease maintenance,
 audit events and missing-resource no-ops do not. Tags are keyed under the admin
 JWT secret; replicas need the same secret, and rotation invalidates old tags.
