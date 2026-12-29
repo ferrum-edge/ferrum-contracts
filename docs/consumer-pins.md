@@ -22,10 +22,16 @@ or trailing spaces on any line. The lines are, in this order:
 
 | Line | Form | Rule |
 |---|---|---|
-| 1 | `tag <tag>` | The pinned release tag. It matches `^contracts-edge-[0-9]+\.[0-9]+\.[0-9]+(-r([2-9]|[1-9][0-9]+))?$`: a revision number starts at 2 (see [versioning.md](versioning.md#release-tags)). |
+| 1 | `tag <tag>` | The pinned release tag. It matches the pattern below the table: a revision number starts at 2 (see [versioning.md](versioning.md#release-tags)). |
 | 2 | `commit <sha>` | The full commit the tag points to (the peeled tag), as 40 lowercase hex digits. |
 | 3, optional | `edge_version <version>` | The Ferrum Edge release the consumer targets with this pin, such as `v0.9.20`. It matches `^v[0-9]+\.[0-9]+\.[0-9]+$`. Use it when the consumer's own checks depend on the Edge release (GitForgeOps does). |
 | rest, at least one | `<sha256>  <path>` | One row per vendored file: 64 lowercase hex digits, **two** spaces, then the path. |
+
+The tag on line 1 matches:
+
+```text
+^contracts-edge-[0-9]+\.[0-9]+\.[0-9]+(-r([2-9]|[1-9][0-9]+))?$
+```
 
 A single space separates a header key from its value. `tag` and `commit`
 appear exactly once, and `edge_version` at most once, in the order above. A row is the `sha256sum` text-mode line for
