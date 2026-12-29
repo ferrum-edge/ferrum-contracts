@@ -9,8 +9,11 @@ Versioned wire contracts shared by the Ferrum products:
 [GitForgeOps](https://github.com/ferrum-edge/ferrum-edge-git-forge-ops).
 
 The contracts are kept as data, not prose: JSON Schemas, machine-readable
-vocabularies, and conformance fixtures. Each product pins a tagged release,
-and its CI fails when its local copy drifts from the pinned contract.
+vocabularies, and conformance fixtures. Edge produces the gateway contracts and
+vendors no copy. Each of the other five products vendors the files it uses from
+a tagged release, and its CI fails when that copy drifts from its pin.
+[docs/ownership.md](docs/ownership.md#where-each-side-is-checked) says where a
+change in Edge is checked.
 
 The proposal and adoption work tracked by
 [ferrum-edge/.github#4](https://github.com/ferrum-edge/.github/issues/4) is
