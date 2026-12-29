@@ -27,6 +27,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.2.1`](releases/contracts-edge-1.2.1.md) | `v1.2.1`, `39f4422d16d24aac8e246648900b9c58b72f1d1d` | Wire shapes and admin rules unchanged from `v1.2.0` (`src/admin/` and `docs/admin_api.md` are byte-identical); `openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`; ConfigSync build identity bumps to `1.2.1+configsync.r12` |
 | [`1.3.0`](releases/contracts-edge-1.3.0.md) | `v1.3.0`, `31b54427a73511f4702121b35bbc8f4b194f2718` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v130-admin-rules): a control plane broadcasts the admin writes it received soon after the commit, `POST /batch` can answer `409` next to a stored invalid `udp_rate_limiting` attachment, undecodable rows block fewer writes; ConfigSync build identity `1.3.0+configsync.r12` |
 | [`1.4.0`](releases/contracts-edge-1.4.0.md) | `v1.4.0`, `51db83be5d135b3d0351914a5555d52622a98865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v140-admin-rules): a restore refuses a proxy-scoped plugin on a proxy that does not support it, MySQL refuses values that are too long for their column, and a control plane broadcasts soon after more restores that answer an error; ConfigSync build identity `1.4.0+configsync.r12` |
+| [`1.5.0`](releases/contracts-edge-1.5.0.md) | `v1.5.0`, `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v150-admin-rules): the `500` answer of an unconditional restore names a stored resource that cannot be decoded in `restore_error_details`, and a stored gateway trust bundle that cannot be decoded answers it with `500` instead of `503` on SQL stores; first database migration of the `1.x` line; ConfigSync build identity `1.5.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -339,7 +340,7 @@ keep unchanged wire shapes):
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
   unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0`,
-  `v1.2.1`, `v1.3.0` and `v1.4.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  `v1.2.1`, `v1.3.0`, `v1.4.0` and `v1.5.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -466,9 +467,9 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build. Edge `v1.2.1`, `v1.3.0` and `v1.4.0` keep revision 12 with the build
-  identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12` and
-  `1.4.0+configsync.r12`.
+  build. Edge `v1.2.1`, `v1.3.0`, `v1.4.0` and `v1.5.0` keep revision 12 with
+  the build identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12`,
+  `1.4.0+configsync.r12` and `1.5.0+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -635,6 +636,36 @@ and OpenAPI descriptions.
   [#8301](https://github.com/ferrum-edge/ferrum-edge/issues/8301)). The OpenAPI texts of
   `X-Ferrum-Namespace-Unserved` and a proxy's `allowed_ws_origins` no longer name
   `PATCH`, because the Admin API serves no `PATCH` route. No operation is removed.
+
+### Edge v1.5.0 admin rules
+
+Source: Edge `v1.5.0` (`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`), compared
+with `v1.4.0` (`51db83be5d135b3d0351914a5555d52622a98865`). The versioned
+schemas in this repository keep their wire shapes. These are owner runtime rules
+and OpenAPI descriptions. `v1.5.0` refuses no configuration or backup that `v1.4.0`
+accepted.
+
+- **A restore names the stored resource that it cannot decode** (asked for in
+  [GitForgeOps #867](https://github.com/ferrum-edge/ferrum-edge-git-forge-ops/issues/867)).
+  The `500` of an unconditional `POST /restore` with `failure_class: "data_integrity"`
+  has the new field `restore_error_details`: an array with one entry that holds
+  `resource_type` and, when it is known, `resource_id` without the namespace. Read it
+  instead of the text in `restore_errors`. A client that refuses unknown fields in
+  this answer must accept the field. The entry carries no stored value and no decode
+  error. Nothing was deleted when a client gets this answer. A conditional restore
+  (`If-Match`) still answers `503` and names no resource.
+- **A stored gateway trust bundle that cannot be decoded, on SQL stores.** An
+  unconditional restore answers `500` with `failure_class: "data_integrity"` and names
+  the bundle. `v1.4.0` answered `503`, as if the database were unavailable. Repair the
+  bundle; a retry does not help.
+- **`restore_errors` on MongoDB** names a resource by its id. `v1.4.0` printed the
+  document `_id`: `<namespace>:<id>`, or the namespace for a gateway trust bundle.
+- **Database migration** (Edge
+  [#8270](https://github.com/ferrum-edge/ferrum-edge/issues/8270)). SQL migration `V002`
+  and version 2 of the MongoDB index plan add one index on `config_changes`. The
+  revision of a list, its meaning and its format do not change; it is found faster.
+  `v1.4.0` refuses to start on a migrated database, so going back needs a database
+  backup from before the upgrade.
 
 ## Owner sources and artifact scope
 

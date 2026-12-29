@@ -8,13 +8,29 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.4.0` pins Edge `v1.4.0` `openapi.yaml`
-(`c45256e3a74d1bd97105ac03a9005ef12f11eb46bf0ffb2946052477ff818823`), which
-ships every change below. The `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.5.0` pins Edge `v1.5.0` `openapi.yaml`
+(`dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b`), which
+ships every change below. The `v1.4.0`, `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/51db83be5d135b3d0351914a5555d52622a98865/docs/upgrade_guide.md#upgrading-to-140).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/bb0ac8d7ef7b4730503da236ac2ec4ede0a83366/docs/upgrade_guide.md#upgrading-to-150).
+
+## Edge v1.5.0 admission and config changes
+
+Source: Edge `v1.5.0` (`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`), compared with `v1.4.0`
+(`51db83be5d135b3d0351914a5555d52622a98865`). No plugin key, value, bound or description
+changes, and `v1.5.0` refuses no configuration that `v1.4.0` accepted. It adds no
+environment variable.
+
+One plugin behaves differently without a config change:
+
+- **`request_deduplication`** (Edge
+  [#8266](https://github.com/ferrum-edge/ferrum-edge/issues/8266)). A periodic cleanup
+  no longer drops the only stored response of a completed operation when active
+  requests alone hold the cache over `max_entries`, and a released in-flight marker
+  no longer counts during eviction. A repeated request gets the stored response more
+  reliably. An in-flight lease no longer starts before a wait for a running cleanup.
 
 ## Edge v1.4.0 admission and config changes
 

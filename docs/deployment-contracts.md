@@ -242,11 +242,23 @@ write instead of being cut
 ([admin-contracts.md](admin-contracts.md#edge-v140-admin-rules)). Both schemas repin
 their provenance to the `v1.4.0` tag; earlier majors and fixtures remain intact.
 
+## Edge v1.5.0: unchanged deployment envelopes
+
+Edge `v1.5.0` at `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366` keeps the
+`DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
+components. `src/admin/deployment_mutations.rs`,
+`src/config/deployment_mutation.rs`, `docs/deployment_mutations.md` and
+`docs/api_specs.md` are byte-identical to `v1.4.0`. The stores change without
+changing these envelopes: a new index on `config_changes` finds the revision of a
+list faster, and a restore names a stored resource that it cannot decode
+([admin-contracts.md](admin-contracts.md#edge-v150-admin-rules)). Both schemas repin
+their provenance to the `v1.5.0` tag; earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.4.0` commit `51db83be5d135b3d0351914a5555d52622a98865` for current schema
+`v1.5.0` commit `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366` for current schema
 provenance):
 
 | Source | Contract facts |

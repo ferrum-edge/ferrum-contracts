@@ -246,6 +246,7 @@ vocabulary or a schema's `x-contract`.
 | `v1.2.1` | [`contracts-edge-1.2.1`](releases/contracts-edge-1.2.1.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.2.1` (`39f4422d16d24aac8e246648900b9c58b72f1d1d`) with zero contract schema, vocabulary value or description-text changes (`openapi.yaml` bumps only `info.version` and five example version strings `1.2.0` -> `1.2.1`), tagged on the merge commit of its release PR |
 | `v1.3.0` | [`contracts-edge-1.3.0`](releases/contracts-edge-1.3.0.md) | Optional `jwks_auth` `cache_verified_tokens` and `ai_semantic_cache` `redis_local_copy_max_bytes` in the generated schemas, and more cases for the existing classes `protocol_error` and `connection_pool_error`, within the current majors, from Edge `v1.3.0` (`31b54427a73511f4702121b35bbc8f4b194f2718`); the messages that Edge newly refuses are listed in the record; tagged on the merge commit of its release PR |
 | `v1.4.0` | [`contracts-edge-1.4.0`](releases/contracts-edge-1.4.0.md) | Other cases for the existing classes `protocol_error`, `connection_pool_error` and `connection_closed`, and two changed descriptions in the generated schemas, within the current majors, from Edge `v1.4.0` (`51db83be5d135b3d0351914a5555d52622a98865`); what Edge newly refuses is listed in the record; tagged on the merge commit of its release PR |
+| `v1.5.0` | [`contracts-edge-1.5.0`](releases/contracts-edge-1.5.0.md) | Repin all eight Edge vocabularies, five Edge-provenanced schemas, 82 `plugin-config-schemas/` and five `resource-schemas/` to Edge `v1.5.0` (`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`) with no contract schema, vocabulary value or description-text change; the new `restore_error_details` field of an Edge restore answer is listed in the record; tagged on the merge commit of its release PR |
 
 The Alloy-owned `[agents]` section of `service-manifest` first appeared in
 `contracts-edge-0.9.9-r2`, which is otherwise identical to
@@ -271,8 +272,8 @@ An Edge release candidate is a prepared commit on Edge `main` that is validated
 before Edge tags it. While it is validated:
 
 - Consumers stay on the newest published pair: the newest published Edge tag
-  and its `contracts-edge-*` tag (for example Edge `v1.4.0` and
-  `contracts-edge-1.4.0`). The candidate gets no contracts tag, and no
+  and its `contracts-edge-*` tag (for example Edge `v1.5.0` and
+  `contracts-edge-1.5.0`). The candidate gets no contracts tag, and no
   contracts file presents it as released.
 - This repository's `main` records the candidate in the `main_branch_delta`
   of `vocabularies/plugin-catalog.json`, `vocabularies/gateway-headers.json`
