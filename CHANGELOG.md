@@ -6,6 +6,47 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.5.0]
+
+`contracts-edge-1.5.0` (2026-12-28) aligns with Ferrum Edge `v1.5.0`
+(`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`, tagged `openapi.yaml` SHA-256
+`dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b`), a minor
+release. No schema major, vocabulary value, meaning text or fixture changes. Full
+release details: [release record](docs/releases/contracts-edge-1.5.0.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.5.0.md`.
+
+### Changed
+
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.5.0`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` moves to Edge `main`
+  `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`, the release commit, and lists no
+  changes.
+- **Owner configuration compatibility check (`v1.4.0` to `v1.5.0`)**: no breaking
+  and no compatible changes, and no changed descriptions. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.5.0` `openapi.yaml`.
+- `docs/admin-contracts.md` describes the new field `restore_error_details` in the
+  `500` answer of Edge's unconditional `POST /restore`, the `500` for a stored gateway
+  trust bundle that cannot be decoded on SQL stores, and Edge's first `1.x` database migration.
+  `docs/plugin-config-admission.md` describes the changed `request_deduplication`
+  cleanup (Edge #8266).
+- `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
+  `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.5.0`, Edge
+  `v1.5.0`, the `1.5.0+configsync.r12` build identity, the consumer `PIN`
+  snapshot verified on 2026-12-28 (298 rows) and the assertions each consumer updates
+  at its re-pin.
+
 ## [contracts-edge-1.4.0]
 
 `contracts-edge-1.4.0` (2026-12-25) aligns with Ferrum Edge `v1.4.0`
