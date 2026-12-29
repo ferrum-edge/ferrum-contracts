@@ -731,7 +731,11 @@ vocabulary, or fixture changes.
 The namespace tag instead covers one coherent snapshot of all four resource
 families, proxy/plugin associations, API-spec documents and ownership, gateway
 trust bundles, namespace registry metadata, and the durable change watermark.
-Registry metadata is covered but not exported or restored. Delete/recreate
+From Edge `v1.0.0` a conditional backup exports the registry row's name and
+description in `namespace_registry`, and a conditional restore into the
+namespace of that name applies them
+([rules](#admin-authorization-and-write-rules)). Registry timestamps are not
+exported, and earlier gateways neither export nor restore the row. Delete/recreate
 and reverted mutations invalidate namespace tags; reads, lease maintenance,
 audit events and missing-resource no-ops do not. Tags are keyed under the admin
 JWT secret; replicas need the same secret, and rotation invalidates old tags.
@@ -872,8 +876,9 @@ check that the counts add up or that `weakest_policy` is the combination of
 the listed policies; consumers that rely on them must recompute.
 
 The reports come from JWT-authenticated data planes running the CP's exact
-build (ConfigSync protocol revision 3 from Edge `v0.9.14` through `v0.9.20`;
-revision 6 from Edge `v0.9.21`), but each is the data plane's own
+build (ConfigSync protocol revision 3 from Edge `v0.9.14` through `v0.9.20`,
+revision 6 in `v0.9.21`, revision 10 from `v1.0.0` through `v1.1.1`, and
+[revision 12](#edge-v120-admin-rules) from `v1.2.0`), but each is the data plane's own
 description, not a cryptographic attestation of its host. The set is a
 point-in-time view: a data plane partitioned from the CP keeps serving its
 cached config without being listed, and one using another CP is never seen.
