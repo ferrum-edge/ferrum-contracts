@@ -143,7 +143,9 @@ and [admin-contracts.md](../admin-contracts.md#edge-v160-admin-rules). The main 
 - Proxy writes no longer delete `proxy_group` plugin configs that no proxy lists yet
   (Edge #8460).
 - With `FERRUM_FIPS_MODE=enforce`, Edge refuses the cleartext option of eight more plugins,
-  and the Admin API answers `400` before it stores such an instance.
+  and the Admin API answers `400` before it stores such an instance. It does not check an
+  instance with a `schema_ref` or an instance from an API spec; the next load still refuses
+  those.
 - `ai_tool_governor` refuses two exact keys for one A2A method, and
   `SetTaskPushNotificationConfig` now counts as such a name. Its policy also covers the
   tools that Anthropic runs.

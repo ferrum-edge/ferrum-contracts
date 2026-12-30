@@ -77,7 +77,7 @@ they did not match what they seem to describe.
   `provider.allow_plaintext: true` in `ai_semantic_firewall`, or
   `semantic_embedding_allow_plaintext: true` in `ai_semantic_cache` while
   `semantic_similarity_enabled` is on. It is refused also with an `https://` endpoint.
-  Remove the option.
+  Use an `https://` endpoint and remove the option.
 - **`ai_tool_governor` with `inspect.a2a_methods: true`.** Two exact keys for one A2A
   method are refused, and `SetTaskPushNotificationConfig` now counts as a name of
   `tasks/pushNotificationConfig/set`. Keep one key.
