@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/udp_logging.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/udp_logging.schema.json",
   "title": "udp_logging plugin config",
-  "description": "The `config` object of an enabled `udp_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component UdpLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `udp_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component UdpLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "udp_logging",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/UdpLoggingConfig"
     },
     "config_required_when_enabled": true
@@ -377,12 +377,12 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S",
-          "description": "PEM CA certificate for verifying the DTLS server. Materialized on the consuming node whenever set with dtls true, including when dtls_no_verify is true (the source must still be valid even though verification is disabled). Rejected unless dtls is true. Whitespace-only values are rejected. Where admin namespace-claim enforcement is on, or the token carries an `ns` claim even with enforcement off, an `operator` may set only inline PEM, `system://`, or a `k8s://` Secret in the addressed namespace; any other reference it introduces is refused with `400` before the material is loaded. A value already stored in this field is exempt, and `admin`-role tokens are not restricted."
+          "description": "PEM CA certificate for verifying the DTLS server. Materialized on the consuming node whenever set with dtls true, including when dtls_no_verify is true (the source must still be valid even though verification is disabled). When omitted, the gateway bundle (FERRUM_TLS_CA_BUNDLE_PATH or FERRUM_TLS_CA_BUNDLE_SOURCE) is the sole trust anchor, and the built-in public roots are used only when none of the three is set. Rejected unless dtls is true. Whitespace-only values are rejected. Where admin namespace-claim enforcement is on, or the token carries an `ns` claim even with enforcement off, an `operator` may set only inline PEM, `system://`, or a `k8s://` Secret in the addressed namespace; any other reference it introduces is refused with `400` before the material is loaded. A value already stored in this field is exempt, and `admin`-role tokens are not restricted."
         },
         "dtls_no_verify": {
           "type": "boolean",
           "default": false,
-          "description": "Skip DTLS server certificate verification (testing only). Rejected unless dtls is true."
+          "description": "Skip DTLS server certificate verification (testing only). Rejected unless dtls is true. FERRUM_TLS_NO_VERIFY does not apply to this sink."
         },
         "batch_size": {
           "type": "integer",

@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/ldap_auth.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/ldap_auth.schema.json",
   "title": "ldap_auth plugin config",
-  "description": "The `config` object of an enabled `ldap_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component LdapAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ldap_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component LdapAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ldap_auth",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/LdapAuthConfig"
     },
     "config_required_when_enabled": true
@@ -325,7 +325,7 @@
           "not": {
             "pattern": "^\\s*1\\.1\\s*$"
           },
-          "description": "Required in both bind modes. Exactly one value from the authenticated entry (the uniquely selected search entry, or a base-scope read of the directly bound DN) becomes the authenticated identity, Consumer mapping key, custom group-filter {username}, and default memberUid value (for example uid or sAMAccountName). Choose the authoritative attribute whose value username-based groups store; mismatches fail closed and never fall back to the presented login. Attribute-name matching is LDAP case-insensitive. The value must be an RFC 4512 attribute description (a name or numeric OID with optional ;options); 1.1 is refused."
+          "description": "Required in both bind modes. Exactly one value from the authenticated entry (the uniquely selected search entry, or a base-scope read of the directly bound DN) becomes the authenticated identity, custom group-filter {username}, and default memberUid value (for example uid or sAMAccountName). Choose the authoritative attribute whose value username-based groups store; mismatches fail closed and never fall back to the presented login. Attribute-name matching is LDAP case-insensitive. The value must be an RFC 4512 attribute description (a name or numeric OID with optional ;options); 1.1 is refused."
         },
         "service_account_dn": {
           "type": "string",

@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/loki_logging.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/loki_logging.schema.json",
   "title": "loki_logging plugin config",
-  "description": "The `config` object of an enabled `loki_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component LokiLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `loki_logging` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component LokiLoggingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "loki_logging",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/LokiLoggingConfig"
     },
     "config_required_when_enabled": true
@@ -87,7 +87,7 @@
           "default": {
             "service": "ferrum-edge"
           },
-          "description": "Static labels merged into every Loki stream. Keep cardinality low because labels are indexed. Names beginning with __ and the reserved ferrum_emitter label are rejected. Ferrum Edge adds a unique ferrum_emitter value per plugin instance so independently ordered emitters never share a Loki stream. Each replica and each rebuilt plugin generation therefore consumes a distinct active stream for every other label combination; size Loki max_streams_per_user limits and reload cadence accordingly."
+          "description": "Static labels merged into every Loki stream. Keep cardinality low because labels are indexed. Names beginning with __ and the reserved ferrum_emitter label are rejected. Ferrum Edge adds a unique ferrum_emitter value per plugin instance so independently ordered emitters never share a Loki stream. Each replica and each rebuilt plugin generation therefore consumes a distinct active stream for every other label combination; size Loki max_streams_per_user limits and reload cadence accordingly. Stream (TCP/UDP) entries also always carry a protocol label (tcp, tcps, udp, or dtls). A label that Ferrum Edge adds replaces a static label of the same name."
         },
         "include_proxy_id_label": {
           "type": "boolean",
@@ -97,7 +97,7 @@
         "include_status_class_label": {
           "type": "boolean",
           "default": true,
-          "description": "Add status_class (2xx/3xx/4xx/5xx) as a Loki label"
+          "description": "Add status_class (2xx/3xx/4xx/5xx/other) as a Loki label on HTTP-family entries. `other` is every status outside 200-599, including the 101 of an HTTP/1.1 WebSocket upgrade."
         },
         "gzip": {
           "type": "boolean",

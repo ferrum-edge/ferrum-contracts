@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/workload_metrics.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/workload_metrics.schema.json",
   "title": "workload_metrics plugin config",
-  "description": "The `config` object of an enabled `workload_metrics` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component WorkloadMetricsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `workload_metrics` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component WorkloadMetricsConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "workload_metrics",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/WorkloadMetricsConfig"
     },
     "config_required_when_enabled": false
@@ -48,7 +48,7 @@
                   "type": "string",
                   "pattern": "^[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*spiffe://"
                 },
-                "description": "Exact SPIFFE IDs this assertor may assert and nothing\nelse — the inventory of workloads it actually fronts. An\nempty array authorizes nothing. `null` is treated as\nabsent. Mutually exclusive with `scope`.\n"
+                "description": "Exact SPIFFE IDs this assertor may assert and nothing\nelse — the inventory of workloads it actually fronts. An\nempty array authorizes nothing. `null` is treated as\nabsent. Mutually exclusive with `scope`. This trusts the\nasserted identity only. When its relays count as judged at\nLayer 7 is described in `docs/mesh.md` under \"Layer-4 sessions\nand CONNECT relays\".\n"
               },
               "scope": {
                 "type": [

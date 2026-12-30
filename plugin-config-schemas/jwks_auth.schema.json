@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/jwks_auth.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/jwks_auth.schema.json",
   "title": "jwks_auth plugin config",
-  "description": "The `config` object of an enabled `jwks_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component JwksAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `jwks_auth` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component JwksAuthConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "jwks_auth",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/JwksAuthConfig"
     },
     "config_required_when_enabled": true
@@ -316,7 +316,7 @@
               "require_dpop": {
                 "type": "boolean",
                 "default": false,
-                "description": "Require and validate an RFC 9449 DPoP proof. Requires a nonblank exact issuer (the replay realm) and dpop_replay_scope, because an accepted proof must be made single-use against a declared replay authority. The access token is accepted under either the DPoP (RFC 9449 7.1) or Bearer authorization scheme, and the DPoP scheme is matched only against providers that set this flag. Validated proof claims are htm, htu, iat, jti and ath (RFC 9449 4.2); exp is not an RFC 9449 proof claim and is not required, but a proof that carries one is rejected once it has passed. The proof htu path is canonicalized exactly like the request path (percent-encoded pchar escapes decoded), so a proof bound to the URI the client sent matches. Proofs may be signed with ES256/ES384, RS256/RS384/RS512, PS256/PS384/PS512, or EdDSA (Ed25519; refused while FIPS mode is enforced). Equivalent providers that share one exact issuer must agree on this flag; matching order would otherwise let a sibling skip the proof. A provider without an issuer never authenticates a token whose iss is this provider's issuer."
+                "description": "Require and validate an RFC 9449 DPoP proof. Requires a nonblank exact issuer (the replay realm) and dpop_replay_scope, because an accepted proof must be made single-use against a declared replay authority. The access token must carry a sub or client_id claim that is a nonblank string, whatever consumer_identity_claim says; a token with neither is refused with 401. The access token is accepted under either the DPoP (RFC 9449 7.1) or Bearer authorization scheme, and the DPoP scheme is matched only against providers that set this flag. Validated proof claims are htm, htu, iat, jti and ath (RFC 9449 4.2); exp is not an RFC 9449 proof claim and is not required, but a proof that carries one is rejected once it has passed. The proof htu path is canonicalized exactly like the request path (percent-encoded pchar escapes decoded), so a proof bound to the URI the client sent matches. Proofs may be signed with ES256/ES384, RS256/RS384/RS512, PS256/PS384/PS512, or EdDSA (Ed25519; refused while FIPS mode is enforced). Equivalent providers that share one exact issuer must agree on this flag; matching order would otherwise let a sibling skip the proof. A provider without an issuer never authenticates a token whose iss is this provider's issuer."
               },
               "dpop_clock_skew_secs": {
                 "type": "integer",
