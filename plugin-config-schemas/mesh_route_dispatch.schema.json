@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/mesh_route_dispatch.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/mesh_route_dispatch.schema.json",
   "title": "mesh_route_dispatch plugin config",
-  "description": "The `config` object of an enabled `mesh_route_dispatch` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component MeshRouteDispatchConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mesh_route_dispatch` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component MeshRouteDispatchConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mesh_route_dispatch",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/MeshRouteDispatchConfig"
     },
     "config_required_when_enabled": true
@@ -1400,7 +1400,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Literal path prefix the source `match.uri.prefix`\nmatched. The plugin replaces exactly this prefix with\n`uri` and appends the unmatched suffix VERBATIM (Istio\n`HTTPRewrite` / Envoy `prefix_rewrite`), so a prefix\nending inside a path segment keeps that segment: with\n`match_prefix: /prefix/old` and `uri: /new`,\n`/prefix/oldtail` forwards as `/newtail`. A separator is\nnever synthesized; a doubled one is collapsed when both\nsides carry a `/`. An empty string strips nothing and\nprepends `uri` (the Gateway API root `PathPrefix: /`\ncase); omit the field for whole-path replacement. A\n`match_prefix` with no `uri` is inert and dropped.\nNormally set by the VirtualService or Gateway API\ntranslator, not hand-authored.\n"
+                    "description": "Literal path prefix the source `match.uri.prefix`\nmatched. The plugin replaces exactly this prefix with\n`uri` and appends the unmatched suffix VERBATIM (Istio\n`HTTPRewrite` / Envoy `prefix_rewrite`), so a prefix\nending inside a path segment keeps that segment: with\n`match_prefix: /prefix/old` and `uri: /new`,\n`/prefix/oldtail` forwards as `/newtail`. A separator is\nnever synthesized; a doubled one is collapsed when both\nsides carry a `/`. An empty string strips nothing and\nprepends `uri` (the Gateway API root `PathPrefix: /`\ncase); omit the field for whole-path replacement. A\nrequest path that does not start with it (ignoring ASCII\ncase) is also replaced as a whole by `uri`, so the value\nshould equal `match.uri.prefix` or be a prefix of it;\nthis is not checked at load. A\n`match_prefix` with no `uri` is inert and dropped.\nNormally set by the VirtualService or Gateway API\ntranslator, not hand-authored.\n"
                   }
                 }
               },
@@ -1466,7 +1466,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Literal matched path prefix replaced by `uri`; the\nunmatched suffix is appended verbatim, exactly as for\n`rewrite.match_prefix` (no separator is synthesized at a\nboundary that had none). An empty string strips nothing\nand prepends `uri`; omit the field for whole-path\nreplacement. Normally emitted by the VirtualService or\nGateway API translator.\n"
+                    "description": "Literal matched path prefix replaced by `uri`; the\nunmatched suffix is appended verbatim, exactly as for\n`rewrite.match_prefix` (no separator is synthesized at a\nboundary that had none). An empty string strips nothing\nand prepends `uri`; omit the field for whole-path\nreplacement. A request path that does not start with it\nis replaced as a whole, as for `rewrite.match_prefix`.\nNormally emitted by the VirtualService or\nGateway API translator.\n"
                   },
                   "authority": {
                     "type": [

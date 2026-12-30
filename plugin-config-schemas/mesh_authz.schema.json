@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/mesh_authz.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/mesh_authz.schema.json",
   "title": "mesh_authz plugin config",
-  "description": "The `config` object of an enabled `mesh_authz` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component MeshAuthzConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mesh_authz` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component MeshAuthzConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mesh_authz",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/MeshAuthzConfig"
     },
     "config_required_when_enabled": false
@@ -90,7 +90,7 @@
         "object",
         "null"
       ],
-      "description": "Plugin: mesh_authz — Layer 2 mesh authorization evaluator. Applies\nIstio-style `MeshPolicy` (ALLOW / DENY / AUDIT) rules to the SPIFFE\nidentity extracted by `spiffe_identity` or the HBONE baggage on\nambient mTLS streams. DENY rules are evaluated first (first match\nwins); the presence of any ALLOW rule with no match triggers an\nimplicit deny.\n`to.hosts` / `notHosts` match normalized literal request authorities,\nwithout service-alias expansion. Explicit decimal ports use one\ncanonical spelling on both request and pattern sides; wildcard ports\nremain supported. Signed request ports are rejected at admission.\n\nSource matching enforces both the positive identity matchers\n(`principals` in Istio `<trust-domain>/ns/.../sa/...` form,\n`serviceAccounts`, `namespaces`, `trustDomains`,\n`requestPrincipals`) and the conjunctive negative and IP-block\nmatchers (`notPrincipals`/`notServiceAccounts`/`notNamespaces`/\n`notTrustDomains`/`notRequestPrincipals`/`ipBlocks`/`notIpBlocks`/\n`remoteIpBlocks`/`notRemoteIpBlocks`). `when:` conditions cover the\ncomplete documented Istio condition-key set: `source.principal`,\n`source.namespace`, `source.serviceAccount`, `source.trustDomain`,\n`source.ip`, `remote.ip`, `destination.ip`,\n`destination.port`, `connection.sni`, `request.auth.principal`,\n`request.auth.presenter`, `request.auth.audiences`,\n`request.auth.claims[...]` string or string-list values including\nnested claim leaf paths, `request.headers[...]`, and\n`experimental.envoy.filters.<filter>[<key>]`.\nDynamic header/claim keys follow Istio's loose map-key framing: the\nfirst `[` and final `]` delimit a non-empty interior without a separate\nHTTP-header-name parse. Known HTTP pseudo-headers (`:authority`,\n`:method`, `:path`, `:scheme`) are sourced from typed request facts;\nunusual admitted interiors that cannot materialize remain absent.\nValues follow Istio's string-matcher grammar (`*` presence,\n`<prefix>*`, `*<suffix>`, otherwise exact — a mid-string `*` is literal\ntext) for every key EXCEPT the ones Istio compiles differently:\n`source.ip`/`remote.ip`/`destination.ip` are CIDR blocks;\n`source.serviceAccount` is an exact match over\n`<namespace>/<service-account>` where a bare `<service-account>` is\nresolved against the declaring policy's namespace and a `*` is rejected;\nand `source.namespace` treats every `*` as an arbitrary substring at any\nposition, including mid-string and repeated stars. Keys outside the\ndocumented prefixes — and empty/oversized/control-character keys or\nmalformed values, non-numeric\n`destination.port` values, malformed IP CIDRs, a `source.serviceAccount`\nwith a `*` or more than one `/`, a `source.trustDomain` with a `/` or a\nrepeated/mid-string `*`, a non-ASCII `connection.sni` value that\ncannot be converted to its A-label, and collections over 64 `when[]`\nentries per\nrule or 256 values per list (16 values of at most 320 bytes for\n`source.serviceAccount`) — are rejected during translation/config\nvalidation with a field-specific diagnostic, on both `values` and\n`notValues`, so DENY conditions cannot silently fail open.\n`connection.sni` values are normalized at load to the spelling of the\nreceived ClientHello SNI: one trailing dot is stripped, ASCII is\nlowercased, and a non-ASCII (U-label) name is converted to its A-label\nwith IDNA. Other ASCII characters that DNS hostnames do not allow are\nnot rejected; such a value never matches.\nAn attribute the path CAN source but that this request lacks follows\nordinary Istio semantics (a `values` check fails; a `notValues`-only\ncheck passes). An attribute the path can NEVER source — an HTTP-only key\non a TCP/UDP/DTLS connection, a source/remote/destination IP or\ndestination port with no typed transport evidence, or any\n`experimental.envoy.filters.*` key — is fail-closed in\nboth directions, matching Istio's non-HTTP-port behavior: a DENY rule\nignores the field and still matches, while an ALLOW or AUDIT rule can\nnever match. `destination.ip` is sourced only from the captured pre-NAT\noriginal destination or the connection's local address, never from a\nclient-settable header. That mesh-authz connection fact is separate\nfrom VirtualService L4 `destinationSubnets`, which accepts only trusted\nPROXY/capture original-destination evidence and never an ordinary\nlistener's bind/local address.\nNegative identity matchers reject only when the source/JWT identity\nis present and matches an excluded pattern; absent identities satisfy\nthe negative matcher so DENY policies such as `notPrincipals: [\"*\"]`\nand `notRequestPrincipals: [\"*\"]` catch anonymous traffic. IP-block\nmatchers fail closed when the IP they test is absent, and malformed\nCIDRs reject translated resources or direct plugin config. See\n`docs/mesh.md`.\n\nAuto-injected by mesh mode on every applicable topology; reserved\nplugin id `__mesh_authz`. PolicyScope filtering (`MeshWide` /\n`Namespace` / `WorkloadSelector` / `TargetRefs`) is applied at\nconstruction time from the slice-embedded workload identity, except in\nnode-waypoint topology where the filter runs per-request against the\npod-scoped cache attached to `RequestContext`. `TargetRefs`\n(AuthorizationPolicy `spec.targetRef` / `spec.targetRefs`) is\nwaypoint-only and is additionally re-checked per request against the\nexact destination Service and waypoint Gateway/GatewayClass identity — construction-time\nretention is OR over the attachment list and never widens a targeted\npolicy onto another destination. See `docs/mesh.md`.\n\nRoot-shape admission: an object, or `null` (how an omitted `config:`\nblock deserializes for every plugin, meaning \"no configuration\nsupplied\"). A scalar or array root is REJECTED at construction rather\nthan degraded into a default instance — a policy-free `mesh_authz`\nnever raises the implicit-deny floor and therefore allows every\nrequest. Unknown root keys are rejected for the same reason.\n",
+      "description": "Plugin: mesh_authz — Layer 2 mesh authorization evaluator. Applies\nIstio-style `MeshPolicy` (ALLOW / DENY / AUDIT) rules to the SPIFFE\nidentity extracted by `spiffe_identity` or the HBONE baggage on\nambient mTLS streams. DENY rules are evaluated first (first match\nwins); the presence of any ALLOW rule with no match triggers an\nimplicit deny.\n`to.hosts` / `notHosts` match normalized literal request authorities,\nwithout service-alias expansion. Explicit decimal ports use one\ncanonical spelling on both request and pattern sides; wildcard ports\nremain supported. Signed request ports are rejected at admission.\n\nSource matching enforces both the positive identity matchers\n(`principals` in Istio `<trust-domain>/ns/.../sa/...` form,\n`serviceAccounts`, `namespaces`, `trustDomains`,\n`requestPrincipals`) and the conjunctive negative and IP-block\nmatchers (`notPrincipals`/`notServiceAccounts`/`notNamespaces`/\n`notTrustDomains`/`notRequestPrincipals`/`ipBlocks`/`notIpBlocks`/\n`remoteIpBlocks`/`notRemoteIpBlocks`). `when:` conditions cover the\ncomplete documented Istio condition-key set: `source.principal`,\n`source.namespace`, `source.serviceAccount`, `source.trustDomain`,\n`source.ip`, `remote.ip`, `destination.ip`,\n`destination.port`, `connection.sni`, `request.auth.principal`,\n`request.auth.presenter`, `request.auth.audiences`,\n`request.auth.claims[...]` string or string-list values including\nnested claim leaf paths (the top-level `scope` and `permission` claims\nare split on spaces), `request.headers[...]`, and\n`experimental.envoy.filters.<filter>[<key>]`.\nDynamic header/claim keys follow Istio's loose map-key framing: the\nfirst `[` and final `]` delimit a non-empty interior without a separate\nHTTP-header-name parse. Known HTTP pseudo-headers (`:authority`,\n`:method`, `:path`, `:scheme`) are sourced from typed request facts;\nunusual admitted interiors that cannot materialize remain absent.\nValues follow Istio's string-matcher grammar (`*` presence,\n`<prefix>*`, `*<suffix>`, otherwise exact — a mid-string `*` is literal\ntext) for every key EXCEPT the ones Istio compiles differently:\n`source.ip`/`remote.ip`/`destination.ip` are CIDR blocks;\n`source.serviceAccount` is an exact match over\n`<namespace>/<service-account>` where a bare `<service-account>` is\nresolved against the declaring policy's namespace and a `*` is rejected;\nand `source.namespace` treats every `*` as an arbitrary substring at any\nposition, including mid-string and repeated stars. Keys outside the\ndocumented prefixes — and empty/oversized/control-character keys or\nmalformed values, non-numeric or signed\n`destination.port` values, malformed IP CIDRs, a `source.serviceAccount`\nwith a `*` or more than one `/`, a `source.trustDomain` with a `/` or a\nrepeated/mid-string `*`, a non-ASCII `connection.sni` value that\ncannot be converted to its A-label, and collections over 64 `when[]`\nentries per\nrule or 256 values per list (16 values of at most 320 bytes for\n`source.serviceAccount`) — are rejected during translation/config\nvalidation with a field-specific diagnostic, on both `values` and\n`notValues`, so DENY conditions cannot silently fail open.\n`connection.sni` values are normalized at load to the spelling of the\nreceived ClientHello SNI: one trailing dot is stripped, ASCII is\nlowercased, and a non-ASCII (U-label) name is converted to its A-label\nwith IDNA. Other ASCII characters that DNS hostnames do not allow are\nnot rejected; such a value never matches.\n`destination.port` values are normalized at load to plain decimal, so\n`0443` is port 443.\nAn attribute the path CAN source but that this request lacks follows\nordinary Istio semantics (a `values` check fails; a `notValues`-only\ncheck passes). An attribute the path can NEVER source — an HTTP-only key\non a TCP/UDP/DTLS connection, a source/remote/destination IP or\ndestination port with no typed transport evidence, or any\n`experimental.envoy.filters.*` key — is fail-closed in\nboth directions, matching Istio's non-HTTP-port behavior: a DENY rule\nignores the field and still matches, while an ALLOW or AUDIT rule can\nnever match. `destination.ip` is sourced only from the captured pre-NAT\noriginal destination or the connection's local address, never from a\nclient-settable header. That mesh-authz connection fact is separate\nfrom VirtualService L4 `destinationSubnets`, which accepts only trusted\nPROXY/capture original-destination evidence and never an ordinary\nlistener's bind/local address.\nNegative identity matchers reject only when the source/JWT identity\nis present and matches an excluded pattern; absent identities satisfy\nthe negative matcher so DENY policies such as `notPrincipals: [\"*\"]`\nand `notRequestPrincipals: [\"*\"]` catch anonymous traffic. IP-block\nmatchers fail closed when the IP they test is absent, and malformed\nCIDRs reject translated resources or direct plugin config. See\n`docs/mesh.md`.\n\nAuto-injected by mesh mode on every applicable topology; reserved\nplugin id `__mesh_authz`. PolicyScope filtering (`MeshWide` /\n`Namespace` / `WorkloadSelector` / `TargetRefs`) is applied at\nconstruction time from the slice-embedded workload identity, except in\nnode-waypoint topology where the filter runs per-request against the\npod-scoped cache attached to `RequestContext`. `TargetRefs`\n(AuthorizationPolicy `spec.targetRef` / `spec.targetRefs`) is\nwaypoint-only and is additionally re-checked per request against the\nexact destination Service and waypoint Gateway/GatewayClass identity — construction-time\nretention is OR over the attachment list and never widens a targeted\npolicy onto another destination. See `docs/mesh.md`.\n\nRoot-shape admission: an object, or `null` (how an omitted `config:`\nblock deserializes for every plugin, meaning \"no configuration\nsupplied\"). A scalar or array root is REJECTED at construction rather\nthan degraded into a default instance — a policy-free `mesh_authz`\nnever raises the implicit-deny floor and therefore allows every\nrequest. Unknown root keys are rejected for the same reason.\n",
       "additionalProperties": false,
       "properties": {
         "mesh_slice": {
@@ -560,14 +560,24 @@
             "string",
             "null"
           ],
-          "description": "Glob over the Istio source principal\n(`<trust-domain>/ns/<ns>/sa/<sa>`); a full `spiffe://…` pattern is\nalso accepted in direct config.\n"
+          "pattern": "^[^?\\[\\]]*$",
+          "not": {
+            "type": "string",
+            "pattern": "[^/]\\*\\*|\\*\\*[^/]"
+          },
+          "description": "Glob over the Istio source principal\n(`<trust-domain>/ns/<ns>/sa/<sa>`); a full `spiffe://…` pattern is\nalso accepted in direct config. In every identity glob `*` is the\nonly wildcard; a pattern with `?`, `[`, or `]` is rejected. Here\nand in the two other patterns of this matcher, `**` is accepted\nonly as a whole `/`-separated segment, and three or more `*` in a\nrow are rejected.\n"
         },
         "namespace_pattern": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Glob over the source workload namespace."
+          "pattern": "^[^?\\[\\]]*$",
+          "not": {
+            "type": "string",
+            "pattern": "[^/]\\*\\*|\\*\\*[^/]"
+          },
+          "description": "Glob over the source workload namespace, with the\n`spiffe_id_pattern` grammar.\n"
         },
         "trust_domain": {
           "type": [
@@ -584,7 +594,12 @@
             "string",
             "null"
           ],
-          "description": "Glob over the source trust domain."
+          "pattern": "^[^?\\[\\]]*$",
+          "not": {
+            "type": "string",
+            "pattern": "[^/]\\*\\*|\\*\\*[^/]"
+          },
+          "description": "Glob over the source trust domain, with the `spiffe_id_pattern`\ngrammar.\n"
         }
       }
     },
@@ -596,27 +611,38 @@
         "methods": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "^(\\*|\\*?[!#$%&'+.^_`|~0-9A-Za-z-]+|[!#$%&'+.^_`|~0-9A-Za-z-]+\\*)$"
+          },
+          "description": "Method patterns: an exact method (ASCII case-insensitive), `*` for\nany method, or the case-sensitive `<prefix>*` and `*<suffix>`. The\nliteral text must be an HTTP method token.\n"
         },
         "not_methods": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "^(\\*|\\*?[!#$%&'+.^_`|~0-9A-Za-z-]+|[!#$%&'+.^_`|~0-9A-Za-z-]+\\*)$"
+          },
+          "description": "Conjunctive negative match, with the `methods` patterns."
         },
         "paths": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "not": {
+              "pattern": "\\{\\*{1,2}\\}"
+            }
           },
-          "description": "Glob patterns, matched against the canonical policy path."
+          "description": "Glob patterns, matched against the canonical policy path. `*` is the\nonly wildcard and also matches `/`. A value with an Istio path\ntemplate (`{*}` or `{**}`) is rejected; any other `{` or `}` is\nliteral. A Kubernetes `AuthorizationPolicy` with either character\nis refused.\n"
         },
         "not_paths": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "not": {
+              "pattern": "\\{\\*{1,2}\\}"
+            }
+          },
+          "description": "Conjunctive negative match, with the `paths` patterns."
         },
         "hosts": {
           "type": "array",
@@ -730,25 +756,28 @@
     },
     "MeshAuthzSourceNegation": {
       "type": "object",
-      "description": "Conjunctive negative-identity and IP-block matchers for one Istio\n`from[].source`. These AND with the ORed positive `from` list; placing\nthem in `from` would let traffic through whenever a single negative-only\nentry matched.\n\nNegative identity matchers succeed when the identity is ABSENT, which is\nhow `not_spiffe_id_patterns: [\"*\"]` catches anonymous traffic. IP-block\nmatchers fail CLOSED when the IP they test is absent.\n",
+      "description": "Conjunctive negative-identity and IP-block matchers for one Istio\n`from[].source`. These AND with the ORed positive `from` list; placing\nthem in `from` would let traffic through whenever a single negative-only\nentry matched.\n\nNegative identity matchers succeed when the identity is ABSENT, which is\nhow `not_spiffe_id_patterns: [\"*\"]` catches anonymous traffic. IP-block\nmatchers fail CLOSED when the IP they test is absent.\n\nIn the identity patterns `*` is the only wildcard, and `?`, `[`, or `]`\nis rejected. Unlike in `MeshAuthzPrincipalMatch`, repeated `*` are\naccepted anywhere and match like one.\n",
       "additionalProperties": false,
       "properties": {
         "not_spiffe_id_patterns": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[^?\\[\\]]*$"
           }
         },
         "not_namespace_patterns": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[^?\\[\\]]*$"
           }
         },
         "not_trust_domain_patterns": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[^?\\[\\]]*$"
           }
         },
         "ip_blocks": {
@@ -809,7 +838,7 @@
                   "type": "string",
                   "pattern": "^[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*spiffe://"
                 },
-                "description": "Exact SPIFFE IDs this assertor may assert and nothing\nelse — the inventory of workloads it actually fronts. An\nempty array authorizes nothing. `null` is treated as\nabsent. Mutually exclusive with `scope`.\n"
+                "description": "Exact SPIFFE IDs this assertor may assert and nothing\nelse — the inventory of workloads it actually fronts. An\nempty array authorizes nothing. `null` is treated as\nabsent. Mutually exclusive with `scope`. This trusts the\nasserted identity only. When its relays count as judged at\nLayer 7 is described in `docs/mesh.md` under \"Layer-4 sessions\nand CONNECT relays\".\n"
               },
               "scope": {
                 "type": [

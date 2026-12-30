@@ -8,13 +8,129 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.5.0` pins Edge `v1.5.0` `openapi.yaml`
-(`dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b`), which
-ships every change below. The `v1.4.0`, `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.6.0` pins Edge `v1.6.0` `openapi.yaml`
+(`9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40`), which
+ships every change below. The `v1.5.0`, `v1.4.0`, `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/bb0ac8d7ef7b4730503da236ac2ec4ede0a83366/docs/upgrade_guide.md#upgrading-to-150).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/2c97e5870c91b6bef1e553496b6722a6fdb5f832/docs/upgrade_guide.md#upgrading-to-160).
+
+## Edge v1.6.0 admission and config changes
+
+Source: Edge `v1.6.0` (`2c97e5870c91b6bef1e553496b6722a6fdb5f832`), compared with `v1.5.0`
+(`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`). Edge's
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/2c97e5870c91b6bef1e553496b6722a6fdb5f832/docs/upgrade_guide.md#at-a-glance-160)
+lists each change that can need an action, and how to find the configurations and
+requests that it affects. `v1.6.0` refuses more than `v1.5.0`. It adds no environment
+variable.
+
+### Breaking schema changes
+
+**`mesh_authz` patterns are narrower**, also in `PluginConfigCreate`. Edge refuses the
+same values when it loads a policy. `v1.5.0` refused only those of the last point, and
+its schema did not say so. It accepted the others but compared them as plain text, so
+they did not match what they seem to describe.
+
+- `?`, `[` and `]` are refused in `from[]` `spiffe_id_pattern`, `namespace_pattern` and
+  `trust_domain_pattern`, and in `source_negation` `not_spiffe_id_patterns`,
+  `not_namespace_patterns` and `not_trust_domain_patterns`. `*` is the only wildcard. List
+  the exact names instead.
+- `to[]` `methods` and `not_methods` accept a method, `*`, `<prefix>*` or `*<suffix>`. An
+  empty value, text that is not an HTTP method token (`GET POST`), a `*` in the middle
+  and more than one `*` are refused.
+- `to[]` `paths` and `not_paths` refuse the Istio path templates `{*}` and `{**}`. List
+  the exact paths. `*` also matches `/`, so it covers more paths.
+- In the three `from[]` patterns, `**` is accepted only as a whole segment between `/`.
+
+### Compatible schema changes
+
+- `a2a_gateway` `policy.methods` accepts the key `SetTaskPushNotificationConfig`, a name
+  of `tasks/pushNotificationConfig/set`.
+- `ProxyCreate` `upstream_subset` and `UpstreamCreate` `subsets[].name` accept 255
+  characters, 128 before (Edge
+  [#8325](https://github.com/ferrum-edge/ferrum-edge/issues/8325)). The limit in Edge was
+  and is 255 UTF-8 bytes.
+- `ProxyCreate` accepts a proxy with `listen_path` and `listen_port` without
+  `backend_scheme` (Edge
+  [#8323](https://github.com/ferrum-edge/ferrum-edge/issues/8323)). It gets `https`, like
+  every other HTTP proxy. A proxy with a `listen_port` still needs `backend_scheme` when it
+  has no `listen_path` or sets a field that only stream proxies use, such as
+  `frontend_tls: true`. `v1.5.0` refuses such a proxy, so a product that also writes to
+  `v1.5.0` keeps sending the field.
+
+### Changed default
+
+- **`ai_semantic_firewall` `streaming.max_window_bytes`** (Edge
+  [#8470](https://github.com/ferrum-edge/ferrum-edge/issues/8470)). The default is `65536`
+  for the windows `sentence`, `paragraph` and `tokens`, `4096` before. For `bytes` it stays
+  `4096`. The schema has no static `default` any more, so an editor that fills in defaults
+  takes it from `streaming.window`. Each inspected stream can hold up to 64 KiB. Set
+  `4096` to keep the old behavior. Edge records the change as an exception to its support
+  policy.
+
+### Refused by Edge, not by the schema
+
+- **FIPS mode.** With `FERRUM_FIPS_MODE=enforce`, an enabled instance is refused when it
+  has `allow_plaintext: true` in `serverless_function`, `request_mirror`, `otel_tracing`,
+  `opa` or `load_testing`, `approval.allow_plaintext: true` in `ai_tool_governor`,
+  `provider.allow_plaintext: true` in `ai_semantic_firewall`, or
+  `semantic_embedding_allow_plaintext: true` in `ai_semantic_cache` while
+  `semantic_similarity_enabled` is on. It is refused also with an `https://` endpoint.
+  Use an `https://` endpoint and remove the option.
+- **`ai_tool_governor` with `inspect.a2a_methods: true`.** Two exact keys for one A2A
+  method are refused, and `SetTaskPushNotificationConfig` now counts as a name of
+  `tasks/pushNotificationConfig/set`. Keep one key.
+- **`mesh_authz` conditions.** A `destination.port` value with a sign, such as `+443`, is
+  refused. Write `443`.
+- **Kubernetes resources.** Edge refuses more `HTTPRoute`, `AuthorizationPolicy`,
+  `RequestAuthentication`, `VirtualService`, `DestinationRule` and `ServiceEntry` values
+  that it cannot apply. A refused resource can close the workloads or hosts that it
+  covers. The upgrade guide has the values and a command for each kind.
+
+### Runtime changes behind unchanged configs
+
+- **Mesh policies match more values.** `methods` and `not_methods` match `*`, `<prefix>*`
+  and `*<suffix>`. A `destination.port` value is read as a number, so `0443` is port 443. A
+  condition on the claims `scope` or `permission` matches each value of a
+  space-delimited string. Some ALLOW policies grant more requests than before, and so do
+  DENY policies with such a value in `not_methods` or `not_values`. Review them.
+- **Mesh tunnels.** An HBONE CONNECT whose route names an upstream with no target to
+  select answers `503`. On a NodeWaypoint, the relays of a peer that is trusted only
+  through a configured `asserts` entry are judged as Layer-4 sessions, without HTTP-only
+  fields.
+- **Request trailers.** HTTP and gRPC request trailers lose every `x-forwarded-*` name. On
+  a route with `grpc_web`, a translated request with such a trailer does not reach the
+  backend. `v1.5.0` did this only for `x-forwarded-for`, `x-forwarded-proto` and
+  `x-forwarded-host`. Headers are not affected.
+- **`ai_tool_governor`.** A `server_tool_use` or `mcp_tool_use` block in an Anthropic
+  answer follows the tool policy, so a policy with `default_action: deny` needs a key for
+  each such tool. A glob key matches an A2A method by each of its names, and an exact key
+  no longer governs a tool that is called like the method.
+- **`ai_stream_router`** answers `400` for parameters that it cannot translate for
+  Anthropic and Gemini, such as strict tools and `web_search_options` (Edge
+  [#8440](https://github.com/ferrum-edge/ferrum-edge/issues/8440)). **`ai_federation`**
+  refuses a message with a legacy `function_call` for providers that need a translation,
+  and passes more OpenAI content parts and `custom` tools to OpenAI-compatible providers
+  (Edge [#8431](https://github.com/ferrum-edge/ferrum-edge/issues/8431)).
+- **AI answers.** `ai_response_guard` and `ai_semantic_firewall` read the results of tools
+  that a provider runs itself. They cannot inspect a Gemini stream in which one part
+  holds `text` and other known content, and an instance that refuses such streams refuses
+  or cuts it. `ai_tool_governor` with `mode: enforce` refuses an Anthropic stream with two
+  tool blocks at one index.
+- **AI requests and usage.** `ai_prompt_shield` reads plain strings in content arrays.
+  `ai_request_guard` and `ai_prompt_shield` read the input of `custom` tool calls.
+  `ai_rate_limiter` no longer counts base64 images and files in tool results as prompt
+  text (Edge [#8472](https://github.com/ferrum-edge/ferrum-edge/issues/8472)).
+- **`ai_transcript_audit`** can have the key `unread_fields` in `redacted_body`, and
+  `response_body_truncated` is `true` in more cases.
+- **`udp_logging` with `dtls: true`** and without `dtls_ca_cert_path` trusts only the CA
+  bundle of the gateway, when one is set. The public roots are not added.
+- **`jwks_auth`** answers a rejected token with a `DPoP` challenge when every provider that
+  could accept it sets `require_dpop` (Edge
+  [#8458](https://github.com/ferrum-edge/ferrum-edge/issues/8458)).
+- **HTTP/3 listeners** follow `FERRUM_TLS_PREFER_SERVER_CIPHER_ORDER` (Edge
+  [#8331](https://github.com/ferrum-edge/ferrum-edge/issues/8331)).
 
 ## Edge v1.5.0 admission and config changes
 

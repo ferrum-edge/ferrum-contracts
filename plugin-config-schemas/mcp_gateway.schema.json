@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/mcp_gateway.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/mcp_gateway.schema.json",
   "title": "mcp_gateway plugin config",
-  "description": "The `config` object of an enabled `mcp_gateway` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component McpGatewayConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `mcp_gateway` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component McpGatewayConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "mcp_gateway",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/McpGatewayConfig"
     },
     "config_required_when_enabled": true
@@ -379,7 +379,8 @@
                 "passthrough",
                 null
               ],
-              "default": "lazy"
+              "default": "lazy",
+              "description": "With lazy, the gateway initializes an upstream session on first use. With passthrough, it never sends initialize or notifications/initialized to the upstream, and its list requests and routed calls carry no session header; use passthrough only for stateless MCP servers. With either value the gateway answers the client's own initialize itself. No effect in transparent_proxy, which forwards initialize unchanged."
             },
             "session_ttl_seconds": {
               "type": [
@@ -409,7 +410,7 @@
               "format": "uint64",
               "default": 128,
               "minimum": 1,
-              "description": "Maximum live downstream MCP sessions owned by one authenticated principal (or by unauthenticated requests as one shared principal). At this cap, the principal's own oldest session is evicted."
+              "description": "Maximum live downstream MCP sessions owned by one authenticated principal (unauthenticated requests are counted per client address, IPv6 grouped by /64). At this cap, the principal's own oldest session is evicted."
             },
             "sse_multiplexing": {
               "type": [
@@ -581,7 +582,8 @@
                 "boolean",
                 "null"
               ],
-              "default": false
+              "default": false,
+              "description": "In aggregate_router mode, routes a message whose method the gateway does not handle itself (for example completion/complete, logging/setLevel, tasks/*, or resources/subscribe) to the primary server, unless the message is part of a batch. The primary server is the enabled server with an upstream_url whose id sorts first in byte order. OpenAPI bridge servers are never primary, and no key selects the primary server, so adding or renaming a server can move this traffic to another upstream. When false, a request for such a method is answered with JSON-RPC -32601. No effect in transparent_proxy."
             }
           }
         },
@@ -703,7 +705,7 @@
                   "passthrough",
                   null
                 ],
-                "description": "Overrides sessions.initialize_upstreams for this server."
+                "description": "Overrides sessions.initialize_upstreams for this server. No effect in transparent_proxy."
               },
               "headers": {
                 "type": [
@@ -937,7 +939,7 @@
                 "null"
               ],
               "default": false,
-              "description": "Aggregate-router only. When true, compile each discovered tool outputSchema at catalog construction, pin the exact validator selected for each dispatched call, and validate bounded tools/call results against it before releasing the caller-visible response or publishing audit metadata. structuredContent is preferred; a single JSON text content block is accepted when structuredContent is absent; mixed disagreeing variants and exact response bytes with duplicate object members fail closed. Well-formed tool execution errors (result.isError true with array content) and upstream JSON-RPC errors are preserved; non-boolean or bare isError values, event-stream, and non-JSON tool results fail closed. Invalid or unrepresentable outputSchema values are refused at catalog admission with field-specific diagnostics. Default false.\n"
+              "description": "Aggregate-router only. When true, compile each discovered tool outputSchema at catalog construction, pin the exact validator selected for each dispatched call, and validate bounded tools/call results against it before releasing the caller-visible response or publishing audit metadata. structuredContent is preferred; a single JSON text content block is accepted when structuredContent is absent; mixed disagreeing variants and exact response bytes with duplicate object members fail closed. Well-formed tool execution errors (result.isError true with array content) and upstream JSON-RPC errors are preserved; non-boolean or bare isError values, event-stream, and non-JSON tool results fail closed. For a tool with an outputSchema, the response headers are checked before the body is validated: an upstream answer that is encoded (a Content-Encoding other than identity), or whose Content-Length is missing, not a number, or above max_upstream_response_bytes, is refused with HTTP 200 and JSON-RPC -32012, tool errors and JSON-RPC errors included. An upstream that answers with chunked transfer encoding therefore fails every call to a tool with an outputSchema. OpenAPI bridge tools are exempt from the header check. Invalid or unrepresentable outputSchema values are refused at catalog admission with field-specific diagnostics. Default false.\n"
             },
             "max_upstream_response_bytes": {
               "type": [
@@ -947,7 +949,7 @@
               "format": "int64",
               "minimum": 1,
               "default": 4194304,
-              "description": "Maximum bytes read from a single non-SSE upstream application/json response before the read is aborted (DoS backstop). Must be greater than 0."
+              "description": "Maximum bytes read from a single non-SSE upstream application/json response before the read is aborted (DoS backstop). An SSE answer to initialize or a list request has a fixed limit of 1048576 buffered bytes instead (the unfinished event plus the next received chunk). Must be greater than 0."
             },
             "max_catalog_items_per_list": {
               "type": [
@@ -957,7 +959,7 @@
               "format": "int64",
               "minimum": 1,
               "default": 10000,
-              "description": "Maximum items accumulated across paginated catalog list pages (tools/resources/prompts) before the aggregation is rejected. Must be greater than 0."
+              "description": "Maximum items accumulated across paginated catalog list pages (tools/resources/prompts) before the aggregation is rejected. A list is also limited to 100 pages, which is not configurable. Must be greater than 0."
             },
             "max_catalog_bytes_per_list": {
               "type": [
@@ -1052,7 +1054,7 @@
       "required": [
         "operations"
       ],
-      "description": "mcp_gateway OpenAPI bridge server (aggregate_router only). Each operation is published as one MCP tool named `namespace` + discovery.namespace_separator + `name`, entering the same per-session catalog, policy (allow / deny / hide_from_discovery), discovery gates, per-consumer grants, validation.validate_tool_arguments, and mcp.* metadata as a tool listed by an upstream MCP server. A tools/call runs as an HTTP request to THIS proxy's own configured backend through ordinary backend dispatch (upstreams, retries, circuit breaker, TLS, observability): only the backend method, path, query, headers, and body change, never the destination host, scheme, or port, and no URL from an OpenAPI document is ever dialed. The proxy's allowed_methods applies to the bridged method too: a tool whose method the route does not allow is omitted from tools/list, and a call to it is refused with JSON-RPC -32003 (Unknown MCP tool) when no grants are configured, or -32001 when grants are configured. The method check follows tool policy and the per-consumer grant and precedes argument validation. Method- or path-conditioned plugin triggers, WAF path and method rules, and authorization keyed on the request path see the client's POST to the MCP endpoint, never the bridged method and path; restrict a bridged operation through mcp_gateway policy (deny, hide_from_discovery, per-consumer grants). Client request headers are an allowlist: only user-agent, accept-language, traceparent, tracestate, the gateway's correlation header, and forward_request_headers reach the backend. The response becomes a tools/call result: a 2xx is isError false with the body as text content plus structuredContent when it is a JSON object within max_structured_content_bytes, and a 2xx body the bridge cannot return (past a bound, coded, streamed, partial, ambiguous JSON) is omitted with a note, still isError false. Anything else is isError true with the status line and at most max_error_excerpt_bytes of the body; a gateway or dispatch failure carries its gateway-error class, derived from the dispatch outcome, in the status line. The JSON-RPC answer always rides HTTP 200 (status-code metrics and the wire X-Gateway-Error header reflect that 200); the backend status and failure class are always recorded as mcp.bridge.upstream_status and mcp.bridge.gateway_error. Generated by `x-ferrum-mcp` on POST /api-specs, or written by hand.",
+      "description": "mcp_gateway OpenAPI bridge server (aggregate_router only). Each operation is published as one MCP tool named `namespace` + discovery.namespace_separator + `name`, entering the same per-session catalog, policy (allow / deny / hide_from_discovery), discovery gates, per-consumer grants, validation.validate_tool_arguments, and mcp.* metadata as a tool listed by an upstream MCP server. A tools/call runs as an HTTP request to THIS proxy's own configured backend through ordinary backend dispatch (upstreams, retries, circuit breaker, TLS, observability): only the backend method, path, query, headers, and body change, never the destination host, scheme, or port, and no URL from an OpenAPI document is ever dialed. The proxy's allowed_methods applies to the bridged method too: a tool whose method the route does not allow is omitted from tools/list, and a call to it is refused with JSON-RPC -32003 (Unknown MCP tool) when no grants are configured, or -32001 when grants are configured. The method check follows tool policy and the per-consumer grant and precedes argument validation. Method- or path-conditioned plugin triggers, WAF path and method rules, and authorization keyed on the request path see the client's POST to the MCP endpoint, never the bridged method and path; restrict a bridged operation through mcp_gateway policy (deny, hide_from_discovery, per-consumer grants). Client request headers are an allowlist: only user-agent, accept-language, traceparent, tracestate, the gateway's correlation header, and forward_request_headers reach the backend. The response becomes a tools/call result: a 2xx is isError false with the body as text content plus structuredContent when it is a JSON object within max_structured_content_bytes, and a 2xx body the bridge cannot return (past a bound, coded, streamed, partial, ambiguous JSON) is omitted with a note, still isError false. Anything else is isError true with the status line and at most max_error_excerpt_bytes of the body; a gateway or dispatch failure carries its gateway-error class, derived from the dispatch outcome, in the status line. The JSON-RPC answer always rides HTTP 200 (status-code metrics and the wire X-Gateway-Error header reflect that 200); the backend status is always recorded as mcp.bridge.upstream_status, and a gateway-error class, when there is one, as mcp.bridge.gateway_error. Generated by `x-ferrum-mcp` on POST /api-specs, or written by hand.",
       "properties": {
         "operations": {
           "type": "array",
@@ -1128,7 +1130,7 @@
         "method",
         "path"
       ],
-      "description": "One bridged operation. The generated tool's inputSchema is a closed object: one property per parameter (keyed by its name) plus `body` for a JSON request body. Serialized tool definitions are bounded at 256 KiB and their schemas by the same depth, node, and local-reference budgets as a discovered outputSchema.",
+      "description": "One bridged operation. The generated tool's inputSchema is a closed object: one property per parameter (keyed by its name) plus `body` for a JSON request body. Serialized tool definitions are bounded at 256 KiB and their schemas by the same budgets as a discovered outputSchema: 32 levels, 20000 JSON values, and 64 steps through subschemas and local references.",
       "properties": {
         "name": {
           "type": "string",
@@ -1265,7 +1267,7 @@
         "name",
         "in"
       ],
-      "description": "A path, query, or header parameter. Query arrays are sent exploded and form-encoded; header arrays comma-joined. Object-typed parameters, cookie parameters, and array path parameters are rejected. A header parameter may never name a hop-by-hop field, Host, Authorization, Cookie, Proxy-*, X-Forwarded-*, Forwarded, an MCP transport field (Mcp-*, Last-Event-ID, the configured session headers), or a Ferrum-internal field (X-Ferrum-*, Ferrum-*, X-Gateway-*, X-Consumer-*), compared case-insensitively with `_` treated as `-`; the plugin refuses such a configuration at load and again when a call is built.",
+      "description": "A path, query, or header parameter. Query arrays are sent exploded and form-encoded; header arrays comma-joined. A call with more than 256 items in one array, or with a path value or a joined header value over 8192 bytes, is refused with JSON-RPC -32602; the published inputSchema does not state these fixed limits. Object-typed parameters, cookie parameters, and array path parameters are rejected. A header parameter may never name a hop-by-hop field, Host, Authorization, Cookie, Proxy-*, X-Forwarded-*, Forwarded, an MCP transport field (Mcp-*, Last-Event-ID, the configured session headers), or a Ferrum-internal field (X-Ferrum-*, Ferrum-*, X-Gateway-*, X-Consumer-*), compared case-insensitively with `_` treated as `-`; the plugin refuses such a configuration at load and again when a call is built.",
       "properties": {
         "name": {
           "type": "string",

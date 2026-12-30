@@ -28,6 +28,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.3.0`](releases/contracts-edge-1.3.0.md) | `v1.3.0`, `31b54427a73511f4702121b35bbc8f4b194f2718` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v130-admin-rules): a control plane broadcasts the admin writes it received soon after the commit, `POST /batch` can answer `409` next to a stored invalid `udp_rate_limiting` attachment, undecodable rows block fewer writes; ConfigSync build identity `1.3.0+configsync.r12` |
 | [`1.4.0`](releases/contracts-edge-1.4.0.md) | `v1.4.0`, `51db83be5d135b3d0351914a5555d52622a98865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v140-admin-rules): a restore refuses a proxy-scoped plugin on a proxy that does not support it, MySQL refuses values that are too long for their column, and a control plane broadcasts soon after more restores that answer an error; ConfigSync build identity `1.4.0+configsync.r12` |
 | [`1.5.0`](releases/contracts-edge-1.5.0.md) | `v1.5.0`, `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v150-admin-rules): the `500` answer of an unconditional restore names a stored resource that cannot be decoded in `restore_error_details`, and a stored gateway trust bundle that cannot be decoded answers it with `500` instead of `503` on SQL stores; first database migration of the `1.x` line; ConfigSync build identity `1.5.0+configsync.r12` |
+| [`1.6.0`](releases/contracts-edge-1.6.0.md) | `v1.6.0`, `2c97e5870c91b6bef1e553496b6722a6fdb5f832` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v160-admin-rules): a write that waits too long for a namespace answers `503` with `Retry-After: 1` and no `failure_class`, proxy writes keep `proxy_group` plugin configs that no proxy lists yet, and FIPS mode refuses more plugin instances before it stores them; ConfigSync build identity `1.6.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -340,7 +341,7 @@ keep unchanged wire shapes):
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
   unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0`,
-  `v1.2.1`, `v1.3.0`, `v1.4.0` and `v1.5.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0` and `v1.6.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -467,9 +468,9 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build. Edge `v1.2.1`, `v1.3.0`, `v1.4.0` and `v1.5.0` keep revision 12 with
-  the build identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12`,
-  `1.4.0+configsync.r12` and `1.5.0+configsync.r12`.
+  build. Edge `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0` and `v1.6.0` keep revision 12
+  with the build identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12`,
+  `1.4.0+configsync.r12`, `1.5.0+configsync.r12` and `1.6.0+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -666,6 +667,62 @@ accepted.
   revision of a list, its meaning and its format do not change; it is found faster.
   `v1.4.0` refuses to start on a migrated database, so going back needs a database
   backup from before the upgrade.
+
+### Edge v1.6.0 admin rules
+
+Source: Edge `v1.6.0` (`2c97e5870c91b6bef1e553496b6722a6fdb5f832`), compared
+with `v1.5.0` (`bb0ac8d7ef7b4730503da236ac2ec4ede0a83366`). The versioned
+schemas in this repository keep their wire shapes. These are owner runtime rules
+and OpenAPI descriptions.
+
+- **A busy namespace** (Edge
+  [#8339](https://github.com/ferrum-edge/ferrum-edge/issues/8339)). When another writer
+  holds the config admission lease of the namespace for the whole wait, the answer is
+  `503` with `Retry-After: 1` and
+  `{"error":"Namespace mutation is temporarily unavailable; retry later"}`. It has no
+  `failure_class`. This applies to create, update and delete of proxies, consumers,
+  upstreams, plugin configs and gateway trust bundles, to `POST /batch` and to
+  `POST /restore`. `v1.5.0` answered as if the database were unavailable, without
+  `Retry-After`, and a restore added `failure_class: "connectivity"`. Repeat the request
+  after the delay. The answers to a real database failure do not change.
+- **`proxy_group` plugin configs that no proxy lists yet** (Edge
+  [#8460](https://github.com/ferrum-edge/ferrum-edge/issues/8460)). Proxy writes, and the
+  replacement and deletion of an API spec, no longer delete them. Only a config that
+  loses its last association in that write is deleted. This applies to SQL stores and to
+  MongoDB.
+- **Refused rows of optional plugins** (Edge
+  [#8461](https://github.com/ferrum-edge/ferrum-edge/issues/8461)). A stored row that Edge
+  cannot construct, of a plugin with the failure policy `optional_fail_open`, no longer
+  stops `database` mode when a proxy lists it. Edge leaves the plugin out and raises
+  `config_rejected`. Several such rows with a `schema_ref` can be repaired or deleted one
+  at a time.
+- **FIPS mode.** With `FERRUM_FIPS_MODE=enforce`, a single write, `POST /batch` and
+  `POST /restore` answer `400` for an enabled plugin instance that the next load would
+  refuse, and store nothing. Edge does not check an instance with a `schema_ref` or an
+  instance from an API spec at this point. The cleartext option of eight more plugins is
+  refused in this mode
+  ([plugin-config-admission.md](plugin-config-admission.md#edge-v160-admission-and-config-changes)).
+- **Resource schemas.** A proxy with `listen_path` and `listen_port` may omit
+  `backend_scheme`, and subset names have up to 255 characters; see the same page.
+- **Metrics.** A mesh data plane exports `ferrum_mesh_config_stream_connected` (`1` or
+  `0`), unless its mesh configuration comes from a file (Edge
+  [#8355](https://github.com/ferrum-edge/ferrum-edge/issues/8355)).
+- **No database migration.** `v1.6.0` uses a `v1.5.0` database as it is. An upgrade from
+  `v1.4.0` or earlier still applies the [migration of `v1.5.0`](#edge-v150-admin-rules).
+
+Edge also corrects texts for behavior that `v1.5.0` already has:
+
+- `GET /audit` can list an event with `resource_type: "admin_mutation"` for a request that
+  ended without an event of its own, for example a refused `PUT`. Its `action` is
+  `<METHOD> <path>`, or contains `invalid` when the path cannot be stored, and
+  `diff.outcome_evidence` names what is known about the result. A filter on the
+  resource's own type does not return it.
+- `POST /batch` refuses a backup that holds an `openapi_validator` plugin config together
+  with its proxy. Import such a backup with `POST /restore`.
+- A `PUT` that repairs a stored upstream or consumer that cannot be decoded does not keep
+  omitted `labels`. Send them.
+- `admin_writes_enabled` is also `false` after a `fail_closed` audit pipeline failed to
+  record an event.
 
 ## Owner sources and artifact scope
 

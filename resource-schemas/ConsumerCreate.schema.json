@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.5.0/ConsumerCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.6.0/ConsumerCreate.schema.json",
   "title": "ConsumerCreate request body",
-  "description": "Edge's ConsumerCreate request schema (openapi.yaml components.schemas.ConsumerCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's ConsumerCreate request schema (openapi.yaml components.schemas.ConsumerCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "ConsumerCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/ConsumerCreate"
     }
   },
@@ -157,7 +157,7 @@
             "$ref": "#/$defs/HmacAuthCredential"
           },
           "minItems": 1,
-          "description": "Multiple HMAC secrets for zero-downtime rotation. Looked up by username within the matched proxy namespace; all secrets tried."
+          "description": "Multiple HMAC secrets for zero-downtime rotation. Looked up by `username`, `id`, or `custom_id` within the matched proxy namespace; all secrets tried."
         },
         "mtls_auth": {
           "type": "array",
@@ -209,7 +209,7 @@
           "description": "Shared secret for HMAC signature computation and verification. Must contain 32-4096 characters, at least 32 of which are non-whitespace, and must not contain disallowed ASCII control bytes or be shared by different Consumers within one namespace. Separate namespaces may reuse the same secret."
         }
       },
-      "description": "HMAC auth credential for the `hmac_auth` plugin. Consumer is looked up by username within the matched proxy namespace; all secrets are tried until one verifies the namespace-bound signature."
+      "description": "HMAC auth credential for the `hmac_auth` plugin. The `username` or RFC 9421 `keyid` that a client sends may be the Consumer's `username`, `id`, or `custom_id` within the matched proxy namespace. Any one of its secrets can verify the signature."
     },
     "JwtCredential": {
       "type": "object",

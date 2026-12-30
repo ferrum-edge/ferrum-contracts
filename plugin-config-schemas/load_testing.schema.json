@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/load_testing.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/load_testing.schema.json",
   "title": "load_testing plugin config",
-  "description": "The `config` object of an enabled `load_testing` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component LoadTestingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `load_testing` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component LoadTestingConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "load_testing",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/LoadTestingConfig"
     },
     "config_required_when_enabled": true
@@ -21,7 +21,7 @@
     "LoadTestingConfig": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Plugin: load_testing — On-demand proxy load testing triggered by\nX-Loadtesting-Key header. Spawns concurrent clients through the\ngateway's own proxy listener (HTTP only). Unknown top-level keys are\nrejected. File, admin/database, and CP/DP admission share the same\nconstructor validation; serving-mode publication uses KeepLastKnownGood\nso an invalid candidate keeps the prior valid generation active.\nOmitted optional fields select defaults; runtime also treats explicit\nnull on optional fields as omitted. Matching replay bodies have a hard\n10 MiB plugin-local ceiling and active local/fan-out replay work shares\na 64 MiB process-wide retained-body budget. Synthetic and fan-out\nheaders reuse the canonical secondary-request sanitizer shared with\nrequest_mirror (Connection-listed hop-by-hop, Trailer, framing, Ferrum\nmarkers, proxy-owned X-Forwarded-*), preserving Host for routing. That\nsnapshot is taken from the original client headers, not from the\nalready-transformed map, so an earlier request_transformer chain is\napplied exactly once to the synthetic cohort as well. Synthetic and\nfan-out requests are sent over HTTP/1.1 so the preserved Host is the\nrequest authority; over HTTP/2 the two would disagree and ingress\nvalidation would correctly reject every replay. A trigger declaring a\nContent-Length above the 10 MiB replay ceiling is not buffered: it is\nforwarded under the ordinary request-body limits and no load test\nstarts. Known limitation: an undeclared-length (chunked, or H2/H3\nwithout Content-Length) trigger body above 10 MiB is refused with 413,\nsince the ceiling also bounds collection. Fan-out peers acknowledge an admitted trigger with 204\nplus X-Loadtesting-Ack echoing the controller's X-Loadtesting-Run-Id;\na request carrying X-Loadtesting-Fanout whose key fails is refused\nwith 403 before backend dispatch.\n",
+      "description": "Plugin: load_testing — On-demand proxy load testing triggered by\nX-Loadtesting-Key header. Spawns concurrent clients through the\ngateway's own proxy listener (HTTP only). Unknown top-level keys are\nrejected. File, admin/database, and CP/DP admission share the same\nconstructor validation; serving-mode publication uses KeepLastKnownGood\nso an invalid candidate keeps the prior valid generation active.\nOmitted optional fields select defaults; runtime also treats explicit\nnull on optional fields as omitted. Matching replay bodies have a hard\n10 MiB plugin-local ceiling and active local/fan-out replay work shares\na 64 MiB process-wide retained-body budget. Synthetic and fan-out\nheaders reuse the canonical secondary-request sanitizer shared with\nrequest_mirror (Connection-listed hop-by-hop, Trailer, framing, Ferrum\nmarkers, proxy-owned X-Forwarded-*), preserving Host for routing. That\nsnapshot is taken from the original client headers, not from the\nalready-transformed map, so an earlier request_transformer chain is\napplied exactly once to the synthetic cohort as well. Synthetic and\nfan-out requests are sent over HTTP/1.1 so the preserved Host is the\nrequest authority; over HTTP/2 the two would disagree and ingress\nvalidation would correctly reject every replay. A trigger declaring a\nContent-Length above the 10 MiB replay ceiling is not buffered: it is\nforwarded under the ordinary request-body limits and no load test\nstarts. Known limitation: an undeclared-length (chunked, or H2/H3\nwithout Content-Length) trigger body above 10 MiB is refused with 413,\nsince the ceiling also bounds collection. A client trigger that arrives\nwhile a test is running starts nothing and is forwarded normally.\nFan-out peers answer a trigger with 204\nplus X-Loadtesting-Ack echoing the controller's X-Loadtesting-Run-Id,\nalso when a running test makes them ignore it (only a warning in the\npeer's log tells the two apart), or with 503 when a client or request\nbody limit refuses it;\na request carrying X-Loadtesting-Fanout whose key fails is refused\nwith 403 before backend dispatch.\n",
       "required": [
         "key",
         "concurrent_clients",

@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.5.0/ai_semantic_firewall.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/ai_semantic_firewall.schema.json",
   "title": "ai_semantic_firewall plugin config",
-  "description": "The `config` object of an enabled `ai_semantic_firewall` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366), component AiSemanticFirewallConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_semantic_firewall` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component AiSemanticFirewallConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_semantic_firewall",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/AiSemanticFirewallConfig"
     },
     "config_required_when_enabled": true
@@ -783,8 +783,7 @@
               "format": "uint",
               "minimum": 1,
               "maximum": 1048576,
-              "default": 4096,
-              "description": "Hard aggregate cap for the current window's input and retained raw/frame/reassembled state. Coalesced chunks are expanded event-by-event: only one complete event's bytes are taken at a time and a ready window is inspected and released before more events are absorbed, so transport batching never changes a clean completion's disposition. Only an event that cannot fit with nothing else retained is uninspectable (fails closed under on_error=reject, forwarded under warn/allow). The start of an event kept after a fail-open hold timeout forwarded it (see on_hold_timeout) counts toward the cap together with the rest of that event; when the two do not fit together, the rest of that event is uninspectable."
+              "description": "NO static default is advertised because the effective default is CONDITIONAL on window: 65536 for sentence, paragraph and tokens, and 4096 for bytes, where this cap alone closes a window. Hard aggregate cap for the current window's input and retained raw/frame/reassembled state. Coalesced chunks are expanded event-by-event: only one complete event's bytes are taken at a time and a ready window is inspected and released before more events are absorbed, so transport batching never changes a clean completion's disposition. Only an event that cannot fit with nothing else retained is uninspectable (fails closed under on_error=reject, forwarded under warn/allow). One event counts up to three times at its full length (held raw bytes with enforcement=block, parsed frame, reassembled text), so with enforcement=block it can have at most a third of what the retained overlap leaves of this value (about 21 KiB with 65536, 1280 to 1365 bytes with 4096). An OpenAI Responses API stream closes with an event that repeats the whole answer; when it can be larger, set at least three times the largest expected event plus overlap_bytes. Windows other than bytes hold text without a boundary until the cap is reached. Each inspected stream can retain up to this many counted bytes. Set 4096 to restore the default that every window had in earlier releases. The start of an event kept after a fail-open hold timeout forwarded it (see on_hold_timeout) counts toward the cap together with the rest of that event; when the two do not fit together, the rest of that event is uninspectable."
             },
             "overlap_bytes": {
               "type": "integer",
@@ -812,7 +811,7 @@
               "minimum": 1,
               "maximum": 10000,
               "default": 64,
-              "description": "Safety cap on provider inspections per response (at most 10000). Once reached, further inspectable windows honor on_error (reject cuts/fail-closed; warn/allow forward best-effort)."
+              "description": "Safety cap on provider inspections per response (at most 10000). Once reached, further windows with new text honor on_error under enforcement=block and mode=enforce (reject cuts/fail-closed; warn/allow forward best-effort). detect and dry_run never cut."
             },
             "on_violation": {
               "type": "string",
@@ -846,7 +845,7 @@
                 "detect"
               ],
               "default": "block",
-              "description": "block holds each window until it passes inspection, then releases it (or cuts the stream on a violation) — no un-inspected bytes reach the client, at the cost of windowing latency. detect is release-then-detect — bytes stream through immediately and a violation is only logged (to the structured log, never the client or metrics), never cut; use it to observe what would be blocked without affecting traffic."
+              "description": "block holds each window until it passes inspection, then releases it (or cuts the stream on a violation), at the cost of windowing latency. docs/plugins/ai_semantic_firewall.md lists what block forwards without a verdict. detect is release-then-detect — bytes stream through immediately and a violation is only logged (to the structured log, never the client or metrics), never cut; use it to observe what would be blocked without affecting traffic."
             }
           }
         },

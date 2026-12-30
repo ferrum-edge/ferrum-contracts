@@ -6,12 +6,68 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.6.0]
+
+`contracts-edge-1.6.0` (2026-12-30) aligns with Ferrum Edge `v1.6.0`
+(`2c97e5870c91b6bef1e553496b6722a6fdb5f832`, tagged `openapi.yaml` SHA-256
+`9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40`), a minor release. No schema major or
+fixture changes. One change in Edge's configuration schemas is breaking and is listed
+under "Changed". Full release details:
+[release record](docs/releases/contracts-edge-1.6.0.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.6.0.md`.
+
 ### Changed
 
-- Documentation only; no schema, vocabulary, fixture or generated file changes.
-  `docs/admin-contracts.md` says that conditional backups export the namespace
-  registry row and restores apply it from Edge `v1.0.0`, and names ConfigSync
-  revisions 10 and 12. `README.md` and `docs/ownership.md` say which
+- **Owner configuration compatibility check (`v1.5.0` to `v1.6.0`)**. All 82
+  `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.6.0` `openapi.yaml`. One change is breaking:
+  - `mesh_authz`, also in `PluginConfigCreate`: identity patterns refuse `?`, `[`, `]` and
+    a `**` that is not a whole segment, `methods` and `not_methods` accept only a method,
+    `*`, `<prefix>*` or `*<suffix>`, and `paths` and `not_paths` refuse the path templates
+    `{*}` and `{**}`.
+
+  Compatible changes: `a2a_gateway` `policy.methods` accepts
+  `SetTaskPushNotificationConfig`; `ProxyCreate` `upstream_subset` and `UpstreamCreate`
+  `subsets[].name` accept 255 characters (Edge #8325); and `ProxyCreate` accepts a proxy
+  with `listen_path` and `listen_port` without `backend_scheme` (Edge #8323). Another 26
+  files change only descriptions.
+- **Changed default**: `ai_semantic_firewall` `streaming.max_window_bytes` is `65536` for
+  the windows `sentence`, `paragraph` and `tokens`, `4096` before (Edge #8470). The schema
+  has no static `default` for it any more.
+- `plugin-catalog.json` adds the phase `on_final_request_body` to `rate_limiting`, and
+  `on_backend_path_resolved` and `on_response_stream_selected` to `ai_transcript_audit`.
+  Both plugins ran in these phases before.
+- `gateway-headers.json` records that request trailers lose the whole `x-forwarded-*`
+  namespace, and `gateway-errors.json` that the phase `no_upstream_target` also covers a
+  mesh HBONE CONNECT. No header, class, token, metric label or token mapping changes.
+- `docs/plugin-config-admission.md` lists what Edge `v1.6.0` refuses and `v1.5.0`
+  accepted, and the runtime changes behind unchanged configs.
+- `docs/admin-contracts.md` describes the `503` with `Retry-After: 1` of a busy namespace
+  (Edge #8339), the `proxy_group` plugin configs that a proxy write now keeps (Edge
+  #8460), the repair of refused rows of optional plugins (Edge #8461), the check of
+  plugin instances in FIPS mode and the audit events of the type `admin_mutation`.
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.6.0`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` moves to Edge `main`
+  `2c97e5870c91b6bef1e553496b6722a6fdb5f832` and lists no changes.
+- `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
+  `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.6.0`, Edge
+  `v1.6.0`, the `1.6.0+configsync.r12` build identity, the consumer `PIN`
+  snapshot verified on 2026-12-30 (298 rows) and the assertions each consumer updates
+  at its re-pin.
+- Documentation corrections: `docs/admin-contracts.md` says that conditional backups
+  export the namespace registry row and restores apply it from Edge `v1.0.0`, and names
+  ConfigSync revisions 10 and 12. `README.md` and `docs/ownership.md` say which
   repositories vendor contracts and where a change in Edge is checked.
   `docs/adoption.md` lists every contract that the consumers pin.
   `docs/consumer-pins.md` shows the complete tag pattern. `resource-schemas/README.md`

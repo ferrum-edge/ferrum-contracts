@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.5.0/ProxyCreate.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/resource-schemas/edge-v1.6.0/ProxyCreate.schema.json",
   "title": "ProxyCreate request body",
-  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.5.0 (bb0ac8d7ef7b4730503da236ac2ec4ede0a83366) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
+  "description": "Edge's ProxyCreate request schema (openapi.yaml components.schemas.ProxyCreate), generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832) with every component it references. Do not edit: run ci/plugin_config_schemas.py. Admission rules that exist only in Edge's Rust code are not in this schema; resource-schemas/README.md lists them. This is Edge's own API schema, governed by Edge's support policy (docs/versioning.md).",
   "x-generated": {
     "resource": "ProxyCreate",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.5.0",
-      "commit": "bb0ac8d7ef7b4730503da236ac2ec4ede0a83366",
+      "ref": "v1.6.0",
+      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
       "path": "openapi.yaml",
-      "sha256": "dc1303e9fb008bc615da53fc049978b4ceb76c1ee52bf4590e50f03066b3939b",
+      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
       "pointer": "#/components/schemas/ProxyCreate"
     }
   },
@@ -239,7 +239,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Optional list of hostnames this proxy matches. Empty means match all hosts. Supports exact hostnames (`api.example.com`) and wildcard prefixes (`*.example.com`). Entries are normalized to lowercase on admission (CRUD create/update, batch, restore, and config loaders). Must match the format `[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for exact hosts or `*.[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for wildcards.\n\nFor HTTP-family proxies, either `hosts` or `listen_path` must be set (both may be set together). A host-only proxy (hosts set, no listen_path) matches any path under the configured hosts.\n\nFor stream-family proxies (`tcp`, `tcps`, `udp`, `dtls`), `hosts` is the TLS/DTLS `server_name` (SNI) route predicate. It is accepted on opaque listeners (`passthrough: true`, or `backend_scheme: tcp` with `frontend_tls: false`) and on terminating TCP/TCPS listeners (`frontend_tls: true`, `passthrough: false`, such as Gateway API `TLSRoute` Terminate mode). Setting it on a non-terminating backend-TLS-originating (`tcps` with `frontend_tls: false`) or non-passthrough `udp`/`dtls` proxy is rejected with a field-specific 400 rather than silently ignored. Proxies sharing one `listen_port` resolve in a fixed tier order (exact host, wildcard, then the single empty-`hosts` catch-all); admission rejects a tie inside one tier, more than one catch-all, mixed `passthrough`, and mixed `frontend_tls` on a port.",
+          "description": "Optional list of hostnames this proxy matches. Empty means match all hosts. Supports exact hostnames (`api.example.com`) and wildcard prefixes (`*.example.com`). Entries are normalized to lowercase on admission (CRUD create/update, batch, restore, and config loaders). Must match the format `[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for exact hosts or `*.[a-z0-9]([a-z0-9.-]*[a-z0-9])?` for wildcards.\n\nFor HTTP-family proxies, either `hosts` or `listen_path` must be set (both may be set together). A host-only proxy (hosts set, no listen_path) matches any path under the configured hosts.\n\nFor stream-family proxies (`tcp`, `tcps`, `udp`, `dtls`), `hosts` is the TLS/DTLS `server_name` (SNI) route predicate. It is accepted on opaque listeners (`passthrough: true`, or `backend_scheme: tcp` with `frontend_tls: false`) and on terminating TCP/TCPS listeners (`frontend_tls: true`, `passthrough: false`, such as Gateway API `TLSRoute` Terminate mode). Setting it on a non-terminating backend-TLS-originating (`tcps` with `frontend_tls: false`) or non-passthrough `udp`/`dtls` proxy is rejected with a field-specific 400 rather than silently ignored. Proxies sharing one `listen_port` resolve in a fixed tier order (exact host, wildcard, then the single empty-`hosts` catch-all); admission rejects a tie inside one tier, more than one catch-all, mixed `passthrough`, mixed `frontend_tls`, and mixed `backend_scheme` on a port. Two proxies that both set a non-empty `stream_match` may tie. When all of them set one, the first declared match wins instead.",
           "examples": [
             [
               "api.example.com",
@@ -256,7 +256,7 @@
               "type": "null"
             }
           ],
-          "description": "Wire-level scheme the proxy uses to talk to its backend. Optional for HTTP-family proxies — defaults to `https` when omitted. Plaintext backends must set `backend_scheme: http`; otherwise an HTTPS dial of an HTTP origin fails with a generic 502. **Required for stream-family proxies** (`tcp`, `tcps`, `udp`, `dtls`); validation rejects stream proxies that omit it.\ngRPC and WebSocket are no longer schemes — they are detected per-request from the incoming traffic (content-type, Upgrade/Connection headers, HTTP/2 Extended CONNECT). A single `https` proxy transparently serves a mix of REST, gRPC, and WebSocket traffic on the same backend pool.\nHTTPS backends are classified at startup for HTTP/1.1, HTTP/2, and HTTP/3 support. Plain HTTP traffic uses the native H3 backend pool automatically when the concrete target is classified as H3-capable.\n\n**WebSocket requests arriving over HTTP/3** are supported via RFC 9220 Extended CONNECT (`:method=CONNECT`, `:protocol=websocket`). The H3 frontend bridges to an HTTP/1.1 Upgrade backend connection — the same `connect_websocket_backend()` helper the H1/H2 frontends use — so the backend sees a normal HTTP/1.1 WebSocket regardless of the frontend transport. Same plugin pipeline (`on_ws_frame`, `on_ws_disconnect`, sticky-session cookies). Gated by `FERRUM_HTTP3_WEBSOCKET_ENABLED` (default `true`); when false the H3 server does not advertise `SETTINGS_ENABLE_CONNECT_PROTOCOL` and the bridge returns 501."
+          "description": "Wire-level scheme the proxy uses to talk to its backend. Optional for HTTP-family proxies — defaults to `https` when omitted. Plaintext backends must set `backend_scheme: http`; otherwise an HTTPS dial of an HTTP origin fails with a generic 502. **Required for stream-family proxies** (`tcp`, `tcps`, `udp`, `dtls`) and for any proxy that sets `listen_port` without `listen_path`, or together with a field that only stream proxies use: `frontend_tls`, `passthrough`, `stream_proxy_protocol`, `backend_proxy_protocol`, `stream_match`, `tcp_idle_timeout_seconds`, `udp_idle_timeout_seconds` or `udp_max_response_amplification_factor` with a value other than its default. Validation rejects these proxies when they omit it.\ngRPC and WebSocket are no longer schemes — they are detected per-request from the incoming traffic (content-type, Upgrade/Connection headers, HTTP/2 Extended CONNECT). A single `https` proxy transparently serves a mix of REST, gRPC, and WebSocket traffic on the same backend pool.\nHTTPS backends are classified at startup for HTTP/1.1, HTTP/2, and HTTP/3 support. Plain HTTP traffic uses the native H3 backend pool automatically when the concrete target is classified as H3-capable.\n\n**WebSocket requests arriving over HTTP/3** are supported via RFC 9220 Extended CONNECT (`:method=CONNECT`, `:protocol=websocket`). The H3 frontend bridges to an HTTP/1.1 Upgrade backend connection — the same `connect_websocket_backend()` helper the H1/H2 frontends use — so the backend sees a normal HTTP/1.1 WebSocket regardless of the frontend transport. Same plugin pipeline (`on_ws_frame`, `on_ws_disconnect`, sticky-session cookies). Gated by `FERRUM_HTTP3_WEBSOCKET_ENABLED` (default `true`); when false the H3 server does not advertise `SETTINGS_ENABLE_CONNECT_PROTOCOL` and the bridge returns 501."
         },
         "backend_host": {
           "type": "string",
@@ -371,7 +371,7 @@
           "items": {
             "$ref": "#/$defs/PluginAssociation"
           },
-          "description": "Plugin configurations applied to this proxy. `PUT /proxies/{id}` is presence-aware for this one field: an omitted `plugins` key preserves the stored associations rather than detaching them (the `default: []` would otherwise silently remove an authentication plugin on a partial replace body). Send `\"plugins\": []` explicitly to clear them; any present array replaces them wholesale."
+          "description": "Plugin configurations applied to this proxy. `PUT /proxies/{id}` is presence-aware for this field: an omitted `plugins` key preserves the stored associations rather than detaching them (the `default: []` would otherwise silently remove an authentication plugin on a partial replace body). Send `\"plugins\": []` explicitly to clear them; any present array replaces them wholesale."
         },
         "pool_idle_timeout_seconds": {
           "type": [
@@ -495,8 +495,8 @@
             "string",
             "null"
           ],
-          "maxLength": 128,
-          "description": "Named subset within `upstream_id` to route to. The subset must be\ndefined in the referenced upstream's `subsets` list; invalid subset\nreferences are rejected during config/admin validation. Matching is\nexact: a target belongs to a subset when its `tags` contain every\nlabel in the subset selector with the same value.\n"
+          "maxLength": 255,
+          "description": "Named subset within `upstream_id` to route to, at most 255 UTF-8\nbytes (`maxLength` counts characters). The subset must be\ndefined in the referenced upstream's `subsets` list; invalid subset\nreferences are rejected during config/admin validation. Matching is\nexact: a target belongs to a subset when its `tags` contain every\nlabel in the subset selector with the same value.\n"
         },
         "listen_port": {
           "type": [
@@ -511,7 +511,7 @@
         "frontend_tls": {
           "type": "boolean",
           "default": false,
-          "description": "Terminate encryption on the gateway side for incoming connections.\nFor TCP: uses the gateway's TLS certificate.\nFor UDP: uses DTLS with ECDSA P-256 or Ed25519 certificates\n(configured via FERRUM_DTLS_CERT_PATH/FERRUM_DTLS_KEY_PATH env vars).\n"
+          "description": "Terminate encryption on the gateway side for incoming connections.\nFor TCP: uses the gateway's TLS certificate.\nFor UDP: uses DTLS with ECDSA P-256 or P-384 certificates\n(configured via FERRUM_DTLS_CERT_PATH/FERRUM_DTLS_KEY_PATH env vars).\n"
         },
         "passthrough": {
           "type": "boolean",
@@ -879,7 +879,98 @@
               "listen_port": {
                 "type": "integer"
               }
-            }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "listen_path": {
+                    "type": "null"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "frontend_tls"
+                ],
+                "properties": {
+                  "frontend_tls": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "required": [
+                  "passthrough"
+                ],
+                "properties": {
+                  "passthrough": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "required": [
+                  "stream_proxy_protocol"
+                ],
+                "properties": {
+                  "stream_proxy_protocol": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "required": [
+                  "backend_proxy_protocol"
+                ],
+                "properties": {
+                  "backend_proxy_protocol": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "stream_match"
+                ],
+                "properties": {
+                  "stream_match": {
+                    "type": "object"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "tcp_idle_timeout_seconds"
+                ],
+                "properties": {
+                  "tcp_idle_timeout_seconds": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "udp_idle_timeout_seconds"
+                ],
+                "properties": {
+                  "udp_idle_timeout_seconds": {
+                    "not": {
+                      "const": 60
+                    }
+                  }
+                }
+              },
+              {
+                "required": [
+                  "udp_max_response_amplification_factor"
+                ],
+                "properties": {
+                  "udp_max_response_amplification_factor": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
           },
           "then": {
             "required": [
@@ -918,7 +1009,7 @@
       ]
     },
     "ProxyCreate": {
-      "description": "Request body for creating or updating a proxy. Same schema as Proxy\nbut `id`, `created_at`, and `updated_at` are optional (server-managed).\n\n**Validation rules** (enforced at admin API + file/DB load time):\n- HTTP-family proxies: at least one of `hosts` or `listen_path` must\n  be set. A proxy with neither is rejected (400). Optional `listen_port`\n  scopes the route to that frontend port (or the HTTP/HTTPS protocol\n  remap); omit it for port-agnostic matching.\n- Stream-family proxies (`tcp`/`tcps`/`udp`/`dtls`): `listen_path`\n  MUST be null/omitted, and `listen_port` MUST be set,\n  and `backend_scheme` MUST be set explicitly.\n- HTTP-family `backend_scheme` defaults to `https` when omitted.\n  Plaintext backends must set `backend_scheme: http`.\n- Unknown fields are rejected. Backend H3 selection is runtime\n  capability-driven for `Https` backends — there is no scheme for it.\n- `backend_host` and `backend_port` may be omitted when `upstream_id`\n  is set. They remain required for a direct-backend proxy.\n",
+      "description": "Request body for creating or updating a proxy. Same schema as Proxy\nbut `id`, `created_at`, and `updated_at` are optional (server-managed).\n\n**Validation rules** (enforced at admin API + file/DB load time):\n- HTTP-family proxies: at least one of `hosts` or `listen_path` must\n  be set. A proxy with neither is rejected (400). Optional `listen_port`\n  scopes the route to that frontend port (or the HTTP/HTTPS protocol\n  remap); omit it for port-agnostic matching.\n- Stream-family proxies (`tcp`/`tcps`/`udp`/`dtls`): `listen_path`\n  MUST be null/omitted, and `listen_port` MUST be set,\n  and `backend_scheme` MUST be set explicitly.\n- HTTP-family `backend_scheme` defaults to `https` when omitted.\n  Plaintext backends must set `backend_scheme: http`. With\n  `listen_port`, the default needs a `listen_path` and no field that\n  only stream proxies use; otherwise set `backend_scheme`.\n- Unknown fields are rejected. Backend H3 selection is runtime\n  capability-driven for `Https` backends — there is no scheme for it.\n- `backend_host` and `backend_port` may be omitted when `upstream_id`\n  is set. They remain required for a direct-backend proxy.\n",
       "allOf": [
         {
           "$ref": "#/$defs/Proxy"
