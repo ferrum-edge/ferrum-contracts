@@ -1812,6 +1812,8 @@ def components_schemas_spans(text: str) -> dict[str, tuple[int, int]]:
     if not isinstance(node, yaml.MappingNode):
         return {}
     names = [key.value for key, _ in node.value]
+    if not all(isinstance(name, str) for name in names):
+        raise ValueError("components.schemas has a key that is not a plain name")
     starts = [key.start_mark.index for key, _ in node.value]
     return dict(zip(names, zip(starts, [*starts[1:], node.end_mark.index])))
 
@@ -1841,7 +1843,11 @@ def plugin_config_rules(
         return {}
     first, last = spans["PluginConfigBase"]
     start = text.count("\n", 0, first)
-    lines = text[first:last].split("\n")[1:]
+    head, *lines = text[first:last].split("\n")
+    if head.rstrip() != "PluginConfigBase:":
+        # Written another way, what follows may be laid out in a way this does not read.
+        report.fail(f"{label}:{start + 1}", f"expected `PluginConfigBase:`, found {head!r}")
+        return {}
     for index, line in enumerate(lines):
         if _QUOTED_YAML_KEY_RE.match(line):
             report.fail(
@@ -2207,11 +2213,12 @@ def latest_released_tag(root: Path) -> str | None:
             continue
         if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
             continue
-        # ls-tree: `cat-file -e` alone answers a failed lookup like a missing path.
+        # ls-tree: a failed lookup by path looks the same as a missing file.
         record = git(root, "ls-tree", f"refs/tags/{tag}", f"docs/releases/{tag}.md").split()
         if not record:
             continue
-        git(root, "cat-file", "-e", record[2].decode())  # "<mode> <type> <object ID>\t<path>"
+        # "<mode> <type> <object ID>\t<path>". Read in full: -e accepts a damaged object.
+        git(root, "cat-file", "blob", record[2].decode())
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
             continue
@@ -2396,6 +2403,7 @@ def compat_baseline(root: Path, tag: str, report: Report) -> str | None:
         return None
     try:
         require_git_root(root)
+        git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         report.fail(f"--compat-tag {tag}", f"cannot read the tag: {exc}")
         return None

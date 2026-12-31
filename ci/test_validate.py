@@ -1481,13 +1481,24 @@ class PluginConfigRuleTests(unittest.TestCase):
                 after = text.replace("    AConfig:\n", f"    {name}:\n      type: object\n    AConfig:\n")
                 self.assertEqual(self.rules(after), self.rules(text))
 
-    def test_text_that_is_not_yaml_is_a_problem(self) -> None:
-        data = b"components: [\n"
-        catalog = {"config_schema_document": {"sha256": hashlib.sha256(data).hexdigest()}, "plugins": []}
-        report = validate.Report()
-        validate.check_openapi("openapi.yaml", data, {"plugin-catalog": catalog}, report)
-        self.assertEqual(len(report.errors), 1, report.errors)
-        self.assertIn("PyYAML cannot parse the file", report.errors[0])
+    def test_a_quoted_name_of_the_section_is_a_problem(self) -> None:
+        text = _openapi(_gated_item("a", "AConfig")).replace("PluginConfigBase:", '"PluginConfigBase":')
+        rules, errors = self.rules(text)
+        self.assertEqual((rules, len(errors)), ({}, 1), errors)
+        self.assertIn("expected `PluginConfigBase:`", errors[0])
+
+    def test_a_document_that_cannot_be_read_is_a_problem(self) -> None:
+        for data, message in (
+            (b"components: [\n", "PyYAML cannot parse the file"),
+            (b"components:\n  schemas:\n    [Other]: {}\n", "has a key that is not a plain name"),
+        ):
+            with self.subTest(message=message):
+                document = {"sha256": hashlib.sha256(data).hexdigest()}
+                catalog = {"config_schema_document": document, "plugins": []}
+                report = validate.Report()
+                validate.check_openapi("openapi.yaml", data, {"plugin-catalog": catalog}, report)
+                self.assertEqual(len(report.errors), 1, report.errors)
+                self.assertIn(message, report.errors[0])
 
     def test_a_scope_only_item_leaks_nothing_into_the_next_item(self) -> None:
         # The line scanner this replaced kept `b` current after its scope-only
@@ -2077,7 +2088,12 @@ class CompatTagTests(unittest.TestCase):
                 try:
                     with self.assertRaises(validate.subprocess.CalledProcessError):
                         validate.latest_released_tag(self.root)
+                    # A damaged object exists, but cannot be read.
+                    stored.write_bytes((self.root / "moved-object").read_bytes()[:-8])
+                    with self.assertRaises(validate.subprocess.CalledProcessError):
+                        validate.latest_released_tag(self.root)
                 finally:
+                    stored.unlink(missing_ok=True)
                     (self.root / "moved-object").rename(stored)
 
     def test_the_callers_git_variables_do_not_choose_the_repository(self) -> None:
@@ -2099,13 +2115,19 @@ class CompatTagTests(unittest.TestCase):
         with unittest.mock.patch.dict("os.environ", {"GIT_SHALLOW_FILE": str(shallow)}):
             self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
 
-    def test_main_names_a_root_that_is_no_worktree(self) -> None:
+    def test_main_names_a_wrong_root_or_tag(self) -> None:
         # Before the contracts are loaded: a directory such as ci/ holds none.
         nested = self.root / "nested"
         nested.mkdir()
+        not_top = "is not the top directory of a Git worktree"
+        tags = ("latest", self.TAG)
         with tempfile.TemporaryDirectory() as outside:
-            for root, message in ((nested, "is not the top directory of a Git worktree"), (outside, "rev-parse")):
-                for tag in ("latest", self.TAG):
+            for root, tested, message in (
+                (nested, tags, not_top),
+                (outside, tags, "rev-parse"),
+                (self.root, ("contracts-edge-1.99.0",), "rev-parse"),
+            ):
+                for tag in tested:
                     with self.subTest(root=root, tag=tag):
                         stderr = io.StringIO()
                         argv = ["validate.py", "--root", str(root), "--compat-tag", tag]
