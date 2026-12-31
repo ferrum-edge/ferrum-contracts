@@ -2,8 +2,9 @@
 schema provenance check, the gateway-headers availability check, the
 unpublished Edge tag check, the vocabulary x-contract.instance check, the
 main_branch_delta presence check, the diagnostic-ref values copied from gateway-errors, the PluginConfigBase
-parser and catalog parity check, the cross-contract fixture check, and the
-qualification case check, and JSON `null` documents.
+parser and catalog parity check, the cross-contract fixture check, the
+qualification case check, JSON `null` documents, the schema header and
+fixture expectation checks, and the vocabulary consistency check.
 
 Run with: python -I -m unittest discover -s ci -p 'test_*.py'
 Every request goes to a loopback server this test starts; nothing leaves the
@@ -19,9 +20,11 @@ import http.server
 import importlib.util
 import io
 import json
+import os
 import re
 import tempfile
 import shutil
+import subprocess
 import threading
 import unittest
 import unittest.mock
@@ -967,6 +970,202 @@ class NullDocumentTests(unittest.TestCase):
             self.assertIn(f"{path.name}: valid fixture fails diagnostic-finding", result.stderr)
 
 
+def _below(root: Path, errors: list[str]) -> list[str]:
+    """`errors` with paths relative to `root` and written with `/`."""
+    return [error.replace(f"{root}{os.sep}", "").replace(os.sep, "/") for error in errors]
+
+
+class FixtureGateTests(unittest.TestCase):
+    """Every fixture proves something: a valid one passes, and an invalid one
+    fails for exactly the reason fixtures/invalid-expectations.json states."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.fixtures = self.root / "fixtures"
+        self.body = {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string"},
+                "at": {"type": "string", "format": "date-time"},
+                "mode": {"anyOf": [{"const": "a"}, {"type": "integer", "minimum": 1}]},
+            },
+            "additionalProperties": False,
+        }
+        self.write_schema(1)
+        _write(self.fixtures / "thing" / "valid" / "thing.json", {"id": "a"})
+        _write(self.fixtures / "thing" / "invalid" / "no-id.json", {})
+        self.expectations = {
+            "thing/invalid/no-id.json": {"instance_path": "", "keyword": "required"}
+        }
+
+    def write_schema(self, version: int) -> None:
+        _write(
+            self.root / "schemas" / "thing" / f"v{version}.schema.json",
+            _schema("thing", version, self.body),
+        )
+
+    def run_checks(self) -> list[str]:
+        """The problems found, with paths relative to the synthetic tree."""
+        _write(self.fixtures / validate.EXPECTATIONS, self.expectations)
+        report = validate.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            schemas = validate.load_schemas(self.root, report)
+            registry = validate.build_registry(schemas)
+            validate.check_fixtures(self.root, schemas, registry, report)
+        return _below(self.root, report.errors)
+
+    def test_the_synthetic_tree_passes(self) -> None:
+        self.assertEqual(self.run_checks(), [])
+
+    def test_an_invalid_fixture_the_schema_accepts_fails(self) -> None:
+        # A loosened schema is noticed only here: no valid fixture can show it.
+        del self.body["required"]
+        self.write_schema(1)
+        self.assertEqual(
+            self.run_checks(),
+            ["fixtures/thing/invalid/no-id.json: invalid fixture passes thing v1"],
+        )
+
+    def test_an_invalid_fixture_failing_for_another_reason_fails(self) -> None:
+        no_id = self.fixtures / "thing" / "invalid" / "no-id.json"
+        cases = {
+            "keyword": ({"id": 1}, {"instance_path": "/id", "keyword": "pattern"},
+                        "expected 'pattern' at '/id', got type at /id"),
+            "path": ({"id": 1}, {"instance_path": "", "keyword": "type"},
+                     "expected 'type' at '', got type at /id"),
+            "two errors": ({"extra": 1}, {"instance_path": "", "keyword": "required"},
+                           "expected one error, got 2"),
+            "top keyword": ({"id": "a", "mode": 0},
+                            {"instance_path": "/mode", "keyword": "minimum", "top_keyword": "oneOf"},
+                            "expected top-level 'oneOf', got 'anyOf'"),
+        }
+        for label, (instance, expectation, message) in cases.items():
+            with self.subTest(label):
+                _write(no_id, instance)
+                self.expectations["thing/invalid/no-id.json"] = expectation
+                errors = self.run_checks()
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(message, errors[0])
+        # The nested reason passes once the top-level keyword is the real one.
+        self.expectations["thing/invalid/no-id.json"]["top_keyword"] = "anyOf"
+        self.assertEqual(self.run_checks(), [])
+
+    def test_fixtures_and_expectations_must_match_one_to_one(self) -> None:
+        _write(self.fixtures / "thing" / "invalid" / "new.json", {"id": 1})
+        self.expectations["thing/invalid/renamed.json"] = {"instance_path": "", "keyword": "type"}
+        errors = self.run_checks()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("new.json: no entry in fixtures/invalid-expectations.json; got type at /id", errors[0])
+        self.assertIn("thing/invalid/renamed.json names no invalid fixture", errors[1])
+
+    def test_a_fixture_set_cannot_be_empty_or_missing(self) -> None:
+        (self.fixtures / "thing" / "valid" / "thing.json").rename(
+            self.fixtures / "thing" / "valid" / "thing.json.bak"
+        )
+        _write(self.fixtures / "orphan" / "valid" / "a.json", {})
+        _write(self.root / "schemas" / "bare" / "v1.schema.json", _schema("bare", 1, {}))
+        self.assertEqual(
+            self.run_checks(),
+            [
+                "fixtures/orphan: no schema named 'orphan'",
+                "fixtures/thing/valid/thing.json.bak: valid/ holds only *.json fixture files",
+                "fixtures/thing: needs at least one valid fixture",
+                "fixtures/bare: schema has no fixture set",
+            ],
+        )
+
+    def test_every_major_of_a_multi_major_schema_needs_fixtures(self) -> None:
+        self.write_schema(2)
+        (self.fixtures / "thing" / "valid").rename(self.root / "valid")
+        (self.fixtures / "thing" / "invalid").rename(self.root / "invalid")
+        (self.fixtures / "thing" / "v1").mkdir()
+        (self.root / "valid").rename(self.fixtures / "thing" / "v1" / "valid")
+        (self.root / "invalid").rename(self.fixtures / "thing" / "v1" / "invalid")
+        self.expectations = {
+            "thing/v1/invalid/no-id.json": {"instance_path": "", "keyword": "required"}
+        }
+        self.assertEqual(self.run_checks(), ["fixtures/thing/v2: thing v2 has no fixtures"])
+
+    def test_a_valid_fixture_must_be_strict_json_and_match_its_formats(self) -> None:
+        path = self.fixtures / "thing" / "valid" / "thing.json"
+        for text, message in (
+            ('{"id": 1, "id": "a"}', "not valid JSON: duplicate key 'id'"),
+            ('{"id": "a", "mode": NaN}', "not valid JSON: NaN is not JSON"),
+            ('{"id": "a", "at": "2026-02-30T00:00:00Z"}', "valid fixture fails thing v1 format at /at"),
+        ):
+            with self.subTest(text=text):
+                path.write_text(text, encoding="utf-8")
+                errors = self.run_checks()
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(message, errors[0])
+
+    def test_a_standard_format_without_a_checker_fails(self) -> None:
+        # jsonschema ignores a format it has no checker for, so a missing
+        # dependency would turn the assertion above off.
+        schemas = {"thing": {1: _schema("thing", 1, self.body)}}
+        report = validate.Report()
+        validate.check_formats(schemas, report)
+        self.assertEqual(report.errors, [])
+        checkers = {k: v for k, v in validate.FORMAT_CHECKER.checkers.items() if k != "date-time"}
+        with unittest.mock.patch.object(validate.FORMAT_CHECKER, "checkers", checkers):
+            validate.check_formats(schemas, report)
+        self.assertEqual(len(report.errors), 1, report.errors)
+        self.assertIn("schemas/thing/v1.schema.json: format 'date-time'", report.errors[0])
+
+
+class SchemaHeaderTests(unittest.TestCase):
+    """A schema's file name, `$id` and x-contract name the same contract major."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.path = self.root / "schemas" / "thing" / "v1.schema.json"
+
+    def load(self) -> tuple[dict, list[str]]:
+        report = validate.Report()
+        schemas = validate.load_schemas(self.root, report)
+        return schemas, _below(self.root / "schemas", report.errors)
+
+    def test_a_wrong_header_field_fails(self) -> None:
+        cases = {
+            "dialect": ({"$schema": "http://json-schema.org/draft-07/schema#"}, {}, "$schema must be"),
+            "copied $id": ({"$id": f"{validate.BASE}/thing/v2.schema.json"}, {}, "$id must be"),
+            "no x-contract": ({"x-contract": None}, {}, "missing x-contract object"),
+            "name": ({}, {"name": "other"}, "x-contract.name must be 'thing'"),
+            "status": ({}, {"status": "draft"}, "x-contract.status must be implemented or proposed"),
+            "owner": ({}, {"owner": ""}, "x-contract.owner is required"),
+        }
+        for label, (top, contract, message) in cases.items():
+            with self.subTest(label):
+                schema = _schema("thing", 1, {})
+                schema["x-contract"].update(contract)
+                schema.update(top)
+                _write(self.path, schema)
+                _, errors = self.load()
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"thing/v1.schema.json: {message}", errors[0])
+
+    def test_a_schema_that_would_be_skipped_fails(self) -> None:
+        _write(self.path, _schema("thing", 1, {}))
+        self.assertEqual(self.load()[1], [])
+        _write(self.root / "schemas" / "thing" / "v02.schema.json", _schema("thing", 2, {}))
+        _write(self.root / "schemas" / "broken" / "v1.schema.json", _schema("broken", 1, {"type": "objekt"}))
+        _write(self.root / "schemas" / "stray.schema.json", _schema("stray", 1, {}))
+        schemas, errors = self.load()
+        self.assertEqual(sorted(schemas), ["thing"])
+        self.assertEqual(len(errors), 4, errors)
+        self.assertIn("broken/v1.schema.json: not a valid 2020-12 schema", errors[0])
+        self.assertEqual(errors[1:], [
+            "broken: directory holds no valid schema",
+            "stray.schema.json: only schema directories may live under schemas/",
+            "thing/v02.schema.json: schema files are named v<N>.schema.json",
+        ])
+
+
 class EcmaPatternTests(unittest.TestCase):
     """Schema patterns use ECMA-262 `$` semantics: only the end of the input,
     never before a final line feed as in Python (issue #110)."""
@@ -1130,6 +1329,16 @@ class CopiedValueTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("detail.rejection_phase enum", errors[0])
 
+    def test_a_pattern_that_differs_from_its_header_fails(self) -> None:
+        for prop in ("ref", "replica_id"):
+            with self.subTest(prop):
+                original = self.schema["properties"][prop]["pattern"]
+                self.schema["properties"][prop]["pattern"] = "^.*$"
+                errors = self.check()
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"{prop} pattern != x-ferrum-diagnostic-", errors[0])
+                self.schema["properties"][prop]["pattern"] = original
+
     def test_a_new_token_selected_by_a_phase_fails(self) -> None:
         token = next(t for t in self.errors["x_gateway_error_tokens"] if not t["rejection_phases"])
         token["rejection_phases"] = ["new_phase"]
@@ -1146,6 +1355,72 @@ class CopiedValueTests(unittest.TestCase):
                 "detail.rejection_phase enum must allow null"
             ],
         )
+
+
+class VocabularyConsistencyTests(unittest.TestCase):
+    """References and counts inside the vocabularies, which their schemas cannot express."""
+
+    def setUp(self) -> None:
+        self.vocabularies = {
+            name: json.loads((ROOT / "vocabularies" / f"{name}.json").read_text(encoding="utf-8"))
+            for name in ("gateway-errors", "gateway-headers", "provisioned-by")
+        }
+        self.errors = self.vocabularies["gateway-errors"]
+
+    def check(self) -> list[str]:
+        report = validate.Report()
+        # The checks that need further vocabularies have tests of their own.
+        with (
+            unittest.mock.patch.object(validate, "check_plugin_config_sensitivity"),
+            unittest.mock.patch.object(validate, "check_reserved_header_names"),
+            unittest.mock.patch.object(validate, "check_mcp_openapi_bridge"),
+        ):
+            validate.check_vocabulary_consistency(self.vocabularies, report)
+        return report.errors
+
+    def test_the_repository_vocabularies_pass(self) -> None:
+        self.assertEqual(self.check(), [])
+
+    def test_an_error_class_naming_an_unknown_token_fails(self) -> None:
+        self.errors["error_classes"][0]["x_gateway_error"] = "zz_unknown"
+        self.errors["error_classes"][1]["x_gateway_error_overrides"] = [
+            {"token": "zz_override", "when": "Never."}
+        ]
+        errors = self.check()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn(f"class {self.errors['error_classes'][0]['value']} maps to unknown token 'zz_unknown'", errors[0])
+        self.assertIn("maps to unknown token 'zz_override'", errors[1])
+
+    def test_a_token_added_without_its_cardinalities_fails(self) -> None:
+        # Consumers size metric label sets from these counts.
+        token = dict(self.errors["x_gateway_error_tokens"][0], token="zz_new")
+        token["metric_label_without_error_class"] = True
+        self.errors["x_gateway_error_tokens"].append(token)
+        errors = self.check()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn("X-Gateway-Error response header cardinality", errors[0])
+        self.assertIn("ferrum_requests_total{error_class} cardinality", errors[1])
+
+    def test_a_missing_or_repeated_surface_fails(self) -> None:
+        surfaces = self.errors["surfaces"]
+        removed = surfaces.pop()
+        surfaces.append(dict(surfaces[0]))
+        errors = self.check()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn(f"duplicate cardinality surface {surfaces[0]['surface']!r}", errors[0])
+        self.assertIn(f"missing cardinality surface {removed['surface']!r}", errors[1])
+
+    def test_a_header_reference_and_a_byte_limit_are_checked(self) -> None:
+        header = next(h for h in self.vocabularies["gateway-headers"]["headers"] if "values" in h)
+        header["values"]["vocabulary"] = "zz-unknown"
+        provisioned = self.vocabularies["provisioned-by"]
+        limit = provisioned["header"]["max_length_bytes"]
+        # Within the limit in characters, over it in UTF-8 bytes.
+        provisioned["values"][0]["value"] = "\u00e9" * (limit // 2 + 1)
+        errors = self.check()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn(f"{header['name']} names unknown vocabulary 'zz-unknown'", errors[0])
+        self.assertIn(f"exceeds {limit} bytes", errors[1])
 
 
 class CopiedValueMajorTests(unittest.TestCase):
@@ -1476,6 +1751,49 @@ class PluginConfigRuleTests(unittest.TestCase):
                 errors = self.check_catalog(entry)
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn(message, errors[0])
+
+
+class PinnedOpenapiTests(unittest.TestCase):
+    """The catalog describes exactly the pinned openapi.yaml."""
+
+    def check(self, data: bytes, plugins: dict[str, str], digest: str | None = None) -> list[str]:
+        catalog = {
+            "config_schema_document": {"sha256": digest or hashlib.sha256(data).hexdigest()},
+            "plugins": [
+                {
+                    "name": name,
+                    "config_schema": {
+                        "pointer": f"#/components/schemas/{component}",
+                        "config_required_when_enabled": False,
+                    },
+                }
+                for name, component in plugins.items()
+            ],
+        }
+        report = validate.Report()
+        validate.check_openapi("openapi.yaml", data, {"plugin-catalog": catalog}, report)
+        return report.errors
+
+    def test_another_document_than_the_pinned_one_fails(self) -> None:
+        data = _openapi(_gated_item("a", "AConfig")).encode()
+        self.assertEqual(self.check(data, {"a": "AConfig"}), [])
+        errors = self.check(data + b"# changed\n", {"a": "AConfig"}, hashlib.sha256(data).hexdigest())
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("does not match the catalog's", errors[0])
+
+    def test_a_plugin_or_component_only_one_side_has_fails(self) -> None:
+        text = _openapi(_gated_item("a", "AConfig") + _gated_item("b", "GoneConfig"))
+        self.assertEqual(
+            self.check(text.encode(), {"b": "GoneConfig"}),
+            [
+                "openapi.yaml: b: #/components/schemas/GoneConfig does not resolve",
+                "openapi.yaml: PluginConfigBase names 'a', which the catalog lacks",
+            ],
+        )
+        self.assertEqual(
+            self.check(b"openapi: 3.1.0\n", {"a": "AConfig"}),
+            ["openapi.yaml: no components.schemas section"],
+        )
 
 
 def _git(root: Path, *args: str) -> str:
@@ -2497,6 +2815,57 @@ class RefResolutionTests(unittest.TestCase):
         validate.check_refs(schemas, validate.build_registry(schemas), report)
         self.assertEqual(report.errors, [])
         self.assertGreater(report.checked, before)
+
+
+class ExitCodeTests(unittest.TestCase):
+    """CI reads only the exit code, so each kind of problem must reach it."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("schemas", "fixtures", "vocabularies", "qualification",
+                     "plugin-config-schemas", "resource-schemas"):
+            shutil.copytree(ROOT / name, self.root / name)
+
+    def run_main(self, *args: str) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with (
+            unittest.mock.patch("sys.argv", ["validate.py", "--root", str(self.root), *args]),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            return validate.main(), stderr.getvalue().replace(os.sep, "/")
+
+    def test_a_loosened_repository_schema_exits_1(self) -> None:
+        self.assertEqual(self.run_main(), (0, ""))
+        path = self.root / "schemas" / "diagnostic-finding" / "v1.schema.json"
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        del schema["required"]
+        _write(path, schema)
+        code, stderr = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertRegex(stderr, r"/diagnostic-finding/\S+: invalid fixture passes diagnostic-finding v1")
+
+    def test_a_tag_the_promise_cannot_be_checked_against_exits_1(self) -> None:
+        no_git = subprocess.CalledProcessError(128, ["git"])
+        for tag, latest, message in (
+            ("v1.6.0", None, "'v1.6.0' is not a contracts-edge-1.* tag"),
+            ("contracts-edge-1.6.0\n", None, "is not a contracts-edge-1.* tag"),
+            ("latest", no_git, "--compat-tag latest: cannot list tags: "),
+            ("latest", None, "--compat-tag latest: no contracts-edge-1.* tag other than HEAD"),
+        ):
+            # Whether the temporary directory lies in a Git repository is not known here.
+            with (
+                self.subTest(tag=tag, latest=latest),
+                unittest.mock.patch.object(
+                    validate, "latest_released_tag", side_effect=[latest]
+                ),
+            ):
+                code, stderr = self.run_main("--compat-tag", tag)
+                self.assertEqual(code, 1)
+                self.assertIn("1 problem(s):", stderr)
+                self.assertIn(message, stderr)
 
 
 if __name__ == "__main__":

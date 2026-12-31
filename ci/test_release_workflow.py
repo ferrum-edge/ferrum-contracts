@@ -901,7 +901,10 @@ class ReleaseVerificationStepTests(unittest.TestCase):
         )["edge_release"]
         current_ver = current_edge_release.removeprefix("v")
         head_commit = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+            text=True,
         ).strip()
 
         def run_presign(tag: str, commit: str, cwd: Path) -> subprocess.CompletedProcess[str]:
