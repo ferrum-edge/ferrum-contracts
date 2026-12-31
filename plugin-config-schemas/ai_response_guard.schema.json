@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.6.0/ai_response_guard.schema.json",
+  "$id": "https://github.com/ferrum-edge/ferrum-contracts/plugin-config-schemas/edge-v1.7.0/ai_response_guard.schema.json",
   "title": "ai_response_guard plugin config",
-  "description": "The `config` object of an enabled `ai_response_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.6.0 (2c97e5870c91b6bef1e553496b6722a6fdb5f832), component AiResponseGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
+  "description": "The `config` object of an enabled `ai_response_guard` plugin, generated from ferrum-edge/ferrum-edge openapi.yaml at v1.7.0 (4b510626b22ca87b3625f7d3db5a550a617899a8), component AiResponseGuardConfig and every component it references. Do not edit: run ci/plugin_config_schemas.py. This is Edge's own configuration schema, governed by Edge's support policy (docs/versioning.md); the plugin catalog records when Edge requires it.",
   "x-generated": {
     "plugin": "ai_response_guard",
     "generator": "ci/plugin_config_schemas.py",
     "source": {
       "repo": "ferrum-edge/ferrum-edge",
-      "ref": "v1.6.0",
-      "commit": "2c97e5870c91b6bef1e553496b6722a6fdb5f832",
+      "ref": "v1.7.0",
+      "commit": "4b510626b22ca87b3625f7d3db5a550a617899a8",
       "path": "openapi.yaml",
-      "sha256": "9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40",
+      "sha256": "866ca3b1bc55f23c66fda380393d06333cf0f3826022944eea4aeb750a712aa4",
       "pointer": "#/components/schemas/AiResponseGuardConfig"
     },
     "config_required_when_enabled": true

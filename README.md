@@ -45,9 +45,9 @@ complete; the issue is closed and remains as project history.
 | [`docs/releases/`](docs/releases) | Release records from `contracts-edge-1.0.0` on: Edge source, changes and what stayed unchanged |
 
 Every file records where it came from: owner repository, path, and commit.
-Current release record: [`contracts-edge-1.6.0`](docs/releases/contracts-edge-1.6.0.md),
-aligned with Ferrum Edge `v1.6.0` (Edge commit
-`2c97e5870c91b6bef1e553496b6722a6fdb5f832`). From `contracts-edge-1.0.0`
+Current release record: [`contracts-edge-1.7.0`](docs/releases/contracts-edge-1.7.0.md),
+aligned with Ferrum Edge `v1.7.0` (Edge commit
+`4b510626b22ca87b3625f7d3db5a550a617899a8`). From `contracts-edge-1.0.0`
 onward, the
 [stability promise](docs/versioning.md#stability-promise-for-contracts-edge-1)
 applies. Contracts cuts signed `contracts-edge-X.Y.Z` tags only for numbered

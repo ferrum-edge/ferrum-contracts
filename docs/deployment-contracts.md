@@ -266,11 +266,20 @@ stores keep `proxy_group` plugin configs that no proxy lists yet
 ([admin-contracts.md](admin-contracts.md#edge-v160-admin-rules)). Both schemas repin
 their provenance to the `v1.6.0` tag; earlier majors and fixtures remain intact.
 
+## Edge v1.7.0: unchanged deployment envelopes
+
+Edge `v1.7.0` at `4b510626b22ca87b3625f7d3db5a550a617899a8` keeps the
+`DeploymentSnapshot`, `StoredContentDigest` and `DeploymentMutationAcknowledgement`
+components. `src/admin/deployment_mutations.rs`,
+`src/config/deployment_mutation.rs`, the stores, `docs/deployment_mutations.md` and
+`docs/api_specs.md` are byte-identical to `v1.6.0`. Both schemas repin
+their provenance to the `v1.7.0` tag; earlier majors and fixtures remain intact.
+
 ## Immutable owner sources and schema scope
 
 All paths below belong to `ferrum-edge/ferrum-edge` at the initial `v0.9.12`
 deployment-v1 commit `0d917701b63ef38210c49df830f48cf0457cbc7d` (re-read at
-`v1.6.0` commit `2c97e5870c91b6bef1e553496b6722a6fdb5f832` for current schema
+`v1.7.0` commit `4b510626b22ca87b3625f7d3db5a550a617899a8` for current schema
 provenance):
 
 | Source | Contract facts |

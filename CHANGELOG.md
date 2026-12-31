@@ -6,6 +6,50 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+## [contracts-edge-1.7.0]
+
+`contracts-edge-1.7.0` (2026-12-31) aligns with Ferrum Edge `v1.7.0`
+(`4b510626b22ca87b3625f7d3db5a550a617899a8`, tagged `openapi.yaml` SHA-256
+`866ca3b1bc55f23c66fda380393d06333cf0f3826022944eea4aeb750a712aa4`), a minor release. No schema
+major, vocabulary value or fixture changes, and no change in Edge's configuration schemas
+is breaking. Full release details:
+[release record](docs/releases/contracts-edge-1.7.0.md).
+
+### Added
+
+- Release record `docs/releases/contracts-edge-1.7.0.md`.
+
+### Changed
+
+- **Owner configuration compatibility check (`v1.6.0` to `v1.7.0`)**: no breaking changes.
+  All 82 `plugin-config-schemas/` files and all five `resource-schemas/` files are
+  regenerated from Edge `v1.7.0` `openapi.yaml`. `ai_semantic_firewall`, also in
+  `PluginConfigCreate`, accepts the path `$.candidates[*].groundingMetadata` in
+  `extraction.response_json_paths`. The description of `ai_request_guard`
+  `max_prompt_characters` changes. The other files change only their pin.
+- **Changed default**: the default list of `ai_semantic_firewall`
+  `extraction.response_json_paths` has the path `$.candidates[*].groundingMetadata` too.
+- `docs/plugin-config-admission.md` lists the text of AI requests and answers that the AI
+  plugins now read, and the calls that `ai_tool_governor` now governs.
+- `docs/admin-contracts.md` records that no Admin API rule changes.
+- All eight vocabularies, the four current Edge-owned admin/egress schemas
+  (`admin-conditional-snapshot` v1, `admin-deployment-snapshot` v2,
+  `admin-deployment-mutation-acknowledgement` v1, `backend-egress-policy` v2)
+  and the Contracts-owned `vocabulary-backend-egress-policy` v2 schema repin
+  their Edge provenance to Edge `v1.7.0`. The four Edge-owned schemas record the
+  unchanged wire shape in `x-contract.edge_availability`.
+  `schemas/diagnostic-ref/v1.schema.json` stays byte-identical (SHA-256
+  `11508c19f571b57be7e755b5f17409ebc73cd270debd015d1a4ea49a37950520`).
+- `main_branch_delta` in `plugin-catalog.json`, `gateway-headers.json` and
+  `gateway-errors.json` moves to Edge `main`
+  `4b510626b22ca87b3625f7d3db5a550a617899a8`, the release commit, and lists no
+  changes.
+- `README.md`, `docs/deployment-contracts.md`, `docs/versioning.md`,
+  `docs/ownership.md` and `docs/adoption.md` reflect `contracts-edge-1.7.0`, Edge
+  `v1.7.0`, the `1.7.0+configsync.r12` build identity, the consumer `PIN`
+  snapshot verified on 2026-12-31 (298 rows) and the assertions each consumer updates
+  at its re-pin.
+
 ## [contracts-edge-1.6.0]
 
 `contracts-edge-1.6.0` (2026-12-30) aligns with Ferrum Edge `v1.6.0`
