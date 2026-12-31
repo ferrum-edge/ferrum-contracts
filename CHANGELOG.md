@@ -18,6 +18,30 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 - The agent guide says how to handle CodeRabbit findings before a pull request is ready, and the
   dispatch skills and worker briefs point to it.
 
+### Fixed
+
+- `ci/validate.py` lists a malformed schema or fixture expectation as a problem
+  and checks the rest. It stopped with a traceback on a schema without `$id`,
+  with an `$id` that is not a URL or with an unknown `$schema`, an `x-contract`
+  that is not an object, an expectation without `instance_path` or `keyword`,
+  and a `diagnostic-ref` property that is not an object. No contract content
+  changes, here or in the entries below.
+- `ci/validate.py --compat-tag` fails when `--root` is not the top directory of
+  a Git worktree, or when the tag holds no implemented major. It compared nothing
+  and passed. A released schema whose `x-contract` status is missing or unknown,
+  and a released fixture or vocabulary without a schema of its major, fail too.
+- `ci/validate.py --compat-tag` ignores the `GIT_*` variables of its caller. With
+  `GIT_DIR`, which Git sets for a hook, it read another repository, and with
+  `GIT_SHALLOW_FILE` it could miss the newest release.
+- `ci/validate.py --compat-tag latest` fails when Git cannot read a release
+  record. It took the record for missing and compared with an older release.
+- `ci/validate.py --compat-tag ""` fails. The empty value turned the check off.
+- `ci/validate.py` refuses a schema file or a version directory whose name ends
+  in a line feed. Such a file replaced the real major of the same number.
+- `ci/validate.py` reads `PluginConfigBase` only from `components.schemas` of the
+  pinned `openapi.yaml`, not from a block of that name elsewhere in the file, and
+  only up to the next component, whatever the name of that component.
+
 ## [contracts-edge-1.7.0]
 
 `contracts-edge-1.7.0` (2026-12-31) aligns with Ferrum Edge `v1.7.0`

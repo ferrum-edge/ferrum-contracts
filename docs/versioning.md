@@ -383,7 +383,9 @@ a major whose constraints differ from the tag (anything but `title`,
 `description` and `$comment` annotations and the root `x-contract`) needs an
 entry under that tag in `ci/compat-acknowledgements.json`: the sha256 the
 check prints and a reason the change keeps rule 2. The entry is the reviewed
-decision; it never makes a narrowing that breaks rule 2 acceptable.
+decision; it never makes a narrowing that breaks rule 2 acceptable. The tag is
+read from the Git worktree whose top directory is `--root` (by default this
+repository); any other directory fails, because there would be nothing to compare.
 
 A `contracts-edge-2.0.0` exists only for an Edge `v2.0.0`. It may remove
 majors; its release record and `CHANGELOG.md` section list every removed

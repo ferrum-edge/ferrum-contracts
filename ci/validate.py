@@ -102,6 +102,7 @@ import argparse
 import functools
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -133,12 +134,8 @@ SCHEMA_FILE = re.compile(r"^v([1-9][0-9]*)\.schema\.json$")
 VERSION_DIR = re.compile(r"^v([1-9][0-9]*)$")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 # Pinned Edge openapi.yaml structure (plugin_config_rules, check_openapi).
-_SCHEMA_ENTRY_RE = re.compile(r"^    [A-Za-z]")
 _PLUGIN_NAME_CONST_RE = re.compile(r"const: ([A-Za-z0-9_]+)")
 _COMPONENT_REF_RE = re.compile(r'\$ref: "#/components/schemas/([A-Za-z0-9]+)"')
-_COMPONENTS_SCHEMAS_RE = re.compile(r"^components:\n(?:.*\n)*?^  schemas:\n", re.M)
-_NEXT_COMPONENTS_KEY_RE = re.compile(r"^  [A-Za-z]", re.M)
-_SCHEMA_NAME_RE = re.compile(r"^    ([A-Za-z0-9]+):\s*$", re.M)
 # config_schema_document fields that may be fetched (fetch_openapi).
 _FETCH_REPO_RE = re.compile(r"ferrum-edge/[A-Za-z0-9._-]+")
 _FETCH_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
@@ -280,10 +277,10 @@ def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
             report.fail(entry, "only schema directories may live under schemas/")
             continue
         name = entry.name
-        if not NAME.match(name):
+        if not NAME.fullmatch(name):  # `$` alone also matches before a final line feed
             report.fail(entry, "schema directory names are lowercase kebab-case")
         for path in sorted(entry.iterdir()):
-            match = SCHEMA_FILE.match(path.name)
+            match = SCHEMA_FILE.fullmatch(path.name)
             if not match:
                 report.fail(path, "schema files are named v<N>.schema.json")
                 continue
@@ -296,12 +293,16 @@ def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
                 continue
             if schema.get("$schema") != META:
                 report.fail(path, f"$schema must be {META}")
+                schema["$schema"] = META  # the later checks read it as this dialect
             expected_id = f"{BASE}/{name}/v{version}.schema.json"
             if schema.get("$id") != expected_id:
                 report.fail(path, f"$id must be {expected_id}, found {schema.get('$id')!r}")
+                # The later checks still run, with the $id the schema should have.
+                schema["$id"] = expected_id
             contract = schema.get("x-contract")
             if not isinstance(contract, dict):
                 report.fail(path, "missing x-contract object")
+                schema["x-contract"] = {}  # the later checks read its fields
             else:
                 if contract.get("name") != name:
                     report.fail(path, f"x-contract.name must be {name!r}")
@@ -628,7 +629,8 @@ def check_refs(schemas: dict[str, dict[int, dict]], registry: Registry, report: 
     return resolved
 
 
-def load_expectations(root: Path, report: Report) -> dict[str, dict]:
+def load_expectations(root: Path, report: Report) -> dict[str, dict | None]:
+    """Fixture path to expectation. A malformed entry, already reported, is None."""
     path = root / "fixtures" / EXPECTATIONS
     data = load_json(path, report) if path.is_file() else None
     if data is UNREADABLE:
@@ -650,6 +652,7 @@ def load_expectations(root: Path, report: Report) -> dict[str, dict]:
                 f"{key}: needs instance_path and keyword strings, "
                 f"and an optional top_keyword string",
             )
+            data[key] = None
     return data
 
 
@@ -667,7 +670,7 @@ def fixture_sets(entry: Path, name: str, versions, report: Report) -> list[tuple
         return [(entry, max(versions))]
     sets = []
     for sub in sorted(entry.iterdir()):
-        match = VERSION_DIR.match(sub.name)
+        match = VERSION_DIR.fullmatch(sub.name)
         if not (sub.is_dir() and match and int(match.group(1)) in versions):
             report.fail(sub, f"{name} has several majors; fixtures live only in v<N>/ per major")
             continue
@@ -719,7 +722,7 @@ def check_fixture_dir(
     name: str,
     version: int,
     v: Draft202012Validator,
-    expectations: dict[str, dict],
+    expectations: dict[str, dict | None],
     used: set[str],
     report: Report,
 ) -> None:
@@ -757,9 +760,11 @@ def check_fixture_dir(
             expected = expectations.get(rel)
             if not errors:
                 report.fail(path, f"invalid fixture passes {name} v{version}")
-            elif expected is None:
+            elif rel not in expectations:
                 detail = describe(errors)
                 report.fail(path, f"no entry in fixtures/{EXPECTATIONS}; got {detail}")
+            elif expected is None:
+                continue  # load_expectations reported the malformed entry
             elif len(errors) != 1:
                 report.fail(path, f"expected one error, got {len(errors)}: {describe(errors)}")
             elif not any(
@@ -1562,7 +1567,7 @@ def yaml_core_12_loader():
     schema (the schema ci/plugin_config_schemas.py implements), not YAML 1.1:
     no yes/no booleans, no sexagesimal or timestamp scalars, no merge keys,
     and 1.2 integers and floats."""
-    import yaml  # hash-pinned in ci/requirements.txt; used only by this check
+    import yaml  # hash-pinned in ci/requirements.txt
 
     class Core12Loader(yaml.SafeLoader):
         pass
@@ -1656,6 +1661,14 @@ def check_yaml_reader(label: str, data: bytes, report: Report):
     return ours
 
 
+def subschema(schema, *path: str) -> dict:
+    """The object at `path` in a schema, or {} where the path leads to nothing or to
+    something else (a schema can be a boolean, so any step can miss)."""
+    for key in path:
+        schema = schema.get(key) if isinstance(schema, dict) else None
+    return schema if isinstance(schema, dict) else {}
+
+
 def check_copied_values(schemas, vocabularies: dict[str, dict], report: Report) -> None:
     """Values a schema copies from a vocabulary must match it exactly.
 
@@ -1673,21 +1686,21 @@ def check_copied_values(schemas, vocabularies: dict[str, dict], report: Report) 
             "an implemented diagnostic-ref major, gateway-errors or gateway-headers is missing",
         )
         return
-    props = ref_schema["properties"]
     tokens = [t["token"] for t in errors["x_gateway_error_tokens"]]
-    enum = props["gateway_error"].get("enum", [])
+    enum = subschema(ref_schema, "properties", "gateway_error").get("enum", [])
     if None not in enum:
         report.fail(where, "gateway_error enum must allow null")
-    if sorted(e for e in enum if e is not None) != sorted(tokens):
+    # Sorted by repr: a wrong enum can mix types that do not compare.
+    if sorted((e for e in enum if e is not None), key=repr) != sorted(tokens, key=repr):
         report.fail(where, f"gateway_error enum {enum} != gateway-errors tokens {tokens}")
     # detail.rejection_phase carries token_for_rejection_phase(phase): the
     # token of every vocabulary entry that a rejection phase selects.
-    phase = ref_schema.get("$defs", {}).get("Detail", {}).get("properties", {})
-    phase_enum = phase.get("rejection_phase", {}).get("enum", [])
+    phase = subschema(ref_schema, "$defs", "Detail", "properties", "rejection_phase")
+    phase_enum = phase.get("enum", [])
     phase_tokens = [t["token"] for t in errors["x_gateway_error_tokens"] if t["rejection_phases"]]
     if None not in phase_enum:
         report.fail(where, "detail.rejection_phase enum must allow null")
-    if sorted(e for e in phase_enum if e is not None) != sorted(phase_tokens):
+    if sorted((e for e in phase_enum if e is not None), key=repr) != sorted(phase_tokens, key=repr):
         report.fail(
             where,
             f"detail.rejection_phase enum {phase_enum} != gateway-errors tokens "
@@ -1702,7 +1715,7 @@ def check_copied_values(schemas, vocabularies: dict[str, dict], report: Report) 
         expected = by_name.get(header, {}).get("values", {}).get("pattern")
         if expected is None:
             report.fail("vocabularies/gateway-headers.json", f"{header} has no values.pattern")
-        elif props[prop].get("pattern") != expected:
+        elif subschema(ref_schema, "properties", prop).get("pattern") != expected:
             report.fail(where, f"{prop} pattern != {header} pattern {expected!r}")
     report.ok()
 
@@ -1781,7 +1794,33 @@ def _yaml_key_list(lines: list[str], indent: int, key: str) -> tuple[list[str], 
     return [], None
 
 
-def plugin_config_rules(text: str, report: Report, label: str) -> dict[str, dict]:
+def components_schemas_spans(text: str) -> dict[str, tuple[int, int]]:
+    """Each entry of `components.schemas` to where it starts and ends in `text`.
+
+    The boundaries come from a YAML parser, so neither a `schemas` key of
+    another node nor an entry with an unusual name can move them. Raises
+    ValueError when `text` is not YAML."""
+    import yaml  # hash-pinned in ci/requirements.txt
+
+    try:
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"PyYAML cannot parse the file: {exc}") from exc
+    for name in ("components", "schemas"):
+        entries = node.value if isinstance(node, yaml.MappingNode) else []
+        node = next((value for key, value in entries if key.value == name), None)
+    if not isinstance(node, yaml.MappingNode):
+        return {}
+    names = [key.value for key, _ in node.value]
+    if not all(isinstance(name, str) for name in names):
+        raise ValueError("components.schemas has a key that is not a plain name")
+    starts = [key.start_mark.index for key, _ in node.value]
+    return dict(zip(names, zip(starts, [*starts[1:], node.end_mark.index])))
+
+
+def plugin_config_rules(
+    text: str, report: Report, label: str, spans: dict[str, tuple[int, int]] | None = None
+) -> dict[str, dict]:
     """What Edge's PluginConfigBase if/then items say about each plugin_name.
 
     Each `- if:` list item is read on its own, so nothing one item says leaks
@@ -1794,17 +1833,21 @@ def plugin_config_rules(text: str, report: Report, label: str) -> dict[str, dict
     ungated item may only constrain `scope`. Any other `if` that tests
     `enabled`, an `else` or other key beside `then`, a quoted mapping key, and
     any `required` spelling the reader does not know, fail.
+
+    `spans` is components_schemas_spans(text), or None to read it here.
     """
-    lines = text.split("\n")
-    try:
-        start = lines.index("    PluginConfigBase:")
-    except ValueError:
+    if spans is None:
+        spans = components_schemas_spans(text)
+    if "PluginConfigBase" not in spans:
         report.fail(label, "no components.schemas.PluginConfigBase")
         return {}
-    end = start + 1
-    while end < len(lines) and not _SCHEMA_ENTRY_RE.match(lines[end]):
-        end += 1
-    lines = lines[start + 1 : end]
+    first, last = spans["PluginConfigBase"]
+    start = text.count("\n", 0, first)
+    head, *lines = text[first:last].split("\n")
+    if head.rstrip() != "PluginConfigBase:":
+        # Written another way, what follows may be laid out in a way this does not read.
+        report.fail(f"{label}:{start + 1}", f"expected `PluginConfigBase:`, found {head!r}")
+        return {}
     for index, line in enumerate(lines):
         if _QUOTED_YAML_KEY_RE.match(line):
             report.fail(
@@ -1985,15 +2028,15 @@ def check_openapi(
         report.fail(openapi, f"sha256 {actual} does not match the catalog's {expected}")
         return
     text = data.decode("utf-8")
-    start = _COMPONENTS_SCHEMAS_RE.search(text)
-    if not start:
+    try:
+        components = components_schemas_spans(text)
+    except ValueError as exc:
+        report.fail(openapi, str(exc))
+        return
+    if not components:
         report.fail(openapi, "no components.schemas section")
         return
-    section = text[start.end():]
-    end = _NEXT_COMPONENTS_KEY_RE.search(section)
-    section = section[: end.start()] if end else section
-    components = set(_SCHEMA_NAME_RE.findall(section))
-    rules = plugin_config_rules(text, report, openapi)
+    rules = plugin_config_rules(text, report, openapi, components)
     names = set()
     for plugin in catalog["plugins"]:
         name = plugin["name"]
@@ -2066,10 +2109,28 @@ _RELEASED_FIXTURE = re.compile(
 _RELEASED_VOCABULARY = re.compile(r"vocabularies/([a-z][a-z0-9-]*)\.json")
 
 
+def run_git(root: Path, *args: str, **kwargs) -> subprocess.CompletedProcess:
+    """git in the repository that holds `root`, whatever the caller's environment.
+
+    GIT_* variables can name another repository or change what this one holds
+    (GIT_DIR, GIT_SHALLOW_FILE); git sets some for the hooks it runs."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, env=env, **kwargs)
+
+
 def git(root: Path, *args: str) -> bytes:
-    return subprocess.run(
-        ["git", "-C", str(root), *args], check=True, capture_output=True
-    ).stdout
+    return run_git(root, *args, check=True).stdout
+
+
+def require_git_root(root: Path) -> None:
+    """Raise ValueError unless `root` is the top directory of a Git worktree.
+
+    git also answers from a directory inside a worktree, but then lists only
+    the released files below it: a contract tree copied into another checkout
+    would be compared with nothing and pass."""
+    top = os.fsdecode(git(root, "rev-parse", "--show-toplevel").removesuffix(b"\n"))
+    if not os.path.samefile(top, root):
+        raise ValueError(f"{root} is not the top directory of a Git worktree")
 
 
 def git_blobs(root: Path, wanted: list[tuple[str, str]]) -> dict[str, bytes]:
@@ -2078,11 +2139,12 @@ def git_blobs(root: Path, wanted: list[tuple[str, str]]) -> dict[str, bytes]:
     Every blob must be answered in full and in order. A missing object, an
     object that is not a blob, or a short or overlong stream raises
     ValueError; a git failure raises CalledProcessError."""
-    output = subprocess.run(
-        ["git", "-C", str(root), "cat-file", "--batch"],
+    output = run_git(
+        root,
+        "cat-file",
+        "--batch",
         input="".join(f"{oid}\n" for _, oid in wanted).encode("ascii"),
         check=True,
-        capture_output=True,
     ).stdout
     blobs = {}
     at = 0
@@ -2142,6 +2204,7 @@ def latest_released_tag(root: Path) -> str | None:
     annotated tags whose tree holds their release record docs/releases/<tag>.md
     (release.yml refuses anything else), so a lightweight tag or a stray tag
     without a record is never a baseline. The signature is not checked here."""
+    require_git_root(root)
     head = git(root, "rev-parse", "HEAD").decode().strip()
     best = None
     for tag in git(root, "tag", "--list", "contracts-edge-1.*").decode().split():
@@ -2150,19 +2213,16 @@ def latest_released_tag(root: Path) -> str | None:
             continue
         if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
             continue
-        record = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "-e", f"refs/tags/{tag}:docs/releases/{tag}.md"],
-            capture_output=True,
-        )
-        if record.returncode != 0:
+        # ls-tree: a failed lookup by path looks the same as a missing file.
+        record = git(root, "ls-tree", f"refs/tags/{tag}", f"docs/releases/{tag}.md").split()
+        if not record:
             continue
+        # "<mode> <type> <object ID>\t<path>". Read in full: -e accepts a damaged object.
+        git(root, "cat-file", "blob", record[2].decode())
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
             continue
-        ancestor = subprocess.run(
-            ["git", "-C", str(root), "merge-base", "--is-ancestor", commit, head],
-            capture_output=True,
-        )
+        ancestor = run_git(root, "merge-base", "--is-ancestor", commit, head)
         if ancestor.returncode == 1:
             continue
         if ancestor.returncode != 0:
@@ -2214,6 +2274,7 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     """The contracts-edge-1.* stability promise against released `tag`."""
     where = f"--compat-tag {tag}"
     try:
+        require_git_root(root)
         # -z: paths verbatim (without it git quotes non-ASCII names).
         listing = git(root, "ls-tree", "-r", "-z", f"refs/tags/{tag}")
         objects = {}
@@ -2234,18 +2295,28 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     def released(rel: str):
         return json.loads(blobs[rel].decode("utf-8"))
 
-    acknowledged = load_compat_acknowledgements(root, tag, report)
-    used = set()
     released_majors: dict[str, dict[int, dict]] = {}
+    implemented = []
     for rel in files:
         match = _RELEASED_SCHEMA.fullmatch(rel)
         if not match:
             continue
         name, version = match.group(1), int(match.group(2))
         old = released(rel)
-        released_majors.setdefault(name, {})[version] = old
-        if (old.get("x-contract") or {}).get("status") != "implemented":
+        contract = old.get("x-contract") if isinstance(old, dict) else None
+        status = contract.get("status") if isinstance(contract, dict) else None
+        if status not in ("implemented", "proposed"):
+            report.fail(rel, f"not a contract schema with a known status in {tag}")
             continue
+        released_majors.setdefault(name, {})[version] = old
+        if status == "implemented":
+            implemented.append((rel, name, version, old))
+    if not implemented:
+        report.fail(where, "the tag holds no implemented major, so there is nothing to compare")
+        return
+    acknowledged = load_compat_acknowledgements(root, tag, report)
+    used = set()
+    for rel, name, version, old in implemented:
         new = schemas.get(name, {}).get(version)
         if new is None:
             report.fail(rel, f"major released in {tag} is missing or invalid in the tree")
@@ -2287,14 +2358,17 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
             continue
         doc = released(rel)
         if vocabulary:
-            name, version = f"vocabulary-{vocabulary.group(1)}", doc.get("version")
+            name = f"vocabulary-{vocabulary.group(1)}"
+            version = doc.get("version") if isinstance(doc, dict) else None
         else:
             name = fixture.group(1)
             majors = released_majors.get(name, {})
             # a set with one major at the tag keeps fixtures/<name>/valid/
             version = int(fixture.group(2)) if fixture.group(2) else max(majors, default=None)
-        old = released_majors.get(name, {}).get(version)
-        if old is None or (old.get("x-contract") or {}).get("status") != "implemented":
+        if type(version) is not int or version not in released_majors.get(name, {}):
+            report.fail(rel, f"no contract schema of its major in {tag}")
+            continue
+        if released_majors[name][version]["x-contract"]["status"] != "implemented":
             continue
         new = schemas.get(name, {}).get(version)
         if new is None:
@@ -2307,6 +2381,33 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
             )
         else:
             report.ok()
+
+
+def compat_baseline(root: Path, tag: str, report: Report) -> str | None:
+    """The released tag that --compat-tag names, or None after a reported problem."""
+    if tag == "latest":
+        try:
+            latest = latest_released_tag(root)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            report.fail("--compat-tag latest", f"cannot list tags: {exc}")
+            return None
+        if latest is None:
+            report.fail(
+                "--compat-tag latest",
+                "no contracts-edge-1.* tag other than HEAD; fetch the tags "
+                "(actions/checkout fetch-depth: 0)",
+            )
+        return latest
+    if not COMPAT_TAG.fullmatch(tag):
+        report.fail("--compat-tag", f"{tag!r} is not a contracts-edge-1.* tag")
+        return None
+    try:
+        require_git_root(root)
+        git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}")
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        report.fail(f"--compat-tag {tag}", f"cannot read the tag: {exc}")
+        return None
+    return tag
 
 
 def main() -> int:
@@ -2329,6 +2430,12 @@ def main() -> int:
     root = args.root.resolve()
     report = Report()
 
+    # Before the contracts: a wrong --root may hold none.
+    tag = args.compat_tag
+    if tag is not None:
+        tag = compat_baseline(root, tag, report)
+        if tag is None:
+            return finish(report)
     print("schemas")
     schemas = load_schemas(root, report)
     check_formats(schemas, report)
@@ -2353,26 +2460,9 @@ def main() -> int:
     check_resource_schema_files(root, vocabularies, report)
     print("qualification cases")
     check_qualifications(root, schemas, registry, report)
-    if args.compat_tag:
-        tag = args.compat_tag
-        if tag == "latest":
-            try:
-                tag = latest_released_tag(root)
-            except (OSError, subprocess.CalledProcessError) as exc:
-                report.fail("--compat-tag latest", f"cannot list tags: {exc}")
-                tag = None
-            if tag is None and not report.errors:
-                report.fail(
-                    "--compat-tag latest",
-                    "no contracts-edge-1.* tag other than HEAD; fetch the tags "
-                    "(actions/checkout fetch-depth: 0)",
-                )
-        elif not COMPAT_TAG.fullmatch(tag):
-            report.fail("--compat-tag", f"{tag!r} is not a contracts-edge-1.* tag")
-            tag = None
-        if tag:
-            print(f"stability promise against {tag}")
-            check_released(root, tag, schemas, registry, report)
+    if tag is not None:
+        print(f"stability promise against {tag}")
+        check_released(root, tag, schemas, registry, report)
     if args.openapi or args.fetch_openapi:
         print("plugin config schema pointers")
         if args.openapi:
