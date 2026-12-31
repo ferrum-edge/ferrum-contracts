@@ -20,9 +20,11 @@ import http.server
 import importlib.util
 import io
 import json
+import os
 import re
 import tempfile
 import shutil
+import subprocess
 import threading
 import unittest
 import unittest.mock
@@ -968,6 +970,11 @@ class NullDocumentTests(unittest.TestCase):
             self.assertIn(f"{path.name}: valid fixture fails diagnostic-finding", result.stderr)
 
 
+def _below(root: Path, errors: list[str]) -> list[str]:
+    """`errors` with paths relative to `root` and written with `/`."""
+    return [error.replace(f"{root}{os.sep}", "").replace(os.sep, "/") for error in errors]
+
+
 class FixtureGateTests(unittest.TestCase):
     """Every fixture proves something: a valid one passes, and an invalid one
     fails for exactly the reason fixtures/invalid-expectations.json states."""
@@ -1008,7 +1015,7 @@ class FixtureGateTests(unittest.TestCase):
             schemas = validate.load_schemas(self.root, report)
             registry = validate.build_registry(schemas)
             validate.check_fixtures(self.root, schemas, registry, report)
-        return [error.replace(f"{self.root}/", "") for error in report.errors]
+        return _below(self.root, report.errors)
 
     def test_the_synthetic_tree_passes(self) -> None:
         self.assertEqual(self.run_checks(), [])
@@ -1121,7 +1128,7 @@ class SchemaHeaderTests(unittest.TestCase):
     def load(self) -> tuple[dict, list[str]]:
         report = validate.Report()
         schemas = validate.load_schemas(self.root, report)
-        return schemas, [error.replace(f"{self.root}/schemas/", "") for error in report.errors]
+        return schemas, _below(self.root / "schemas", report.errors)
 
     def test_a_wrong_header_field_fails(self) -> None:
         cases = {
@@ -1376,7 +1383,9 @@ class VocabularyConsistencyTests(unittest.TestCase):
 
     def test_an_error_class_naming_an_unknown_token_fails(self) -> None:
         self.errors["error_classes"][0]["x_gateway_error"] = "zz_unknown"
-        self.errors["error_classes"][1]["x_gateway_error_overrides"] = [{"token": "zz_override"}]
+        self.errors["error_classes"][1]["x_gateway_error_overrides"] = [
+            {"token": "zz_override", "when": "Never."}
+        ]
         errors = self.check()
         self.assertEqual(len(errors), 2, errors)
         self.assertIn(f"class {self.errors['error_classes'][0]['value']} maps to unknown token 'zz_unknown'", errors[0])
@@ -1395,7 +1404,7 @@ class VocabularyConsistencyTests(unittest.TestCase):
     def test_a_missing_or_repeated_surface_fails(self) -> None:
         surfaces = self.errors["surfaces"]
         removed = surfaces.pop()
-        surfaces.append(dict(surfaces[0], cardinality=0))
+        surfaces.append(dict(surfaces[0]))
         errors = self.check()
         self.assertEqual(len(errors), 2, errors)
         self.assertIn(f"duplicate cardinality surface {surfaces[0]['surface']!r}", errors[0])
@@ -2826,7 +2835,7 @@ class ExitCodeTests(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(stderr),
         ):
-            return validate.main(), stderr.getvalue()
+            return validate.main(), stderr.getvalue().replace(os.sep, "/")
 
     def test_a_loosened_repository_schema_exits_1(self) -> None:
         self.assertEqual(self.run_main(), (0, ""))
@@ -2839,12 +2848,20 @@ class ExitCodeTests(unittest.TestCase):
         self.assertRegex(stderr, r"/diagnostic-finding/\S+: invalid fixture passes diagnostic-finding v1")
 
     def test_a_tag_the_promise_cannot_be_checked_against_exits_1(self) -> None:
-        for tag, message in (
-            ("v1.6.0", "'v1.6.0' is not a contracts-edge-1.* tag"),
-            ("contracts-edge-1.6.0\n", "is not a contracts-edge-1.* tag"),
-            ("latest", "--compat-tag latest: "),  # the copy is not a Git repository
+        no_git = subprocess.CalledProcessError(128, ["git"])
+        for tag, latest, message in (
+            ("v1.6.0", None, "'v1.6.0' is not a contracts-edge-1.* tag"),
+            ("contracts-edge-1.6.0\n", None, "is not a contracts-edge-1.* tag"),
+            ("latest", no_git, "--compat-tag latest: cannot list tags: "),
+            ("latest", None, "--compat-tag latest: no contracts-edge-1.* tag other than HEAD"),
         ):
-            with self.subTest(tag=tag):
+            # Whether the temporary directory lies in a Git repository is not known here.
+            with (
+                self.subTest(tag=tag, latest=latest),
+                unittest.mock.patch.object(
+                    validate, "latest_released_tag", side_effect=[latest]
+                ),
+            ):
                 code, stderr = self.run_main("--compat-tag", tag)
                 self.assertEqual(code, 1)
                 self.assertIn("1 problem(s):", stderr)

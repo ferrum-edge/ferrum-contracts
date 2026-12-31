@@ -19,23 +19,27 @@ class DispatchTests(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         primary = self.root / "primary"
         primary.mkdir()
-        subprocess.run(["git", "init", "--quiet", str(primary)], check=True)
+        # A Git hook sets GIT_DIR and the like, which would send these commands to its repository.
+        self.env = {
+            name: value for name, value in os.environ.items() if not name.startswith("GIT_")
+        }
+        subprocess.run(["git", "init", "--quiet", str(primary)], check=True, env=self.env)
         subprocess.run(
             ["git", "-C", str(primary), "-c", "user.name=Antigravity tests",
              "-c", "user.email=antigravity-tests@example.invalid",
              "-c", "commit.gpgsign=false",
              "commit", "--quiet", "--allow-empty", "-m", "Initialize fixture"],
-            check=True,
+            check=True, env=self.env,
         )
         # The launcher compares the worktree with the default branch.
         subprocess.run(
             ["git", "-C", str(primary), "update-ref", "refs/remotes/origin/main", "HEAD"],
-            check=True,
+            check=True, env=self.env,
         )
         self.worktree = self.root / "worker with spaces"
         subprocess.run(
             ["git", "-C", str(primary), "worktree", "add", "--quiet", "--detach",
-             str(self.worktree), "HEAD"], check=True,
+             str(self.worktree), "HEAD"], check=True, env=self.env,
         )
         self.prompt = self.root / "prompt with spaces.txt"
         self.prompt_text = "-Implement the scoped task.\nKeep literal $(text) and `text`.\n"
@@ -51,7 +55,7 @@ class DispatchTests(unittest.TestCase):
         self.mock.chmod(0o700)
 
     def launch(self, *flags, worktree=None, prompt=None, status=0):
-        env = os.environ.copy()
+        env = dict(self.env)
         env.update(AGY_BIN=str(self.mock), AGY_TEST_EXIT_CODE=str(status))
         return subprocess.run(
             [
