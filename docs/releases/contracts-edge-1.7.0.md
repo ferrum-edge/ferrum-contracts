@@ -2,8 +2,10 @@
 
 `contracts-edge-1.7.0` holds the contracts for Ferrum Edge `v1.7.0`. No schema major is
 added or changed, and no vocabulary value or meaning text changes. One generated plugin
-schema accepts one more value and has it in a default. No change is breaking. The tag is the
-merge commit of its release PR. The
+schema accepts one more value and has it in a default. No configuration schema change is
+breaking. Edge's AI plugins can refuse requests and answers that `v1.6.0` accepted: see
+[plugin-config-admission.md](../plugin-config-admission.md#edge-v170-admission-and-config-changes).
+The tag is the merge commit of its release PR. The
 [GitHub release](https://github.com/ferrum-edge/ferrum-contracts/releases/tag/contracts-edge-1.7.0)
 records the Contracts tag identity, publication time and tag verification
 evidence.

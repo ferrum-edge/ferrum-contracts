@@ -46,7 +46,9 @@ A match in the additional text has the same effect as one in other text.
   Gemini sources are read in buffered and streamed answers, the others in buffered answers.
 - **`ai_response_guard` limits.** `max_completion_length` counts the cited parts of a Bedrock
   answer, but no source. With `action: redact`, a match in the HTML of the Gemini search
-  suggestions empties `renderedContent`.
+  suggestions empties `renderedContent`. In a buffered answer that is one JSON object,
+  `scan_fields: all` still reads this field as HTML, without decoding character references,
+  and replaces a match in place.
 - **Requests.** `ai_prompt_shield`, `ai_semantic_firewall` and `ai_request_guard` read
   `citationsContent` and the Gemini `toolCall.args` and `toolResponse.response` in an earlier
   answer that a client sends back. The shield and the firewall also read the `citations[]` of

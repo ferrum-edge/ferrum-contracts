@@ -166,7 +166,8 @@ Edge-provenanced schemas, all 82 `plugin-config-schemas/` files and all five
 (`4b510626b22ca87b3625f7d3db5a550a617899a8`, `openapi.yaml` SHA-256
 `866ca3b1bc55f23c66fda380393d06333cf0f3826022944eea4aeb750a712aa4`). It changes no schema major,
 vocabulary value or fixture. `ai_semantic_firewall` accepts one more path and has it in its
-default; no change is breaking. The text that the AI plugins now read is in
+default; no configuration schema change is breaking. At runtime, the AI plugins read more text
+and can refuse requests and answers that Edge `v1.6.0` accepted: see
 [plugin-config-admission.md](plugin-config-admission.md#edge-v170-admission-and-config-changes).
 Consumers adopting Edge `v1.7.0` pin `contracts-edge-1.7.0` and update the assertions
 listed in
