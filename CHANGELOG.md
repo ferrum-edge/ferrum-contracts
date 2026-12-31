@@ -6,6 +6,13 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Added
+
+- `ci/test_validate.py` covers the schema header, fixture expectation and
+  format checks, the `gateway-errors`, `gateway-headers` and `provisioned-by`
+  consistency checks, the pinned `openapi.yaml` digest and component checks,
+  and the exit code of `ci/validate.py`. No contract content changes.
+
 ## [contracts-edge-1.7.0]
 
 `contracts-edge-1.7.0` (2026-12-31) aligns with Ferrum Edge `v1.7.0`
