@@ -6,6 +6,24 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Fixed
+
+- `ci/validate.py` lists a malformed schema or fixture expectation as a
+  problem and checks the rest. It stopped with a traceback on a schema without
+  `$id` or with an unknown `$schema`, an `x-contract` that is not an object, an
+  expectation without `instance_path` or `keyword`, and a `diagnostic-ref`
+  property that is not an object. No contract content changes, here or in the
+  entries below.
+- `ci/validate.py --compat-tag` fails when `--root` is not the top directory of
+  a Git worktree, or when the tag holds no contract schema. It compared nothing
+  and passed. It also reads the repository at `--root` when the environment sets
+  `GIT_DIR`, as Git does for a hook.
+- `ci/validate.py --compat-tag ""` fails. The empty value turned the check off.
+- `ci/validate.py` refuses a schema file or a version directory whose name ends
+  in a line feed. Such a file replaced the real major of the same number.
+- `ci/validate.py` reads `PluginConfigBase` only from `components.schemas` of the
+  pinned `openapi.yaml`, not from a block of that name elsewhere in the file.
+
 ## [contracts-edge-1.7.0]
 
 `contracts-edge-1.7.0` (2026-12-31) aligns with Ferrum Edge `v1.7.0`

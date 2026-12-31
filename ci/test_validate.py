@@ -9,6 +9,7 @@ Run with: python -I -m unittest discover -s ci -p 'test_*.py'
 Every request goes to a loopback server this test starts; nothing leaves the
 runner. Cross-check tests build synthetic schema and fixture trees in a
 temporary directory, plus one read-only pass over this repository.
+Malformed schemas and expectations are tested on a copy of this repository's.
 """
 
 from __future__ import annotations
@@ -828,6 +829,126 @@ class SchemaVersionTypeTests(unittest.TestCase):
                 )
 
 
+class MalformedDocumentTests(unittest.TestCase):
+    """A malformed schema or expectation is listed as a problem and the checks go on."""
+
+    REF = "schemas/diagnostic-ref/v1.schema.json"
+    FINDING = "schemas/diagnostic-finding/v1.schema.json"
+    EXPECTATIONS = "fixtures/invalid-expectations.json"
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("schemas", "fixtures", "vocabularies", "qualification"):
+            shutil.copytree(ROOT / name, self.root / name)
+        # The generated files play no part here, and checking them takes most of a run.
+        for name in ("check_plugin_config_schema_files", "check_resource_schema_files"):
+            patcher = unittest.mock.patch.object(validate, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.fixture = next(
+            key
+            for key in json.loads((ROOT / self.EXPECTATIONS).read_text(encoding="utf-8"))
+            if key.startswith("diagnostic-finding/")
+        )
+
+    def edit(self, path: str, change) -> None:
+        doc = json.loads((self.root / path).read_text(encoding="utf-8"))
+        change(doc)
+        _write(self.root / path, doc)
+
+    def problems(self) -> list[str]:
+        """What main() lists on stderr after `N problem(s):`."""
+        stderr = io.StringIO()
+        with (
+            unittest.mock.patch("sys.argv", ["validate.py", "--root", str(self.root)]),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = validate.main()
+        self.assertEqual(code, 1 if stderr.getvalue() else 0)
+        return stderr.getvalue().split("problem(s):\n")[-1].splitlines()
+
+    def test_a_schema_without_an_id_or_a_known_dialect_is_one_problem(self) -> None:
+        original = (self.root / self.FINDING).read_bytes()
+        for key, change in (
+            ("$id", lambda doc: doc.pop("$id")),
+            ("$schema", lambda doc: doc.pop("$schema")),
+            ("$schema", lambda doc: doc.update({"$schema": "https://example.invalid/dialect"})),
+        ):
+            with self.subTest(key=key):
+                self.edit(self.FINDING, change)
+                problems = self.problems()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{key} must be", problems[0])
+                (self.root / self.FINDING).write_bytes(original)
+
+    def test_a_schema_without_an_x_contract_object_is_reported(self) -> None:
+        for path in (self.REF, "schemas/vocabulary-gateway-errors/v1.schema.json"):
+            for value in (None, True, []):
+                with self.subTest(path=path, value=value):
+                    original = (self.root / path).read_bytes()
+                    self.edit(path, lambda doc: doc.update({"x-contract": value}))
+                    self.assertIn("missing x-contract object", self.problems()[0])
+                    (self.root / path).write_bytes(original)
+
+    def test_a_malformed_expectation_is_one_problem(self) -> None:
+        for entry in ({"instance_path": ""}, {"keyword": "required"}, ["required"], None,
+                      {"instance_path": "", "keyword": 1}):
+            with self.subTest(entry=entry):
+                self.edit(self.EXPECTATIONS, lambda doc: doc.update({self.fixture: entry}))
+                problems = self.problems()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{self.fixture}: needs instance_path and keyword strings", problems[0])
+
+    def test_a_copied_value_of_another_shape_is_reported(self) -> None:
+        def gateway_error(value):
+            return lambda doc: doc["properties"].update(gateway_error=value)
+
+        for change, message in (
+            (gateway_error(True), "gateway_error enum must allow null"),
+            (gateway_error({"enum": [None, 5, "x"]}), "gateway_error enum [None, 5, 'x'] !="),
+            (lambda doc: doc["properties"].pop("gateway_error"), "gateway_error enum must allow null"),
+            (lambda doc: doc["properties"].update(ref=True), "ref pattern != x-ferrum-diagnostic-ref"),
+            (lambda doc: doc["$defs"].update(Detail=True), "detail.rejection_phase enum must allow null"),
+        ):
+            with self.subTest(message=message):
+                original = (self.root / self.REF).read_bytes()
+                self.edit(self.REF, change)
+                self.assertIn(f"{self.REF}: {message}", "\n".join(self.problems()))
+                (self.root / self.REF).write_bytes(original)
+
+    def test_every_problem_is_listed(self) -> None:
+        self.assertEqual(self.problems(), [])
+        self.edit(self.FINDING, lambda doc: doc.pop("$id"))
+        self.edit(self.EXPECTATIONS, lambda doc: doc[self.fixture].pop("keyword"))
+        self.edit("vocabularies/mcp-openapi-bridge.json", lambda doc: doc.pop("vocabulary"))
+        problems = self.problems()
+        expected = (
+            "$id must be",
+            "needs instance_path and keyword strings",
+            "vocabulary must be 'mcp-openapi-bridge'",
+            "'vocabulary' is a required property",
+        )
+        self.assertEqual(len(problems), len(expected), problems)
+        for text, problem in zip(expected, problems):
+            self.assertIn(text, problem)
+
+    def test_a_file_name_that_ends_in_a_line_feed_is_refused(self) -> None:
+        # Such a schema replaced the real major, and its fixtures were not refused either.
+        schema = self.root / f"{self.FINDING}\n"
+        try:
+            shutil.copy(self.root / self.FINDING, schema)
+        except OSError:
+            self.skipTest("the file system does not allow such a name")
+        shutil.copytree(self.root / "fixtures/admin-deployment-snapshot/v1",
+                        self.root / "fixtures/admin-deployment-snapshot/v1\n")
+        problems = "\n".join(self.problems())
+        self.assertIn(f"{schema}: schema files are named v<N>.schema.json", problems)
+        self.assertIn("v1\n: admin-deployment-snapshot has several majors", problems)
+
+
 class NullDocumentTests(unittest.TestCase):
     """A file holding JSON `null` is a parsed document, not a read failure.
 
@@ -1315,6 +1436,23 @@ class PluginConfigRuleTests(unittest.TestCase):
             },
         )
 
+    def test_a_block_outside_components_schemas_is_not_read(self) -> None:
+        text = _openapi(_gated_item("a", "AConfig"))
+        base = text[text.index("    PluginConfigBase:"):text.index("    AConfig:")]
+        rest = text.replace(base, "")
+        expected = {"a": {"ref": "AConfig", "config_required": False, "scope": None}}
+        self.assertEqual(self.rules(rest + base), (expected, []))
+        for label, misplaced in {
+            "another components key": rest + "  x-test:\n" + base,
+            "before schemas": rest.replace("  schemas:\n", "  x-test:\n" + base + "  schemas:\n"),
+            "another top-level key": rest + "x-test:\n" + base,
+            "schemas of another top-level key": "components:\n  x: 1\nx-test:\n  schemas:\n" + base,
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(
+                    self.rules(misplaced), ({}, ["openapi.yaml: no components.schemas.PluginConfigBase"])
+                )
+
     def test_a_scope_only_item_leaks_nothing_into_the_next_item(self) -> None:
         # The line scanner this replaced kept `b` current after its scope-only
         # item and charged the next item's $ref to it.
@@ -1704,14 +1842,14 @@ class CompatTagTests(unittest.TestCase):
                 self.assertEqual(self.run_check()[0], [])
             return seen
 
-        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        self.assertEqual(commands(), ["rev-parse", "ls-tree", "cat-file"])
         for index in range(20):
             _write(
                 self.root / "fixtures" / "thing" / "valid" / f"extra-{index}.json", {"name": "b"}
             )
         _git(self.root, "tag", "-d", self.TAG)
         self.release(self.TAG)
-        self.assertEqual(commands(), ["ls-tree", "cat-file"])
+        self.assertEqual(commands(), ["rev-parse", "ls-tree", "cat-file"])
         self.assertEqual(self.run_check()[1], 24)
 
     def test_a_missing_released_object_fails(self) -> None:
@@ -1812,6 +1950,59 @@ class CompatTagTests(unittest.TestCase):
         _git(self.root, "checkout", "-q", "-b", "side", self.TAG)
         self.commit()
         self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+
+    def test_a_root_below_the_worktree_fails(self) -> None:
+        # git lists only what is below the directory, so nothing would be compared.
+        nested = self.root / "nested"
+        shutil.copytree(self.root / "schemas", nested / "schemas")
+        self.commit()
+        report = validate.Report()
+        validate.check_released(nested, self.TAG, {}, None, report)
+        self.assertEqual(len(report.errors), 1, report.errors)
+        self.assertIn("nested is not the top directory of a Git worktree", report.errors[0])
+        with self.assertRaisesRegex(ValueError, "not the top directory"):
+            validate.latest_released_tag(nested)
+
+    def test_a_linked_worktree_and_a_symlinked_root_are_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            linked, link = Path(temp) / "linked", Path(temp) / "link"
+            _git(self.root, "worktree", "add", "-q", "--detach", str(linked))
+            link.symlink_to(self.root)
+            for self.root in (linked, link):
+                self.assertEqual(self.run_check(), ([], 4))
+
+    def test_a_tag_without_contracts_fails(self) -> None:
+        shutil.rmtree(self.root / "schemas")
+        self.release("contracts-edge-1.0.1")
+        report = validate.Report()
+        validate.check_released(self.root, "contracts-edge-1.0.1", {}, None, report)
+        self.assertEqual(report.errors, ["--compat-tag contracts-edge-1.0.1: the tag holds no contract "
+                                         "schema, so there is nothing to compare"])
+
+    def test_the_callers_git_variables_do_not_choose_the_repository(self) -> None:
+        # git sets GIT_DIR for a hook; with it, `git -C <root>` reads the hook's repository.
+        import os
+
+        with tempfile.TemporaryDirectory() as other:
+            _git(Path(other), "init", "-q")
+            location = {"GIT_DIR": f"{other}/.git", "GIT_WORK_TREE": other}
+            with unittest.mock.patch.dict(os.environ, location):
+                self.assertEqual(self.run_check(), ([], 4))
+                self.release("contracts-edge-1.0.1")
+                self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+
+    def test_an_empty_tag_argument_fails(self) -> None:
+        # An unset shell variable must not turn the check off.
+        stderr = io.StringIO()
+        with (
+            unittest.mock.patch("sys.argv", ["validate.py", "--root", str(ROOT), "--compat-tag", ""]),
+            unittest.mock.patch.object(validate, "check_plugin_config_schema_files"),
+            unittest.mock.patch.object(validate, "check_resource_schema_files"),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(stderr),
+        ):
+            self.assertEqual(validate.main(), 1)
+        self.assertIn("--compat-tag: '' is not a contracts-edge-1.* tag", stderr.getvalue())
 
     def test_no_released_tag(self) -> None:
         _git(self.root, "tag", "-d", self.TAG)
