@@ -20,9 +20,10 @@ class DispatchTests(unittest.TestCase):
         primary = self.root / "primary"
         primary.mkdir()
         # A Git hook sets GIT_DIR and the like, which would send these commands to its repository.
+        # The user's own Git configuration, hooks included, stays out too.
         self.env = {
             name: value for name, value in os.environ.items() if not name.startswith("GIT_")
-        }
+        } | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         subprocess.run(["git", "init", "--quiet", str(primary)], check=True, env=self.env)
         subprocess.run(
             ["git", "-C", str(primary), "-c", "user.name=Antigravity tests",
