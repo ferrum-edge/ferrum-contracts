@@ -6,6 +6,11 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Changed
+
+- The agent guide says how to handle CodeRabbit findings before a pull request is ready, and the
+  dispatch skills and worker briefs point to it.
+
 ## [contracts-edge-1.7.0]
 
 `contracts-edge-1.7.0` (2026-12-31) aligns with Ferrum Edge `v1.7.0`
