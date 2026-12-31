@@ -134,14 +134,8 @@ SCHEMA_FILE = re.compile(r"^v([1-9][0-9]*)\.schema\.json$")
 VERSION_DIR = re.compile(r"^v([1-9][0-9]*)$")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 # Pinned Edge openapi.yaml structure (plugin_config_rules, check_openapi).
-_SCHEMA_ENTRY_RE = re.compile(r"^    [A-Za-z]")
 _PLUGIN_NAME_CONST_RE = re.compile(r"const: ([A-Za-z0-9_]+)")
 _COMPONENT_REF_RE = re.compile(r'\$ref: "#/components/schemas/([A-Za-z0-9]+)"')
-# `schemas:` directly under the top-level `components:`, and the first line
-# after it that belongs to neither.
-_COMPONENTS_SCHEMAS_RE = re.compile(r"^components:\n(?:(?: .*|#.*)?\n)*?  schemas:\n", re.M)
-_COMPONENTS_SCHEMAS_END_RE = re.compile(r"^ {0,2}[^\s#]", re.M)
-_SCHEMA_NAME_RE = re.compile(r"^    ([A-Za-z0-9]+):\s*$", re.M)
 # config_schema_document fields that may be fetched (fetch_openapi).
 _FETCH_REPO_RE = re.compile(r"ferrum-edge/[A-Za-z0-9._-]+")
 _FETCH_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
@@ -304,7 +298,7 @@ def load_schemas(root: Path, report: Report) -> dict[str, dict[int, dict]]:
             if schema.get("$id") != expected_id:
                 report.fail(path, f"$id must be {expected_id}, found {schema.get('$id')!r}")
                 # The later checks still run, with the $id the schema should have.
-                schema.setdefault("$id", expected_id)
+                schema["$id"] = expected_id
             contract = schema.get("x-contract")
             if not isinstance(contract, dict):
                 report.fail(path, "missing x-contract object")
@@ -1573,7 +1567,7 @@ def yaml_core_12_loader():
     schema (the schema ci/plugin_config_schemas.py implements), not YAML 1.1:
     no yes/no booleans, no sexagesimal or timestamp scalars, no merge keys,
     and 1.2 integers and floats."""
-    import yaml  # hash-pinned in ci/requirements.txt; used only by this check
+    import yaml  # hash-pinned in ci/requirements.txt
 
     class Core12Loader(yaml.SafeLoader):
         pass
@@ -1800,16 +1794,31 @@ def _yaml_key_list(lines: list[str], indent: int, key: str) -> tuple[list[str], 
     return [], None
 
 
-def components_schemas_span(text: str) -> tuple[int, int] | None:
-    """Where the entries of `components.schemas` start and end in `text`."""
-    start = _COMPONENTS_SCHEMAS_RE.search(text)
-    if not start:
-        return None
-    end = _COMPONENTS_SCHEMAS_END_RE.search(text, start.end())
-    return start.end(), end.start() if end else len(text)
+def components_schemas_spans(text: str) -> dict[str, tuple[int, int]]:
+    """Each entry of `components.schemas` to where it starts and ends in `text`.
+
+    The boundaries come from a YAML parser, so neither a `schemas` key of
+    another node nor an entry with an unusual name can move them. Raises
+    ValueError when `text` is not YAML."""
+    import yaml  # hash-pinned in ci/requirements.txt
+
+    try:
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"PyYAML cannot parse the file: {exc}") from exc
+    for name in ("components", "schemas"):
+        entries = node.value if isinstance(node, yaml.MappingNode) else []
+        node = next((value for key, value in entries if key.value == name), None)
+    if not isinstance(node, yaml.MappingNode):
+        return {}
+    names = [key.value for key, _ in node.value]
+    starts = [key.start_mark.index for key, _ in node.value]
+    return dict(zip(names, zip(starts, [*starts[1:], node.end_mark.index])))
 
 
-def plugin_config_rules(text: str, report: Report, label: str) -> dict[str, dict]:
+def plugin_config_rules(
+    text: str, report: Report, label: str, spans: dict[str, tuple[int, int]] | None = None
+) -> dict[str, dict]:
     """What Edge's PluginConfigBase if/then items say about each plugin_name.
 
     Each `- if:` list item is read on its own, so nothing one item says leaks
@@ -1822,19 +1831,17 @@ def plugin_config_rules(text: str, report: Report, label: str) -> dict[str, dict
     ungated item may only constrain `scope`. Any other `if` that tests
     `enabled`, an `else` or other key beside `then`, a quoted mapping key, and
     any `required` spelling the reader does not know, fail.
+
+    `spans` is components_schemas_spans(text), or None to read it here.
     """
-    span = components_schemas_span(text) or (0, 0)
-    # The lines up to the end of the section, so an index is a line of the file.
-    lines = text[: span[1]].split("\n")
-    try:
-        start = lines.index("    PluginConfigBase:", text.count("\n", 0, span[0]))
-    except ValueError:
+    if spans is None:
+        spans = components_schemas_spans(text)
+    if "PluginConfigBase" not in spans:
         report.fail(label, "no components.schemas.PluginConfigBase")
         return {}
-    end = start + 1
-    while end < len(lines) and not _SCHEMA_ENTRY_RE.match(lines[end]):
-        end += 1
-    lines = lines[start + 1 : end]
+    first, last = spans["PluginConfigBase"]
+    start = text.count("\n", 0, first)
+    lines = text[first:last].split("\n")[1:]
     for index, line in enumerate(lines):
         if _QUOTED_YAML_KEY_RE.match(line):
             report.fail(
@@ -2015,12 +2022,15 @@ def check_openapi(
         report.fail(openapi, f"sha256 {actual} does not match the catalog's {expected}")
         return
     text = data.decode("utf-8")
-    span = components_schemas_span(text)
-    if not span:
+    try:
+        components = components_schemas_spans(text)
+    except ValueError as exc:
+        report.fail(openapi, str(exc))
+        return
+    if not components:
         report.fail(openapi, "no components.schemas section")
         return
-    components = set(_SCHEMA_NAME_RE.findall(text[slice(*span)]))
-    rules = plugin_config_rules(text, report, openapi)
+    rules = plugin_config_rules(text, report, openapi, components)
     names = set()
     for plugin in catalog["plugins"]:
         name = plugin["name"]
@@ -2093,16 +2103,12 @@ _RELEASED_FIXTURE = re.compile(
 _RELEASED_VOCABULARY = re.compile(r"vocabularies/([a-z][a-z0-9-]*)\.json")
 
 
-# Variables that point git at another repository than the one at `-C`; git sets
-# some of them for the commands it runs, such as hooks.
-_GIT_LOCATION_VARIABLES = frozenset(
-    {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE"}
-)
-
-
 def run_git(root: Path, *args: str, **kwargs) -> subprocess.CompletedProcess:
-    """git in the repository that holds `root`, whatever the caller's environment."""
-    env = {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_VARIABLES}
+    """git in the repository that holds `root`, whatever the caller's environment.
+
+    GIT_* variables can name another repository or change what this one holds
+    (GIT_DIR, GIT_SHALLOW_FILE); git sets some for the hooks it runs."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, env=env, **kwargs)
 
 
@@ -2201,9 +2207,11 @@ def latest_released_tag(root: Path) -> str | None:
             continue
         if git(root, "cat-file", "-t", f"refs/tags/{tag}").decode().strip() != "tag":
             continue
-        record = run_git(root, "cat-file", "-e", f"refs/tags/{tag}:docs/releases/{tag}.md")
-        if record.returncode != 0:
+        # ls-tree: `cat-file -e` alone answers a failed lookup like a missing path.
+        record = git(root, "ls-tree", f"refs/tags/{tag}", f"docs/releases/{tag}.md").split()
+        if not record:
             continue
+        git(root, "cat-file", "-e", record[2].decode())  # "<mode> <type> <object ID>\t<path>"
         commit = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip()
         if commit == head:
             continue
@@ -2280,21 +2288,28 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
     def released(rel: str):
         return json.loads(blobs[rel].decode("utf-8"))
 
-    if not any(_RELEASED_SCHEMA.fullmatch(rel) for rel in files):
-        report.fail(where, "the tag holds no contract schema, so there is nothing to compare")
-        return
-    acknowledged = load_compat_acknowledgements(root, tag, report)
-    used = set()
     released_majors: dict[str, dict[int, dict]] = {}
+    implemented = []
     for rel in files:
         match = _RELEASED_SCHEMA.fullmatch(rel)
         if not match:
             continue
         name, version = match.group(1), int(match.group(2))
         old = released(rel)
-        released_majors.setdefault(name, {})[version] = old
-        if (old.get("x-contract") or {}).get("status") != "implemented":
+        contract = old.get("x-contract") if isinstance(old, dict) else None
+        status = contract.get("status") if isinstance(contract, dict) else None
+        if status not in ("implemented", "proposed"):
+            report.fail(rel, f"not a contract schema with a known status in {tag}")
             continue
+        released_majors.setdefault(name, {})[version] = old
+        if status == "implemented":
+            implemented.append((rel, name, version, old))
+    if not implemented:
+        report.fail(where, "the tag holds no implemented major, so there is nothing to compare")
+        return
+    acknowledged = load_compat_acknowledgements(root, tag, report)
+    used = set()
+    for rel, name, version, old in implemented:
         new = schemas.get(name, {}).get(version)
         if new is None:
             report.fail(rel, f"major released in {tag} is missing or invalid in the tree")
@@ -2336,14 +2351,17 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
             continue
         doc = released(rel)
         if vocabulary:
-            name, version = f"vocabulary-{vocabulary.group(1)}", doc.get("version")
+            name = f"vocabulary-{vocabulary.group(1)}"
+            version = doc.get("version") if isinstance(doc, dict) else None
         else:
             name = fixture.group(1)
             majors = released_majors.get(name, {})
             # a set with one major at the tag keeps fixtures/<name>/valid/
             version = int(fixture.group(2)) if fixture.group(2) else max(majors, default=None)
-        old = released_majors.get(name, {}).get(version)
-        if old is None or (old.get("x-contract") or {}).get("status") != "implemented":
+        if type(version) is not int or version not in released_majors.get(name, {}):
+            report.fail(rel, f"no contract schema of its major in {tag}")
+            continue
+        if released_majors[name][version]["x-contract"]["status"] != "implemented":
             continue
         new = schemas.get(name, {}).get(version)
         if new is None:
@@ -2356,6 +2374,32 @@ def check_released(root: Path, tag: str, schemas, registry, report: Report) -> N
             )
         else:
             report.ok()
+
+
+def compat_baseline(root: Path, tag: str, report: Report) -> str | None:
+    """The released tag that --compat-tag names, or None after a reported problem."""
+    if tag == "latest":
+        try:
+            latest = latest_released_tag(root)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            report.fail("--compat-tag latest", f"cannot list tags: {exc}")
+            return None
+        if latest is None:
+            report.fail(
+                "--compat-tag latest",
+                "no contracts-edge-1.* tag other than HEAD; fetch the tags "
+                "(actions/checkout fetch-depth: 0)",
+            )
+        return latest
+    if not COMPAT_TAG.fullmatch(tag):
+        report.fail("--compat-tag", f"{tag!r} is not a contracts-edge-1.* tag")
+        return None
+    try:
+        require_git_root(root)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        report.fail(f"--compat-tag {tag}", f"cannot read the tag: {exc}")
+        return None
+    return tag
 
 
 def main() -> int:
@@ -2378,6 +2422,12 @@ def main() -> int:
     root = args.root.resolve()
     report = Report()
 
+    # Before the contracts: a wrong --root may hold none.
+    tag = args.compat_tag
+    if tag is not None:
+        tag = compat_baseline(root, tag, report)
+        if tag is None:
+            return finish(report)
     print("schemas")
     schemas = load_schemas(root, report)
     check_formats(schemas, report)
@@ -2402,26 +2452,9 @@ def main() -> int:
     check_resource_schema_files(root, vocabularies, report)
     print("qualification cases")
     check_qualifications(root, schemas, registry, report)
-    if args.compat_tag is not None:
-        tag = args.compat_tag
-        if tag == "latest":
-            try:
-                tag = latest_released_tag(root)
-            except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-                report.fail("--compat-tag latest", f"cannot list tags: {exc}")
-                tag = None
-            if tag is None and not report.errors:
-                report.fail(
-                    "--compat-tag latest",
-                    "no contracts-edge-1.* tag other than HEAD; fetch the tags "
-                    "(actions/checkout fetch-depth: 0)",
-                )
-        elif not COMPAT_TAG.fullmatch(tag):
-            report.fail("--compat-tag", f"{tag!r} is not a contracts-edge-1.* tag")
-            tag = None
-        if tag:
-            print(f"stability promise against {tag}")
-            check_released(root, tag, schemas, registry, report)
+    if tag is not None:
+        print(f"stability promise against {tag}")
+        check_released(root, tag, schemas, registry, report)
     if args.openapi or args.fetch_openapi:
         print("plugin config schema pointers")
         if args.openapi:

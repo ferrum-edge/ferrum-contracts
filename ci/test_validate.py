@@ -884,6 +884,18 @@ class MalformedDocumentTests(unittest.TestCase):
                 self.assertIn(f"{key} must be", problems[0])
                 (self.root / self.FINDING).write_bytes(original)
 
+    def test_a_wrong_id_does_not_stop_the_later_checks(self) -> None:
+        path = "schemas/diagnostic-report/v1.schema.json"  # the cross-contract checks resolve it
+        original = (self.root / path).read_bytes()
+        for value in ("https://[broken", "https://example.invalid/other.json", "", 5, None):
+            with self.subTest(value=value):
+                self.edit(path, lambda doc: doc.update({"$id": value}))
+                problems = self.problems()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"$id must be {validate.BASE}/diagnostic-report/v1.schema.json, "
+                              f"found {value!r}", problems[0])
+                (self.root / path).write_bytes(original)
+
     def test_a_schema_without_an_x_contract_object_is_reported(self) -> None:
         for path in (self.REF, "schemas/vocabulary-gateway-errors/v1.schema.json"):
             for value in (None, True, []):
@@ -1447,11 +1459,35 @@ class PluginConfigRuleTests(unittest.TestCase):
             "before schemas": rest.replace("  schemas:\n", "  x-test:\n" + base + "  schemas:\n"),
             "another top-level key": rest + "x-test:\n" + base,
             "schemas of another top-level key": "components:\n  x: 1\nx-test:\n  schemas:\n" + base,
+            "schemas of another components key": rest.replace(
+                "components:\n", "components:\n x-example:\n  schemas:\n" + base
+            ).replace("\n  schemas:\n    AConfig", "\n schemas:\n    AConfig"),
         }.items():
             with self.subTest(label):
                 self.assertEqual(
                     self.rules(misplaced), ({}, ["openapi.yaml: no components.schemas.PluginConfigBase"])
                 )
+
+    def test_the_next_component_ends_the_section_whatever_its_name(self) -> None:
+        text = _openapi(_gated_item("a", "AConfig"))
+        for name in ("_Other", "9Other", "-other", '"Other"', "? Other\n    "):
+            with self.subTest(name=name):
+                moved = text.replace("      allOf:\n        - if", f"    {name}:\n      allOf:\n        - if", 1)
+                self.assertNotEqual(moved, text)
+                self.assertEqual(
+                    self.rules(moved),
+                    ({}, ["openapi.yaml: PluginConfigBase has no plugin_name if/then blocks"]),
+                )
+                after = text.replace("    AConfig:\n", f"    {name}:\n      type: object\n    AConfig:\n")
+                self.assertEqual(self.rules(after), self.rules(text))
+
+    def test_text_that_is_not_yaml_is_a_problem(self) -> None:
+        data = b"components: [\n"
+        catalog = {"config_schema_document": {"sha256": hashlib.sha256(data).hexdigest()}, "plugins": []}
+        report = validate.Report()
+        validate.check_openapi("openapi.yaml", data, {"plugin-catalog": catalog}, report)
+        self.assertEqual(len(report.errors), 1, report.errors)
+        self.assertIn("PyYAML cannot parse the file", report.errors[0])
 
     def test_a_scope_only_item_leaks_nothing_into_the_next_item(self) -> None:
         # The line scanner this replaced kept `b` current after its scope-only
@@ -1976,8 +2012,73 @@ class CompatTagTests(unittest.TestCase):
         self.release("contracts-edge-1.0.1")
         report = validate.Report()
         validate.check_released(self.root, "contracts-edge-1.0.1", {}, None, report)
-        self.assertEqual(report.errors, ["--compat-tag contracts-edge-1.0.1: the tag holds no contract "
-                                         "schema, so there is nothing to compare"])
+        self.assertEqual(report.errors, ["--compat-tag contracts-edge-1.0.1: the tag holds no implemented "
+                                         "major, so there is nothing to compare"])
+
+    def test_a_tag_with_only_proposed_majors_fails(self) -> None:
+        for path in ("schemas/thing/v1.schema.json", "schemas/vocabulary-x/v1.schema.json"):
+            schema = json.loads((self.root / path).read_text(encoding="utf-8"))
+            schema["x-contract"]["status"] = "proposed"
+            _write(self.root / path, schema)
+        self.release("contracts-edge-1.0.1")
+        errors, checked = self.run_check("contracts-edge-1.0.1")
+        self.assertEqual((len(errors), checked), (1, 0), errors)
+        self.assertIn("the tag holds no implemented major", errors[0])
+
+    def test_malformed_released_metadata_fails(self) -> None:
+        path = self.root / self.SCHEMA
+        original = json.loads(path.read_text(encoding="utf-8"))
+        for number, doc in enumerate((
+            {},
+            [],
+            None,
+            {**original, "x-contract": "implemented"},
+            {**original, "x-contract": {}},
+            {**original, "x-contract": {**original["x-contract"], "status": "Implemented"}},
+        ), 1):
+            with self.subTest(doc=doc):
+                _write(path, doc)
+                self.release(f"contracts-edge-1.0.{number}")
+                _write(path, original)
+                errors, _ = self.run_check(f"contracts-edge-1.0.{number}")
+                self.assertIn(
+                    f"{self.SCHEMA}: not a contract schema with a known status in "
+                    f"contracts-edge-1.0.{number}",
+                    errors,
+                )
+
+    def test_a_released_vocabulary_without_its_major_fails(self) -> None:
+        path = self.root / "vocabularies" / "x.json"
+        original = json.loads(path.read_text(encoding="utf-8"))
+        for number, doc in enumerate(
+            ({"vocabulary": "x"}, {**original, "version": 2}, {**original, "version": [1]}, []), 1
+        ):
+            with self.subTest(doc=doc):
+                _write(path, doc)
+                self.release(f"contracts-edge-1.0.{number}")
+                _write(path, original)
+                errors, _ = self.run_check(f"contracts-edge-1.0.{number}")
+                self.assertEqual(
+                    errors,
+                    [f"vocabularies/x.json: no contract schema of its major in contracts-edge-1.0.{number}"],
+                )
+
+    def test_an_unreadable_release_record_is_an_error(self) -> None:
+        # Not "no record": that would select an older release as the baseline.
+        self.release("contracts-edge-1.0.1")
+        self.commit()
+        self.assertEqual(validate.latest_released_tag(self.root), "contracts-edge-1.0.1")
+        record = "contracts-edge-1.0.1:docs/releases/contracts-edge-1.0.1.md"
+        for name in (record, "contracts-edge-1.0.1:docs/releases"):
+            with self.subTest(name=name):
+                oid = _git(self.root, "rev-parse", name).strip()
+                stored = self.root / ".git" / "objects" / oid[:2] / oid[2:]
+                stored.rename(self.root / "moved-object")
+                try:
+                    with self.assertRaises(validate.subprocess.CalledProcessError):
+                        validate.latest_released_tag(self.root)
+                finally:
+                    (self.root / "moved-object").rename(stored)
 
     def test_the_callers_git_variables_do_not_choose_the_repository(self) -> None:
         # git sets GIT_DIR for a hook; with it, `git -C <root>` reads the hook's repository.
@@ -1990,6 +2091,32 @@ class CompatTagTests(unittest.TestCase):
                 self.assertEqual(self.run_check(), ([], 4))
                 self.release("contracts-edge-1.0.1")
                 self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+
+    def test_a_shallow_boundary_of_the_caller_does_not_hide_the_release(self) -> None:
+        self.commit()
+        shallow = self.root / "shallow"
+        shallow.write_text(_git(self.root, "rev-parse", "HEAD"), encoding="utf-8")
+        with unittest.mock.patch.dict("os.environ", {"GIT_SHALLOW_FILE": str(shallow)}):
+            self.assertEqual(validate.latest_released_tag(self.root), self.TAG)
+
+    def test_main_names_a_root_that_is_no_worktree(self) -> None:
+        # Before the contracts are loaded: a directory such as ci/ holds none.
+        nested = self.root / "nested"
+        nested.mkdir()
+        with tempfile.TemporaryDirectory() as outside:
+            for root, message in ((nested, "is not the top directory of a Git worktree"), (outside, "rev-parse")):
+                for tag in ("latest", self.TAG):
+                    with self.subTest(root=root, tag=tag):
+                        stderr = io.StringIO()
+                        argv = ["validate.py", "--root", str(root), "--compat-tag", tag]
+                        with (
+                            unittest.mock.patch("sys.argv", argv),
+                            contextlib.redirect_stdout(io.StringIO()),
+                            contextlib.redirect_stderr(stderr),
+                        ):
+                            self.assertEqual(validate.main(), 1)
+                        self.assertIn(f"--compat-tag {tag}: cannot ", stderr.getvalue())
+                        self.assertIn(message, stderr.getvalue())
 
     def test_an_empty_tag_argument_fails(self) -> None:
         # An unset shell variable must not turn the check off.
