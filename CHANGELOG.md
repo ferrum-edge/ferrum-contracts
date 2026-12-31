@@ -6,6 +6,18 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ## [Unreleased]
 
+### Added
+
+- `ci/test_validate.py` covers the schema header, fixture expectation and
+  format checks, the `gateway-errors`, `gateway-headers` and `provisioned-by`
+  consistency checks, the pinned `openapi.yaml` digest and component checks,
+  and the exit code of `ci/validate.py`. No contract content changes.
+
+### Changed
+
+- The agent guide says how to handle CodeRabbit findings before a pull request is ready, and the
+  dispatch skills and worker briefs point to it.
+
 ### Fixed
 
 - `ci/validate.py` lists a malformed schema or fixture expectation as a problem
