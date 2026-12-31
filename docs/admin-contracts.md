@@ -29,6 +29,7 @@ configuration admission changes reached through the plugin catalog's pinned
 | [`1.4.0`](releases/contracts-edge-1.4.0.md) | `v1.4.0`, `51db83be5d135b3d0351914a5555d52622a98865` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v140-admin-rules): a restore refuses a proxy-scoped plugin on a proxy that does not support it, MySQL refuses values that are too long for their column, and a control plane broadcasts soon after more restores that answer an error; ConfigSync build identity `1.4.0+configsync.r12` |
 | [`1.5.0`](releases/contracts-edge-1.5.0.md) | `v1.5.0`, `bb0ac8d7ef7b4730503da236ac2ec4ede0a83366` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v150-admin-rules): the `500` answer of an unconditional restore names a stored resource that cannot be decoded in `restore_error_details`, and a stored gateway trust bundle that cannot be decoded answers it with `500` instead of `503` on SQL stores; first database migration of the `1.x` line; ConfigSync build identity `1.5.0+configsync.r12` |
 | [`1.6.0`](releases/contracts-edge-1.6.0.md) | `v1.6.0`, `2c97e5870c91b6bef1e553496b6722a6fdb5f832` | Wire shapes of the versioned schemas unchanged; new [admin rules](#edge-v160-admin-rules): a write that waits too long for a namespace answers `503` with `Retry-After: 1` and no `failure_class`, proxy writes keep `proxy_group` plugin configs that no proxy lists yet, and FIPS mode refuses more plugin instances before it stores them; ConfigSync build identity `1.6.0+configsync.r12` |
+| [`1.7.0`](releases/contracts-edge-1.7.0.md) | `v1.7.0`, `4b510626b22ca87b3625f7d3db5a550a617899a8` | Wire shapes of the versioned schemas and [admin rules](#edge-v170-admin-rules) unchanged; ConfigSync build identity `1.7.0+configsync.r12` |
 
 ## Admin authorization and write rules
 
@@ -341,7 +342,7 @@ keep unchanged wire shapes):
   `1.0.1+configsync.r10` in Edge `v1.0.1`, `1.1.0+configsync.r10` in Edge
   `v1.1.0` and `1.1.1+configsync.r10` in Edge `v1.1.1` (revision 10 is
   unchanged across the `1.0`/`1.1` releases; Edge `v1.2.0`,
-  `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0` and `v1.6.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
+  `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0`, `v1.6.0` and `v1.7.0` have [revision 12](#edge-v120-admin-rules); mixed-version control and data
   planes refuse to sync, and `MeshSubscribe` refuses a peer on another
   major.minor version): revision 7 removes the two
   passive-health fields and closes the passive object, revision 8 closes the
@@ -468,9 +469,10 @@ OpenAPI descriptions.
   `config_source_stale_ms`. ConfigSync protocol revision moves to 12 (11 came
   with Edge #7620), so the build
   identity is `1.2.0+configsync.r12` and control and data planes run the same
-  build. Edge `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0` and `v1.6.0` keep revision 12
+  build. Edge `v1.2.1`, `v1.3.0`, `v1.4.0`, `v1.5.0`, `v1.6.0` and `v1.7.0` keep revision 12
   with the build identities `1.2.1+configsync.r12`, `1.3.0+configsync.r12`,
-  `1.4.0+configsync.r12`, `1.5.0+configsync.r12` and `1.6.0+configsync.r12`.
+  `1.4.0+configsync.r12`, `1.5.0+configsync.r12`, `1.6.0+configsync.r12` and
+  `1.7.0+configsync.r12`.
 - **Mesh stream outcomes** (Edge
   [#7961](https://github.com/ferrum-edge/ferrum-edge/pull/7961)).
   `MeshConfigStreamStatus` adds last-attempt outcomes `admission_refused` and
@@ -723,6 +725,21 @@ Edge also corrects texts for behavior that `v1.5.0` already has:
   omitted `labels`. Send them.
 - `admin_writes_enabled` is also `false` after a `fail_closed` audit pipeline failed to
   record an event.
+
+### Edge v1.7.0 admin rules
+
+Source: Edge `v1.7.0` (`4b510626b22ca87b3625f7d3db5a550a617899a8`), compared
+with `v1.6.0` (`2c97e5870c91b6bef1e553496b6722a6fdb5f832`). The versioned
+schemas in this repository keep their wire shapes, and no Admin API rule changes: the
+sources under `src/admin/` and `src/config/` are byte-identical. `v1.7.0` changes only AI
+plugins
+([plugin-config-admission.md](plugin-config-admission.md#edge-v170-admission-and-config-changes)).
+
+- **One more accepted value.** The Admin API accepts the path
+  `$.candidates[*].groundingMetadata` in `extraction.response_json_paths` of
+  `ai_semantic_firewall`. `v1.6.0` refuses it, so remove it before a rollback.
+- **No database migration.** `v1.7.0` uses a `v1.6.0` database as it is. An upgrade from
+  `v1.4.0` or earlier still applies the [migration of `v1.5.0`](#edge-v150-admin-rules).
 
 ## Owner sources and artifact scope
 

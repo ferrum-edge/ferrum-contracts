@@ -8,13 +8,60 @@ rules and runtime refusals, not new envelope fields, vocabulary values or
 schema majors. Namespace-scoped material-reference rules are in
 [admin-contracts.md](admin-contracts.md#admin-authorization-and-write-rules).
 
-`contracts-edge-1.6.0` pins Edge `v1.6.0` `openapi.yaml`
-(`9fc22497782a392b0f22697671780485f25dde34f599c8668f6de7aa0f826b40`), which
-ships every change below. The `v1.5.0`, `v1.4.0`, `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
+`contracts-edge-1.7.0` pins Edge `v1.7.0` `openapi.yaml`
+(`866ca3b1bc55f23c66fda380393d06333cf0f3826022944eea4aeb750a712aa4`), which
+ships every change below. The `v1.6.0`, `v1.5.0`, `v1.4.0`, `v1.3.0`, `v1.2.1`, `v1.2.0`, `v1.1.1`, `v1.1.0`, `v1.0.1`, `v1.0.0`, `v0.9.21`,
 `v0.9.20` and `v0.9.19` rules below remain in force, except where a later release removes
 deprecated keys or tightens bounds. Further plugin changes are in the pinned
 OpenAPI and the owner's
-[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/2c97e5870c91b6bef1e553496b6722a6fdb5f832/docs/upgrade_guide.md#upgrading-to-160).
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/4b510626b22ca87b3625f7d3db5a550a617899a8/docs/upgrade_guide.md#upgrading-to-170).
+
+## Edge v1.7.0 admission and config changes
+
+Source: Edge `v1.7.0` (`4b510626b22ca87b3625f7d3db5a550a617899a8`), compared with `v1.6.0`
+(`2c97e5870c91b6bef1e553496b6722a6fdb5f832`). Edge's
+[upgrade guide](https://github.com/ferrum-edge/ferrum-edge/blob/4b510626b22ca87b3625f7d3db5a550a617899a8/docs/upgrade_guide.md#at-a-glance-170)
+lists each change that can need an action. `v1.7.0` refuses no plugin configuration that
+`v1.6.0` accepted, and it adds no environment variable. It changes only what AI plugins read
+at runtime, so they can refuse requests and answers that `v1.6.0` let through.
+
+### Compatible schema change and changed default
+
+- **`ai_semantic_firewall` `extraction.response_json_paths`**, also in `PluginConfigCreate`,
+  accepts `$.candidates[*].groundingMetadata`, the sources of a Gemini or Vertex answer. The
+  path is also in the default list. An instance that lists the paths itself does not read
+  these sources until the path is added. `v1.6.0` refuses the path.
+
+The description of `ai_request_guard` `max_prompt_characters` names the additional text that
+it counts.
+
+### Runtime changes behind unchanged configs
+
+A match in the additional text has the same effect as one in other text.
+
+- **Answers.** `ai_response_guard` and `ai_semantic_firewall` read the `citations[]` of an
+  Anthropic text block, `functionResponse.response`, `toolCall.args` and
+  `toolResponse.response` of a Gemini part, `citationsContent` of a Bedrock Converse block,
+  and the sources in `groundingMetadata` and `citationMetadata` of a Gemini candidate. The
+  Gemini sources are read in buffered and streamed answers, the others in buffered answers.
+- **`ai_response_guard` limits.** `max_completion_length` counts the cited parts of a Bedrock
+  answer, but no source. With `action: redact`, a match in the HTML of the Gemini search
+  suggestions empties `renderedContent`.
+- **Requests.** `ai_prompt_shield`, `ai_semantic_firewall` and `ai_request_guard` read
+  `citationsContent` and the Gemini `toolCall.args` and `toolResponse.response` in an earlier
+  answer that a client sends back. The shield and the firewall also read the `citations[]` of
+  an Anthropic text block; `ai_request_guard` does not count those.
+- **Embedding provider.** `ai_semantic_firewall` sends all of this text to its embedding
+  provider, also in `mode: dry_run`.
+- **`ai_tool_governor` and custom tools.** A `custom_tool_call` item of the OpenAI Responses
+  API follows the tool policy under its `name`. With `default_action: deny`, a call without a
+  key is refused. The key `custom` is not enough. `required_args` and `json_schema` refuse an
+  input that is not JSON.
+- **`ai_tool_governor` and streams.** With `mode: enforce`, a call that gets more input after
+  the event that ends it is refused. Streams that follow the APIs of the providers are not
+  affected.
+- **`ai_semantic_firewall` metadata.** `ai_semantic_firewall.roles` reports a message `role`
+  that no supported API defines as `other`.
 
 ## Edge v1.6.0 admission and config changes
 
