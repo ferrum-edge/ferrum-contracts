@@ -69,8 +69,8 @@ Copyright (c) 2026 Ferrum Edge LLC
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE), the same as Ferrum Edge and most of the suite.
 
-Ferrum Alloy and Ferrum Anvil are licensed under Apache-2.0 after their `1.7.0` releases. The copies of contract files
-that their repositories and packages carry are available under Apache-2.0 as part of those projects. This repository's own
-license does not change.
+Ferrum Alloy and Ferrum Anvil are licensed under Apache-2.0 on `main` and in every release after `1.7.0`. The copies of
+contract files that those versions carry are available under Apache-2.0 as part of those projects. Releases up to and
+including `1.7.0`, and the copies in them, keep the license they shipped with. This repository's own license does not change.
 
 **TL;DR**: Permitted noncommercial use is defined by [LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0). For-profit infrastructure use and evaluation with anticipated commercial application require a [commercial license](LICENSE-COMMERCIAL.md). See [LICENSE](LICENSE) and [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md) for the controlling terms and use-case table.
