@@ -790,6 +790,10 @@ repository do not change.
     block the repair. With a policy that is checked against the whole namespace, such as
     `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
     other's repair and the removal of the policy. One then has to be repaired in the database.
+  - Without such a policy, the repair of a plugin config goes on beside another damaged
+    resource and leaves out the checks that have to read that one. So a log schema can be
+    removed although a plugin config still refers to it. Check the references once every
+    damaged resource is repaired.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
     record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
   - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
