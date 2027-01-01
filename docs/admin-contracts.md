@@ -784,10 +784,14 @@ repository do not change.
   both answer `503` on MongoDB for a consumer, an upstream or a plugin config. For the other
   combinations the repair can fail too, when a check before the write reads the damaged
   resource again.
+  - The write is refused, as for an intact resource, if something still refers to what it takes
+    away, such as an `access_control` plugin config that names the consumer.
   - With a policy that is checked against the whole namespace, such as `mtls_auth` with
-    `cert_field: san_dns`, two damaged resources block each other's repair and the removal
-    of the policy. All but one then have to be repaired in the database.
-  - A damaged MongoDB namespace registry record also has to be repaired in the database.
+    `cert_field: san_dns`, two damaged consumers block each other's repair and the removal of
+    the policy. One then has to be repaired in the database.
+  - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
+    record or gateway trust bundle, a document whose `_id` is not `<namespace>:<id>`, and an
+    `api_spec_id` that is not a string.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
