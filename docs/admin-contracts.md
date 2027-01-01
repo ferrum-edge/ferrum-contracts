@@ -791,8 +791,9 @@ repository do not change.
     `mtls_auth` with `cert_field: san_dns`, two damaged consumers block each other's repair and
     the removal of the policy. One then has to be repaired in the database.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
-    record or gateway trust bundle, a document whose `_id` is not `<namespace>:<id>`, and an
-    `api_spec_id` that is an empty string or neither a string nor `null`.
+    record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
+  - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
+    a string nor `null`, can only be deleted. `PUT` refuses it, because it would lose the owner.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
