@@ -785,11 +785,11 @@ repository do not change.
   combinations the repair can fail too, when a check before the write reads the damaged
   resource again.
   - The write is refused, as for an intact resource, if something still refers to what it takes
-    away, such as an `access_control` plugin config that names the consumer.
+    away, such as an `access_control` plugin config that allows the consumer.
   - Other resources are still read where a check needs them, so a second damaged resource can
     block the repair. With a policy that is checked against the whole namespace, such as
-    `mtls_auth` with `cert_field: san_dns`, two damaged consumers block each other's repair and
-    the removal of the policy. One then has to be repaired in the database.
+    `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
+    other's repair and the removal of the policy. One then has to be repaired in the database.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
     record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
   - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
