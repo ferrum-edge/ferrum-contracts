@@ -289,8 +289,9 @@ is known, `resource_id`. Edge documents this body in a component of its own,
 `DeploymentDataIntegrityError`. The `DeploymentMutationAcknowledgement` component does not
 change, and acknowledgement v1 accepts the body, because it does not close the object.
 
-This includes a MongoDB namespace registry record that the driver refuses as invalid BSON
-(Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)).
+Since Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524), which comes after that
+commit, this includes a MongoDB namespace registry record that the driver refuses as invalid
+BSON.
 
 This `500` never authorizes cleanup: retain the journal, as after every refusal. The rule for
 cleanup does not change, and no single member is enough for it; see

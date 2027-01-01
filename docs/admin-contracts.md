@@ -745,8 +745,10 @@ plugins
 
 Source: Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
 (Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514) and
-[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)). No Edge release has
-this behavior. The versioned schemas in this repository do not change.
+[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)), and Edge
+[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524) after that commit, for the
+entries that name it. No Edge release has this behavior. The versioned schemas in this
+repository do not change.
 
 - **A stored resource that cannot be decoded is a `500` that names it.** Up to
   `v1.7.0`, only an unconditional `POST /restore` answers that way, and the answers
@@ -776,10 +778,16 @@ this behavior. The versioned schemas in this repository do not change.
 - **The namespace registry record counts as a resource**, with the type `namespace` and
   the namespace as its id. The conditional reads name it, and so does a restore whose
   body has `namespace_registry`, with or without `If-Match`.
-- **`PUT` and `DELETE` by id repair the resource on MongoDB too**
-  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). Up to `v1.7.0`
-  this works for all four resource types on SQL, but on MongoDB only for proxies; for a
-  consumer, an upstream or a plugin config both answer `503` there.
+- **`PUT` and `DELETE` by id repair a proxy, consumer, upstream or plugin config** that
+  cannot be decoded, on SQL and on MongoDB
+  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). Up to `v1.7.0`,
+  both answer `503` on MongoDB for a consumer, an upstream or a plugin config. For the other
+  combinations the repair can fail too, when a check before the write reads the damaged
+  resource again.
+  - With a policy that is checked against the whole namespace, such as `mtls_auth` with
+    `cert_field: san_dns`, two damaged resources block each other's repair and the removal
+    of the policy. All but one then have to be repaired in the database.
+  - A damaged MongoDB namespace registry record also has to be repaired in the database.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
