@@ -15,6 +15,10 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
 
 ### Changed
 
+- The README says that the contract copies in Ferrum Alloy and Ferrum Anvil are available under
+  Apache-2.0 with those projects, on their `main` and in their releases after `1.7.0`. Earlier
+  releases keep the license they shipped with. This repository stays under PolyForm Noncommercial
+  1.0.0. No contract content changes.
 - `docs/admin-contracts.md` and `docs/deployment-contracts.md` describe a change on Edge
   `main` that is in no Edge release: a stored resource that cannot be decoded is a `500` with
   `failure_class: "data_integrity"` that names the resource, on a conditional restore and
