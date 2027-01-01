@@ -765,9 +765,10 @@ this behavior. The versioned schemas in this repository do not change.
 - **On MongoDB, an unknown top-level field** that the typed schema rejects makes the stored
   document undecodable, so it gives the same `500`.
 - **On MongoDB, a document that the driver refuses as invalid BSON**, for example for a
-  string that is not valid UTF-8, gives the same `500` without a `resource_id`. Two cases
-  are still a `503` that names nothing: a namespace registry record, and the consumer on
-  `GET /consumers/{id}/verification`.
+  string that is not valid UTF-8, gives the same `500`. Where an answer reads the whole
+  namespace, the entry has no `resource_id`. A namespace registry record and the consumer on
+  `GET /consumers/{id}/verification` are named with their id
+  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)).
 - **A stored value that the SQL driver itself cannot decode** counts too, for example SQLite
   text that is not valid UTF-8, and also on an unconditional `POST /restore`. When that
   fails the whole query, only a registry record and a verified consumer have a
@@ -775,6 +776,10 @@ this behavior. The versioned schemas in this repository do not change.
 - **The namespace registry record counts as a resource**, with the type `namespace` and
   the namespace as its id. The conditional reads name it, and so does a restore whose
   body has `namespace_registry`, with or without `If-Match`.
+- **`PUT` and `DELETE` by id repair the resource on MongoDB too**
+  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). Up to `v1.7.0`
+  this works for all four resource types on SQL, but on MongoDB only for proxies; for a
+  consumer, an upstream or a plugin config both answer `503` there.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
