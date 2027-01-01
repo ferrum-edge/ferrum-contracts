@@ -741,6 +741,45 @@ plugins
 - **No database migration.** `v1.7.0` uses a `v1.6.0` database as it is. An upgrade from
   `v1.4.0` or earlier still applies the [migration of `v1.5.0`](#edge-v150-admin-rules).
 
+### Edge `main` after v1.7.0 (unreleased)
+
+Source: Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
+(Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514) and
+[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)). No Edge release has
+this behavior. The versioned schemas in this repository do not change.
+
+- **A stored resource that cannot be decoded is a `500` that names it.** Up to
+  `v1.7.0`, only an unconditional `POST /restore` answers that way, and the answers
+  below are `503`, like an unavailable database. On `main`, each has
+  `failure_class: "data_integrity"` and one array with one entry, in the form of
+  `restore_error_details` ([v1.5.0](#edge-v150-admin-rules)): `resource_type` and, when
+  it is known, `resource_id`.
+
+  | Answer | Field |
+  |---|---|
+  | `POST /restore` with `If-Match` | `restore_error_details` |
+  | `GET /backup?conditional=true` | `backup_error_details` |
+  | `GET /consumers/{id}/verification` | `verification_error_details` |
+  | `GET /deployment-snapshot` and the conditional deployment mutations | `deployment_error_details`, beside the [acknowledgement members](deployment-contracts.md#edge-main-after-v170-unreleased-undecodable-stored-resources) |
+
+- **On MongoDB, an unknown top-level field** that the typed schema rejects makes the stored
+  document undecodable, so it gives the same `500`.
+- **On MongoDB, a document that the driver refuses as invalid BSON**, for example for a
+  string that is not valid UTF-8, gives the same `500` without a `resource_id`. Two cases
+  are still a `503` that names nothing: a namespace registry record, and the consumer on
+  `GET /consumers/{id}/verification`.
+- **A stored value that the SQL driver itself cannot decode** counts too, for example SQLite
+  text that is not valid UTF-8, and also on an unconditional `POST /restore`. When that
+  fails the whole query, only a registry record and a verified consumer have a
+  `resource_id`.
+- **The namespace registry record counts as a resource**, with the type `namespace` and
+  the namespace as its id. The conditional reads name it, and so does a restore whose
+  body has `namespace_registry`, with or without `If-Match`.
+- **What does not change.** Nothing is deleted or applied with such an answer, and it
+  carries no stored value and no decode error. An unavailable database is still `503`, and
+  a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
+  to help with this `500`: the resource has to be repaired first.
+
 ## Owner sources and artifact scope
 
 The owner is `ferrum-edge/ferrum-edge`. Read the following paths at the full
