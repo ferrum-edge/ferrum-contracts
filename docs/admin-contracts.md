@@ -764,6 +764,10 @@ this behavior. The versioned schemas in this repository do not change.
 
 - **On MongoDB, an unknown top-level field** that the typed schema rejects makes the stored
   document undecodable, so it gives the same `500`.
+- **On MongoDB, a document that the driver refuses as invalid BSON**, for example for a
+  string that is not valid UTF-8, gives the same `500` without a `resource_id`. Two cases
+  are still a `503` that names nothing: a namespace registry record, and the consumer on
+  `GET /consumers/{id}/verification`.
 - **A stored value that the SQL driver itself cannot decode** counts too, for example SQLite
   text that is not valid UTF-8, and also on an unconditional `POST /restore`. When that
   fails the whole query, only a registry record and a verified consumer have a
