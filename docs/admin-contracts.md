@@ -792,8 +792,10 @@ repository do not change.
     other's repair and the removal of the policy. One then has to be repaired in the database.
   - Without such a policy, the repair of a plugin config goes on beside another damaged
     resource and leaves out the checks that have to read that one. So a log schema can be
-    removed although a plugin config still refers to it. Check the references once every
-    damaged resource is repaired.
+    removed although a plugin config still refers to it, or the new plugin config may not go
+    together with the others, which can block the next repair. Write back what was stored
+    before where possible, and check after the last repair whether the gateway still reports
+    `config_rejected`.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
     record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
   - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
