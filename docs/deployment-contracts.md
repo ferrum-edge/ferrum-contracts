@@ -277,8 +277,9 @@ their provenance to the `v1.7.0` tag; earlier majors and fixtures remain intact.
 
 ## Edge main after v1.7.0 (unreleased): undecodable stored resources
 
-Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
-(Edge [#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)) is in no Edge release.
+Edge `main` at `8d7956575edf6affe3aca27e445cc70cdbf98701`
+(Edge [#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515) and
+[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)) is in no Edge release.
 There, `GET /deployment-snapshot` and both conditional mutations answer `500` when a stored
 resource of the namespace cannot be decoded. Releases up to `v1.7.0` answer `503`. The body
 keeps the acknowledgement members: `durable: "not_started"` ahead of the mutation
@@ -289,9 +290,7 @@ is known, `resource_id`. Edge documents this body in a component of its own,
 `DeploymentDataIntegrityError`. The `DeploymentMutationAcknowledgement` component does not
 change, and acknowledgement v1 accepts the body, because it does not close the object.
 
-Since Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524), which comes after that
-commit, this includes a MongoDB namespace registry record that the driver refuses as invalid
-BSON.
+This includes a MongoDB namespace registry record that the driver refuses as invalid BSON.
 
 This `500` never authorizes cleanup: retain the journal, as after every refusal. The rule for
 cleanup does not change, and no single member is enough for it; see

@@ -743,12 +743,11 @@ plugins
 
 ### Edge `main` after v1.7.0 (unreleased)
 
-Source: Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
-(Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514) and
-[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)), and Edge
-[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524) after that commit, for the
-entries that name it. No Edge release has this behavior. The versioned schemas in this
-repository do not change.
+Source: Edge `main` at `8d7956575edf6affe3aca27e445cc70cdbf98701`
+(Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514),
+[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515) and
+[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). No Edge release has this
+behavior. The versioned schemas in this repository do not change.
 
 - **A stored resource that cannot be decoded is a `500` that names it.** Up to
   `v1.7.0`, only an unconditional `POST /restore` answers that way, and the answers
