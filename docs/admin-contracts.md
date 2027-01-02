@@ -794,7 +794,7 @@ behavior. The versioned schemas in this repository do not change.
     return such a row, so `PUT` and `DELETE` answer `503`.
   - The write is refused, as for an intact resource, if something still refers to what it takes
     away, such as an `access_control` plugin config that allows the consumer. On MongoDB, an
-    entry with the id or the reserved `custom_id` of a damaged consumer counts too, because the
+    entry with the reserved id or `custom_id` of a damaged consumer counts too, because the
     stored username may not be the original one.
   - Other resources are still read where a check needs them, so a second damaged resource can
     block the repair. With a policy that is checked against the whole namespace, such as
@@ -805,10 +805,10 @@ behavior. The versioned schemas in this repository do not change.
     policy. Repair it first. Two of them can block each other; one then has to be repaired in
     the database.
   - An enabled `prometheus_metrics` config is checked against the plugin configs of every
-    namespace. `PUT` answers `503` while another one is damaged, also in another namespace.
+    namespace. `PUT` can answer `503` while another one is damaged, also in another namespace.
     Repair the others first.
-  - In other cases, the repair of a plugin config goes on beside another damaged
-    resource and leaves out the checks that have to read that one. So a log schema can be
+  - In other cases, the repair of a plugin config goes on beside another damaged resource and
+    leaves out the checks that have to read that one. So a log schema can be
     removed although a plugin config still refers to it, or the new plugin config may not go
     together with the others, which can block the next repair. Write back what was stored
     before where possible, and check after the last repair whether the gateway still reports
