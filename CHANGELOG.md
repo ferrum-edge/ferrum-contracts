@@ -23,8 +23,9 @@ tags named `contracts-edge-X.Y.Z` pinned to Ferrum Edge releases; see
   `main` that is in no Edge release: a stored resource that cannot be decoded is a `500` with
   `failure_class: "data_integrity"` that names the resource, on a conditional restore and
   backup, on consumer verification and on the deployment snapshot and mutations. Up to Edge
-  `v1.7.0` these answer `503`, and two MongoDB cases that the documents name still do. No
-  schema, fixture or vocabulary changes.
+  `v1.7.0` these answer `503`. `PUT` and `DELETE` by id now repair a proxy, consumer, upstream or
+  plugin config that cannot be decoded on MongoDB too, with the limits that
+  `docs/admin-contracts.md` names. No schema, fixture or vocabulary changes.
 - The agent guide says how to handle CodeRabbit findings before a pull request is ready, and the
   dispatch skills and worker briefs point to it.
 

@@ -743,10 +743,11 @@ plugins
 
 ### Edge `main` after v1.7.0 (unreleased)
 
-Source: Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
-(Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514) and
-[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)). No Edge release has
-this behavior. The versioned schemas in this repository do not change.
+Source: Edge `main` at `8d7956575edf6affe3aca27e445cc70cdbf98701`
+(Edge [#8514](https://github.com/ferrum-edge/ferrum-edge/pull/8514),
+[#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515) and
+[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). No Edge release has this
+behavior. The versioned schemas in this repository do not change.
 
 - **A stored resource that cannot be decoded is a `500` that names it.** Up to
   `v1.7.0`, only an unconditional `POST /restore` answers that way, and the answers
@@ -765,9 +766,10 @@ this behavior. The versioned schemas in this repository do not change.
 - **On MongoDB, an unknown top-level field** that the typed schema rejects makes the stored
   document undecodable, so it gives the same `500`.
 - **On MongoDB, a document that the driver refuses as invalid BSON**, for example for a
-  string that is not valid UTF-8, gives the same `500` without a `resource_id`. Two cases
-  are still a `503` that names nothing: a namespace registry record, and the consumer on
-  `GET /consumers/{id}/verification`.
+  string that is not valid UTF-8, gives the same `500`. Where an answer reads the whole
+  namespace, the entry has no `resource_id`. A namespace registry record and the consumer on
+  `GET /consumers/{id}/verification` are named with their id
+  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)).
 - **A stored value that the SQL driver itself cannot decode** counts too, for example SQLite
   text that is not valid UTF-8, and also on an unconditional `POST /restore`. When that
   fails the whole query, only a registry record and a verified consumer have a
@@ -775,6 +777,54 @@ this behavior. The versioned schemas in this repository do not change.
 - **The namespace registry record counts as a resource**, with the type `namespace` and
   the namespace as its id. The conditional reads name it, and so does a restore whose
   body has `namespace_registry`, with or without `If-Match`.
+- **`PUT` and `DELETE` by id repair a proxy, consumer, upstream or plugin config** that
+  cannot be decoded, on SQL and on MongoDB
+  (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). Up to `v1.7.0`,
+  both answer `503` on MongoDB for a consumer, an upstream or a plugin config, and for a proxy
+  whose document is invalid BSON. For the other combinations, on SQL too, the repair can fail
+  when a check before the write reads the damaged resource again.
+  - The `PUT` body has to be the whole resource. An ordinary `PUT` keeps the `labels` and a
+    proxy's `plugins` that the body omits; a repair cannot read them, so they are lost. A
+    repaired proxy without `plugins` has no plugin config attached, also no authentication
+    plugin.
+  - On SQL, a `PUT` does not write the `api_spec_id` of a proxy, upstream or plugin config. If
+    Edge cannot decode that column, the resource is still damaged after the `PUT`. Repair the
+    column in the database.
+  - SQLite text that is not valid UTF-8 has to be repaired in the database. The driver cannot
+    return such a row, so `PUT` and `DELETE` answer `503`.
+  - The write is refused, as for an intact resource, if something still refers to what it takes
+    away, such as an `access_control` plugin config that allows the consumer. On MongoDB, an
+    entry with the reserved id or `custom_id` of a damaged consumer counts too, because the
+    stored username may not be the original one.
+  - Other resources are still read where a check needs them, so a second damaged resource can
+    block the repair. With a policy that is checked against the whole namespace, such as
+    `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
+    other's repair and the removal of the policy. One then has to be repaired in the database.
+  - A damaged `mtls_auth`, `tcp_connection_throttle` or `udp_rate_limiting` plugin config can
+    block other repairs, also while it is disabled, because nobody can tell whether it is such a
+    policy. Repair it first. Two of them can block each other; one then has to be repaired in
+    the database.
+  - An enabled `prometheus_metrics` config is checked against the plugin configs of every
+    namespace. `PUT` can answer `503` while another one is damaged, also in another namespace.
+    Repair the others first.
+  - In other cases, the repair of a plugin config goes on beside another damaged resource and
+    leaves out the checks that have to read that one. So a log schema can be
+    removed although a plugin config still refers to it, or the new plugin config may not go
+    together with the others, which can block the next repair. Write back what was stored
+    before where possible, and check after the last repair whether the gateway still reports
+    `config_rejected`.
+  - Until the last damaged resource is repaired, a repair can answer `503` with
+    `"applied": false` and the `reason` `config_rejected`. The write is stored then, but the
+    gateway cannot load the configuration yet. Go on with the next damaged resource. With
+    `reload_timeout` or `sequence_unavailable` the write is stored too, but the answer does not
+    say whether damage remains. Check whether the gateway reports `config_rejected`.
+  - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
+    record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
+  - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
+    a string nor `null`, can only be deleted. `PUT` refuses it, because it would lose the owner.
+  - On standalone MongoDB, `DELETE` answers `501` for a proxy with any stored `api_spec_id`, also
+    a damaged one. `PUT` repairs the proxy first. A proxy that an API spec owns still cannot be
+    deleted there.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry

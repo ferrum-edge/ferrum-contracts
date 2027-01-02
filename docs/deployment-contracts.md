@@ -277,8 +277,9 @@ their provenance to the `v1.7.0` tag; earlier majors and fixtures remain intact.
 
 ## Edge main after v1.7.0 (unreleased): undecodable stored resources
 
-Edge `main` at `5ad78dc0ee1bf0c3b3a7ca7d7acfc2e5dbf62ef0`
-(Edge [#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515)) is in no Edge release.
+Edge `main` at `8d7956575edf6affe3aca27e445cc70cdbf98701`
+(Edge [#8515](https://github.com/ferrum-edge/ferrum-edge/pull/8515) and
+[#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)) is in no Edge release.
 There, `GET /deployment-snapshot` and both conditional mutations answer `500` when a stored
 resource of the namespace cannot be decoded. Releases up to `v1.7.0` answer `503`. The body
 keeps the acknowledgement members: `durable: "not_started"` ahead of the mutation
@@ -289,8 +290,7 @@ is known, `resource_id`. Edge documents this body in a component of its own,
 `DeploymentDataIntegrityError`. The `DeploymentMutationAcknowledgement` component does not
 change, and acknowledgement v1 accepts the body, because it does not close the object.
 
-One case is still a `503` without these two members: on MongoDB, a namespace registry record
-that the driver refuses as invalid BSON.
+This includes a MongoDB namespace registry record that the driver refuses as invalid BSON.
 
 This `500` never authorizes cleanup: retain the journal, as after every refusal. The rule for
 cleanup does not change, and no single member is enough for it; see
@@ -446,7 +446,7 @@ operation prepares a whole-namespace restore or performs late compensation.
 | MongoDB `api_specs` replacement over ~15 MiB BSON limit (`v0.9.21` returned `409` after `bson::to_vec` succeeded and `503` `not_committed` if binary fields exceeded BSON's 16 MiB serialization ceiling; from Edge `v1.0.0` raw blobs are pre-checked, BSON size failures are classified, and the merged document is checked after preserving retained unknown fields so all oversized replacements return `409`) | 409 | `not_committed` | `unconfirmed` | `false` |
 | Namespace over the snapshot bound inside the mutation transaction (v0.9.13) | 507 | `not_committed` | `unconfirmed` | `false` |
 | Namespace over the snapshot bound before the transaction (v0.9.13) | 507 | `not_started` | `unconfirmed` | `false` |
-| A stored resource cannot be decoded (Edge `main`, unreleased, with [one MongoDB exception](#edge-main-after-v170-unreleased-undecodable-stored-resources); up to `v1.7.0` a store failure, `503`) | 500 | `not_started` before the mutation transaction, `not_committed` inside it | `unconfirmed` | `false` |
+| A stored resource cannot be decoded (Edge `main`, unreleased, see [Undecodable stored resources](#edge-main-after-v170-unreleased-undecodable-stored-resources); up to `v1.7.0` a store failure, `503`) | 500 | `not_started` before the mutation transaction, `not_committed` inside it | `unconfirmed` | `false` |
 | Initial mode/evidence/admission failure | 400/503 | `not_started` | `unconfirmed` | `false` |
 | Existing stored spec decompression or `x-ferrum-proxy.plugins` parse failure on `PUT /api-specs/{id}?conditional=true` (from Edge `v1.0.0`; `v0.9.21` logged and proceeded with empty associations) | 500 | *(generic error body; no acknowledgement — retain journal)* | *(absent)* | *(absent)* |
 
