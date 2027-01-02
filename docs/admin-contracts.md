@@ -781,15 +781,25 @@ repository do not change.
 - **`PUT` and `DELETE` by id repair a proxy, consumer, upstream or plugin config** that
   cannot be decoded, on SQL and on MongoDB
   (Edge [#8524](https://github.com/ferrum-edge/ferrum-edge/pull/8524)). Up to `v1.7.0`,
-  both answer `503` on MongoDB for a consumer, an upstream or a plugin config. For the other
-  combinations the repair can fail too, when a check before the write reads the damaged
-  resource again.
+  both answer `503` on MongoDB for a consumer, an upstream or a plugin config, and for a proxy
+  whose document is invalid BSON. For the other combinations, on SQL too, the repair can fail
+  when a check before the write reads the damaged resource again.
+  - The `PUT` body has to be the whole resource. An ordinary `PUT` keeps the `labels` and a
+    proxy's `plugins` that the body omits; a repair cannot read them and keeps nothing. A
+    repaired proxy without `plugins` has no plugin config attached, also no authentication
+    plugin.
+  - SQLite text that is not valid UTF-8 has to be repaired in the database. The driver cannot
+    return such a row, so `PUT` and `DELETE` answer `503`.
   - The write is refused, as for an intact resource, if something still refers to what it takes
     away, such as an `access_control` plugin config that allows the consumer.
   - Other resources are still read where a check needs them, so a second damaged resource can
     block the repair. With a policy that is checked against the whole namespace, such as
     `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
     other's repair and the removal of the policy. One then has to be repaired in the database.
+  - A damaged `mtls_auth`, `tcp_connection_throttle` or `udp_rate_limiting` plugin config can
+    block other repairs, also while it is disabled, because nobody can tell whether it is such a
+    policy. Repair it first. Two of them can block each other; one then has to be repaired in
+    the database.
   - Without such a policy, the repair of a plugin config goes on beside another damaged
     resource and leaves out the checks that have to read that one. So a log schema can be
     removed although a plugin config still refers to it, or the new plugin config may not go
@@ -797,8 +807,10 @@ repository do not change.
     before where possible, and check after the last repair whether the gateway still reports
     `config_rejected`.
   - Until the last damaged resource is repaired, a repair can answer `503` with
-    `"applied": false`. The write is stored then, but the gateway cannot load the
-    configuration yet. Go on with the next damaged resource.
+    `"applied": false` and the `reason` `config_rejected`. The write is stored then, but the
+    gateway cannot load the configuration yet. Go on with the next damaged resource. With
+    `reload_timeout` or `sequence_unavailable` the write is stored too, but the answer does not
+    say whether damage remains. Check whether the gateway reports `config_rejected`.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
     record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
   - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
