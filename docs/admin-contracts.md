@@ -796,10 +796,16 @@ repository do not change.
     together with the others, which can block the next repair. Write back what was stored
     before where possible, and check after the last repair whether the gateway still reports
     `config_rejected`.
+  - Until the last damaged resource is repaired, a repair can answer `503` with
+    `"applied": false`. The write is stored then, but the gateway cannot load the
+    configuration yet. Go on with the next damaged resource.
   - On MongoDB, these also have to be repaired in the database: a damaged namespace registry
     record or gateway trust bundle, and a document whose `_id` is not `<namespace>:<id>`.
   - On MongoDB, an upstream or plugin config whose `api_spec_id` is an empty string, or neither
     a string nor `null`, can only be deleted. `PUT` refuses it, because it would lose the owner.
+  - On standalone MongoDB, `DELETE` answers `501` for a proxy with any stored `api_spec_id`, also
+    a damaged one. `PUT` repairs the proxy first. A proxy that an API spec owns still cannot be
+    deleted there.
 - **What does not change.** Nothing is deleted or applied with such an answer, and it
   carries no stored value and no decode error. An unavailable database is still `503`, and
   a stale `If-Match` is still `412`. A client that retries on `503` must not expect a retry
