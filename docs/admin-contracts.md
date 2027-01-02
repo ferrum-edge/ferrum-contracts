@@ -784,15 +784,18 @@ behavior. The versioned schemas in this repository do not change.
   whose document is invalid BSON. For the other combinations, on SQL too, the repair can fail
   when a check before the write reads the damaged resource again.
   - The `PUT` body has to be the whole resource. An ordinary `PUT` keeps the `labels` and a
-    proxy's `plugins` that the body omits; a repair cannot read them and keeps nothing. A
+    proxy's `plugins` that the body omits; a repair cannot read them, so they are lost. A
     repaired proxy without `plugins` has no plugin config attached, also no authentication
     plugin.
+  - On SQL, a `PUT` does not write the `api_spec_id` of a proxy, upstream or plugin config. If
+    Edge cannot decode that column, the resource is still damaged after the `PUT`. Repair the
+    column in the database.
   - SQLite text that is not valid UTF-8 has to be repaired in the database. The driver cannot
     return such a row, so `PUT` and `DELETE` answer `503`.
   - The write is refused, as for an intact resource, if something still refers to what it takes
     away, such as an `access_control` plugin config that allows the consumer. On MongoDB, an
-    entry with the id or the `custom_id` of a damaged consumer counts too, because the stored
-    username may not be the original one.
+    entry with the id or the reserved `custom_id` of a damaged consumer counts too, because the
+    stored username may not be the original one.
   - Other resources are still read where a check needs them, so a second damaged resource can
     block the repair. With a policy that is checked against the whole namespace, such as
     `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
@@ -801,7 +804,10 @@ behavior. The versioned schemas in this repository do not change.
     block other repairs, also while it is disabled, because nobody can tell whether it is such a
     policy. Repair it first. Two of them can block each other; one then has to be repaired in
     the database.
-  - Without such a policy, the repair of a plugin config goes on beside another damaged
+  - An enabled `prometheus_metrics` config is checked against the plugin configs of every
+    namespace. `PUT` answers `503` while another one is damaged, also in another namespace.
+    Repair the others first.
+  - In other cases, the repair of a plugin config goes on beside another damaged
     resource and leaves out the checks that have to read that one. So a log schema can be
     removed although a plugin config still refers to it, or the new plugin config may not go
     together with the others, which can block the next repair. Write back what was stored
