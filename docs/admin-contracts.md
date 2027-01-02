@@ -791,7 +791,9 @@ repository do not change.
   - SQLite text that is not valid UTF-8 has to be repaired in the database. The driver cannot
     return such a row, so `PUT` and `DELETE` answer `503`.
   - The write is refused, as for an intact resource, if something still refers to what it takes
-    away, such as an `access_control` plugin config that allows the consumer.
+    away, such as an `access_control` plugin config that allows the consumer. On MongoDB, an
+    entry with the id or the `custom_id` of a damaged consumer counts too, because the stored
+    username may not be the original one.
   - Other resources are still read where a check needs them, so a second damaged resource can
     block the repair. With a policy that is checked against the whole namespace, such as
     `mtls_auth` with `cert_field: san_dns`, two damaged consumers or plugin configs block each
